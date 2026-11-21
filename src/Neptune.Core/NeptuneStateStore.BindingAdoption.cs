@@ -33,8 +33,9 @@ public sealed partial class NeptuneStateStore
         q.CommandText="SELECT scope_id,root_key FROM local_cycle_active WHERE scope_id<>$scope LIMIT 17";q.Parameters.AddWithValue("$scope",current.ScopeId);
         await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct))predecessors.Add((r.GetString(0),r.GetString(1)));
         if(predecessors.Count>16)throw new InvalidOperationException("Binding adoption retained scope bound exceeded.");
+        var ancestors=await InstalledPublicationAncestors(c,t,current,ct);
         foreach(var previous in predecessors)
-            if(!await HasReplacementLineage(c,t,current.ScopeId,previous.Scope,current.Root,previous.Root,current.Configuration,true,ct))
+            if(!ancestors.Any(ancestor=>ancestor.ScopeId==previous.Scope&&ancestor.Root==previous.Root))
                 throw new InvalidOperationException("Another active scope has no installed replacement lineage to the current source.");
         var old=await CycleScope(c,t,ids[0],ct);using var artifact=SyncProtocolReader.Parse(Encoding.UTF8.GetBytes(artifactJson));var body=artifact.RootElement;
         if(body.GetProperty("schema").GetString()!="saturn.sync-adoption.v1"||!LocalCycleWire.Uuid(body.GetProperty("planId").GetString()!)||!LocalCycleWire.Hash(body.GetProperty("planSha256").GetString()!)||!LocalCycleWire.Hash(body.GetProperty("treeSha256").GetString()!))throw new InvalidDataException("Unrecognized server adoption artifact.");
@@ -135,11 +136,16 @@ public sealed partial class NeptuneStateStore
         var candidates=new List<(ClientBindingPlan Plan,string Scope,string Root)>();
         await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct))candidates.Add((JsonSerializer.Deserialize<ClientBindingPlan>(r.GetString(0),LocalCycleWire.Json)!,r.GetString(1),r.GetString(2)));
         if(candidates.Count>16)throw new InvalidDataException("Adopted anchor retained history bound exceeded.");
+        if(candidates.Count==0)return null;
+        // A second journal replacement still owns the reviewed adoption through
+        // its installed ancestry. Reuse the native-binding/configuration proof;
+        // direct-edge transition and owner guards keep their original meaning.
+        var ancestors=await InstalledPublicationAncestors(c,t,current,ct);
         ClientBindingPlan? selected=null;
         foreach(var candidate in candidates)
         {
             var plan=candidate.Plan;
-            if(candidate.Scope!=current.ScopeId&&!await HasReplacementLineage(c,t,current.ScopeId,candidate.Scope,current.Root,candidate.Root,plan.Configuration,true,ct))continue;
+            if(candidate.Scope!=current.ScopeId&&!ancestors.Any(ancestor=>ancestor.ScopeId==candidate.Scope&&ancestor.Root==candidate.Root))continue;
             using var artifact=SyncProtocolReader.Parse(Encoding.UTF8.GetBytes(plan.ServerArtifactJson));
             if(selected is not null||plan.Configuration.Binding!=binding||plan.Namespace!=policy||artifact.RootElement.GetProperty("qualification_receipt_sha256").GetString()!=qualificationReceiptSha256)
                 throw new InvalidDataException("HTTPS capability differs from the reviewed server adoption.");

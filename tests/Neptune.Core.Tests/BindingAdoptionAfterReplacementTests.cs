@@ -7,8 +7,11 @@ namespace Neptune.Core.Tests;
 
 public sealed partial class JournalGapReplacementTests
 {
-    [Fact]
-    public async Task BindingPreviewSelectsCurrentInstalledReplacementAndKeepsHistory()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task BindingPreviewSelectsCurrentInstalledReplacementAndKeepsHistory(int replacements)
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
         await using var f = await WindowsFreshCycleTests.Fixture.Create();
@@ -23,13 +26,15 @@ public sealed partial class JournalGapReplacementTests
                 await Session(engine).MarkGapAsync("JournalGap", Ct);
             }
             var evidence = await Snapshot(f, original);
-            string current;
-            await using (var replacement = await Replace(f, new(Guid.NewGuid().ToString("N"), original)))
+            var current = original;
+            for (var i = 0; i < replacements; i++)
             {
+                await using var replacement = await Replace(f, new(Guid.NewGuid().ToString("N"), current));
                 await replacement.QualifyJournalReplacementAsync(Ct);
                 Assert.Equal(LocalJournalReplacementStatus.Installed, replacement.JournalReplacement!.Status);
                 Assert.Null((await replacement.FreshSyncAsync(Ct)).Error);
                 current = replacement.ScopeId;
+                if (i + 1 < replacements) await Session(replacement).MarkGapAsync("JournalGap", Ct);
             }
             var binding = f.Remote.Binding with { BindingVersion = Guid.NewGuid().ToString("D") };
             var artifact = JsonSerializer.Serialize(new
@@ -44,16 +49,17 @@ public sealed partial class JournalGapReplacementTests
             var plan = await f.Store.PreviewServerBindingAsync(artifact, Ct);
             Assert.Equal(current, plan.OriginalScope);
             Assert.Empty(plan.Blockers);
-            Assert.Equal(2L, await f.Scalar("SELECT COUNT(*) FROM local_cycle_active"));
+            Assert.Equal(replacements + 1L, await f.Scalar("SELECT COUNT(*) FROM local_cycle_active"));
             Assert.Equal(evidence, await Snapshot(f, original));
 
             await using var db = new SqliteConnection("Data Source=" + f.Database + ";Pooling=False");
             await db.OpenAsync(Ct);
             await using var q = db.CreateCommand();
-            q.CommandText = "UPDATE local_cycle_replacement_requests SET status=2";
+            q.Parameters.AddWithValue("$current", current);
+            q.CommandText = "UPDATE local_cycle_replacement_requests SET status=2 WHERE new_scope=$current";
             await q.ExecuteNonQueryAsync(Ct);
             await Assert.ThrowsAsync<InvalidOperationException>(() => f.Store.PreviewServerBindingAsync(artifact, Ct));
-            q.CommandText = "UPDATE local_cycle_replacement_requests SET status=3";
+            q.CommandText = "UPDATE local_cycle_replacement_requests SET status=3 WHERE new_scope=$current";
             await q.ExecuteNonQueryAsync(Ct);
             Assert.Equal(current, (await f.Store.PreviewServerBindingAsync(artifact, Ct)).OriginalScope);
             Assert.Equal(evidence, await Snapshot(f, original));
