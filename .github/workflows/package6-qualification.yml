@@ -1,0 +1,19 @@
+name: Package 6 repeated journal lineage candidate qualification
+
+on:
+  push:
+    branches: ["release-qualification/package6-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package6-neptune-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  quality-gate:
+    uses: ./.github/workflows/ci.yml
+    with:
+      qualification_source_manifest: .release/package6-qualification/source-inputs.json
+      qualification_isolated_native_volume: true
