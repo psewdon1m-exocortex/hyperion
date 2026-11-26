@@ -1,0 +1,19 @@
+name: Package 7 native performance candidate qualification
+
+on:
+  push:
+    branches: ["release-qualification/package7-neptune-performance"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package7-neptune-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  quality-gate:
+    uses: ./.github/workflows/ci.yml
+    with:
+      qualification_source_manifest: .release/package7-qualification/source-inputs.json
+      qualification_isolated_native_volume: true

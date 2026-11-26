@@ -76,21 +76,54 @@ public sealed partial class NeptuneStateStore
         // Find each identity's LAST record, not merely its last hardlink event.
         // SQL only narrows the candidate bytes; the native parser and digest
         // still validate the complete envelope and identity before use.
-        foreach(var key in files.Keys.ToArray())
-        {
-            var claim=files[key];
-            await using var q=SyncCommand(c,t,"SELECT usn,payload,sha256 FROM local_coherence_unresolved WHERE coherence_id=$coherence AND usn>=$start AND usn<$cut AND substr(payload,1,4)=X'4e55534e' AND lower(hex(substr(payload,17,$width)))=$wire ORDER BY usn DESC LIMIT 1");
-            q.Parameters.AddWithValue("$coherence",s.CoherenceId!);q.Parameters.AddWithValue("$start",claim.LastEventUsn);q.Parameters.AddWithValue("$cut",coherence.State.AppliedUsn);q.Parameters.AddWithValue("$width",claim.Major==3?16:8);q.Parameters.AddWithValue("$wire",claim.Wire);
-            await using var r=await q.ExecuteReaderAsync(ct);
-            if(await r.ReadAsync(ct))
-            {
-                var raw=(byte[])r.GetValue(1);if(ProjectionHash(raw)!=r.GetString(2))throw new InvalidDataException("Hardlink terminal history hash changed.");
-                var last=ProjectionRecord(source.Cursor.JournalIdHex,r.GetInt64(0),source.Cursor.NextReadUsn,raw);
-                if(last.MajorVersion!=claim.Major||last.FileIdHex!=claim.Wire)return null;
-                files[key]=claim with{LastEventUsn=last.Usn,ClosedDeleted=(last.Reason&0x80000300)==0x80000200};
-            }
-        }
+        if(!await RefreshParentExternalTerminals(c,t,s.CoherenceId!,source.Cursor.JournalIdHex,coherence.State.AppliedUsn,files,ct))return null;
         return new(scope,s.CoherenceId!,source.Cursor.JournalIdHex,anchor,coherence.State.AppliedUsn,files.Values.ToArray());
+    }
+
+    // One descending range scan replaces up to 128 scans of the same retained
+    // interval. SQL narrows candidates only. Each selected terminal still needs
+    // its original digest, native envelope, major version and identity checks.
+    // The reader retains one payload and at most 128 claims, never the history.
+    internal static async Task<bool> RefreshParentExternalTerminals(SqliteConnection c,SqliteTransaction t,
+        string coherence,string journal,long cut,
+        Dictionary<(ushort Major,string Wire),WindowsOutsideHardlinkProof.Claim> files,CancellationToken ct)
+    {
+        if(files.Count is <1 or >128||files.Keys.Any(k=>k.Major is not(2 or 3)))
+            throw new InvalidDataException("Outside hardlink claims exceed their recognized bound.");
+        var groups=files.Keys.OrderBy(k=>k.Major).ThenBy(k=>k.Wire,StringComparer.Ordinal).GroupBy(k=>k.Major).ToArray();
+        var filters=new List<string>(2);var parameters=new List<(string Name,string Wire)>(files.Count);
+        foreach(var group in groups)
+        {
+            var names=new List<string>();
+            foreach(var key in group){var name="$wire"+parameters.Count;names.Add(name);parameters.Add((name,key.Wire));}
+            filters.Add($"lower(hex(substr(payload,17,{(group.Key==3?16:8)}))) IN({string.Join(',',names)})");
+        }
+        await using var q=SyncCommand(c,t,"SELECT usn,payload,sha256 FROM local_coherence_unresolved WHERE coherence_id=$coherence AND usn>=$start AND usn<$cut AND substr(payload,1,4)=X'4e55534e' AND ("+string.Join(" OR ",filters)+") ORDER BY usn DESC");
+        q.Parameters.AddWithValue("$coherence",coherence);q.Parameters.AddWithValue("$start",files.Values.Min(x=>x.LastEventUsn));q.Parameters.AddWithValue("$cut",cut);
+        foreach(var parameter in parameters)q.Parameters.AddWithValue(parameter.Name,parameter.Wire);
+        var found=new HashSet<(ushort Major,string Wire)>();
+        await using var reader=await q.ExecuteReaderAsync(ct);
+        while(await reader.ReadAsync(ct))
+        {
+            var usn=reader.GetInt64(0);var raw=(byte[])reader.GetValue(1);LocalUsnRecord? last=null;
+            foreach(var group in groups)
+            {
+                var width=group.Key==3?16:8;if(raw.Length<16+width)continue;
+                var key=(group.Key,Convert.ToHexStringLower(raw.AsSpan(16,width)));
+                if(!files.TryGetValue(key,out var claim)||found.Contains(key)||usn<claim.LastEventUsn)continue;
+                if(last is null)
+                {
+                    if(ProjectionHash(raw)!=reader.GetString(2))throw new InvalidDataException("Hardlink terminal history hash changed.");
+                    last=ProjectionRecord(journal,usn,cut,raw);
+                }
+                // Keep the old width-collision refusal: a v3 envelope with a
+                // matching v2 prefix cannot qualify that v2 identity.
+                if(last.MajorVersion!=claim.Major||last.FileIdHex!=claim.Wire)return false;
+                files[key]=claim with{LastEventUsn=last.Usn,ClosedDeleted=(last.Reason&0x80000300)==0x80000200};found.Add(key);
+            }
+            if(found.Count==files.Count)return true;
+        }
+        return false; // Missing original candidate evidence cannot grant a cut.
     }
     internal async Task<bool> InstallParentExternalCut(string root,string owner,ParentExternalClaims initial,WindowsOutsideHardlinkProof proof,LocalJournalAdmission local,CancellationToken ct)
     {
