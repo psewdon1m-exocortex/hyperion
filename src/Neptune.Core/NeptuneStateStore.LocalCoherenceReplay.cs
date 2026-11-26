@@ -62,9 +62,10 @@ public sealed partial class NeptuneStateStore
         var rootNode=(await ReadNamespaceAsync(c,t,row.State.CandidateId,ct)).State.RootFileId128;
         var parentVersions=await HasParentModule(c,t,ct);
         var parentLookup=parentVersions?await ReadCoherenceParentLookup(c,t,id,ct):null;
+        var pageNodes=new CoherencePageNodes(c,t,id,parentVersions,parentLookup);
         foreach(var (record,raw) in records.Take(256))
         {
-            ct.ThrowIfCancellationRequested();var node=await CoherenceNodeAsync(c,t,id,record.MajorVersion,record.FileIdHex,ct,parentVersions,parentLookup);var parent=await CoherenceNodeAsync(c,t,id,record.MajorVersion,record.ParentIdHex,ct,parentVersions,parentLookup);
+            ct.ThrowIfCancellationRequested();var node=await pageNodes.ReadAsync(record.MajorVersion,record.FileIdHex,ct);var parent=await pageNodes.ReadAsync(record.MajorVersion,record.ParentIdHex,ct);
             var kind=(record.FileAttributes&0x10)!=0?1:0;var known=node is not null;var typeMismatch=known&&node!.Kind!=kind;
             var touches=known||parent?.Kind==1;
             // An absent managed file can rename back from an outside parent.

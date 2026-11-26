@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-26T16:27:44.783Z",
+  "at": "2026-11-26T18:39:07.071Z",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "4b0d76ff47b7a0ad5a31f2fe24a18c76f325fab1",
-  "scope": "Package7 N8 outside-hardlink terminal history batching. One bounded candidate scan preserves native envelope/hash/identity/cut/UNKNOWN checks and current native witness. Exact source CI on isolated NTFS; no protocol/schema/version changes.",
+  "baseGitCommit": "efb6dab8b5f05443e295a7de0fa53ec3a0a89fac",
+  "scope": "Package7 N9 transaction-local bounded identity hit/miss reuse for256record replay. Keep same SQL alias/major/parentversion checks, ambiguity refusal, source/native witness, root/owner/cut/hash/UNKNOWN/retirement and cancellation guards. No protocol/schema/buildsetting/version change.49targetedunit+actualWindowsnative passed; signed final candidate and performance requalification remain mandatory.",
   "files": [
     {
       "path": ".gitattributes",
@@ -210,6 +210,27 @@
       "line_endings": "BINARY"
     },
     {
+      "path": "assets/windows/neptune-master.png",
+      "bytes": 3059544,
+      "sha256": "c841bbd120d30e8a875d254074e3e55891576c2f1c22823cf4ef5959b0f7c378",
+      "canonical_sha256": "c841bbd120d30e8a875d254074e3e55891576c2f1c22823cf4ef5959b0f7c378",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "assets/windows/neptune.ico",
+      "bytes": 221826,
+      "sha256": "117c98b686741b997e62c77daf6e58341ffd5894f313e040527259b2193e30a3",
+      "canonical_sha256": "117c98b686741b997e62c77daf6e58341ffd5894f313e040527259b2193e30a3",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "bootstrap.sh",
+      "bytes": 4380,
+      "sha256": "18581deecaceb11fe68d20ab745f2d64094288a13be1cc1f130435703bb16ea1",
+      "canonical_sha256": "18581deecaceb11fe68d20ab745f2d64094288a13be1cc1f130435703bb16ea1",
+      "line_endings": "LF"
+    },
+    {
       "path": "DEPLOYMENT_READINESS.md",
       "bytes": 7779,
       "sha256": "7e578442b58a5137f4717ddfc7a69b866ea7f0a1a6f3e9ed400dd06d1adbe2f8",
@@ -224,10 +245,227 @@
       "line_endings": "LF"
     },
     {
+      "path": "docs/CHAT_B_IMPLEMENTATION_HANDOFF_2026-10-14.md",
+      "bytes": 18618,
+      "sha256": "2f4f03d6b3265c3cecc97fd5c0578346ac0e2764fc8aa6f10c1abcaa316cf4f9",
+      "canonical_sha256": "2f4f03d6b3265c3cecc97fd5c0578346ac0e2764fc8aa6f10c1abcaa316cf4f9",
+      "line_endings": "LF"
+    },
+    {
+      "path": "docs/CHAT_B_TARGETED_TEST_REPORT_2026-10-14.md",
+      "bytes": 20602,
+      "sha256": "b6579b3ba636f1b85ed7a6c756819a6ad20eae6777698f77421f8beb1c08b72d",
+      "canonical_sha256": "b6579b3ba636f1b85ed7a6c756819a6ad20eae6777698f77421f8beb1c08b72d",
+      "line_endings": "LF"
+    },
+    {
+      "path": "docs/PACKAGE3_QUALIFICATION.md",
+      "bytes": 4591,
+      "sha256": "848392ea603380d327c4f9d5852e3769bf405b2864a4bb5a9bbe9cac84228065",
+      "canonical_sha256": "848392ea603380d327c4f9d5852e3769bf405b2864a4bb5a9bbe9cac84228065",
+      "line_endings": "LF"
+    },
+    {
+      "path": "docs/PROJECT_INTEGRATION.md",
+      "bytes": 10177,
+      "sha256": "8432b74f69bf98254fa6d9f769154c9c037ae7e970bc4b581f7e504478e3f032",
+      "canonical_sha256": "8432b74f69bf98254fa6d9f769154c9c037ae7e970bc4b581f7e504478e3f032",
+      "line_endings": "LF"
+    },
+    {
+      "path": "docs/service-owned-policy.md",
+      "bytes": 4961,
+      "sha256": "d4a29201e41fab57a0ef14aac8188677ed5d29b27199df42b20850b41794af10",
+      "canonical_sha256": "d4a29201e41fab57a0ef14aac8188677ed5d29b27199df42b20850b41794af10",
+      "line_endings": "LF"
+    },
+    {
+      "path": "docs/TEST_LANES.md",
+      "bytes": 7744,
+      "sha256": "6bf63918f767504d6c0faddb7a651a78fcf9a9b61fef7af314fd15844dcb8a26",
+      "canonical_sha256": "6bf63918f767504d6c0faddb7a651a78fcf9a9b61fef7af314fd15844dcb8a26",
+      "line_endings": "LF"
+    },
+    {
+      "path": "docs/WINDOWS_UI.md",
+      "bytes": 6853,
+      "sha256": "89ef08db1a63bc4be3b15ce78f09cad1e4e0d80a44ba2a565e8c0150690a4def",
+      "canonical_sha256": "b4d3f2adc7d52b190b88a0fbab82a471ab9bd5582c00caefd48cec872b2c9777",
+      "line_endings": "CRLF"
+    },
+    {
+      "path": "global.json",
+      "bytes": 80,
+      "sha256": "fc40ff46a8cfec89c801e2eda359fffddc5225a5547615404626bf5c1b406818",
+      "canonical_sha256": "fc40ff46a8cfec89c801e2eda359fffddc5225a5547615404626bf5c1b406818",
+      "line_endings": "LF"
+    },
+    {
       "path": "Neptune.slnx",
       "bytes": 452,
       "sha256": "9573e845136933c567252da7ea9f27884a153af890711ce0f8dda845ddf99ebd",
       "canonical_sha256": "9573e845136933c567252da7ea9f27884a153af890711ce0f8dda845ddf99ebd",
+      "line_endings": "LF"
+    },
+    {
+      "path": "packaging/linux/install.sh",
+      "bytes": 2979,
+      "sha256": "eda3986de37f470090836e42db6e0cb44050ea4631f3548a80ca2606f25f8501",
+      "canonical_sha256": "eda3986de37f470090836e42db6e0cb44050ea4631f3548a80ca2606f25f8501",
+      "line_endings": "LF"
+    },
+    {
+      "path": "packaging/linux/neptune.service",
+      "bytes": 780,
+      "sha256": "760052524fc55b6218b96f90aee2ce8440ab7256efeb97ddc28a71da0e2a83b9",
+      "canonical_sha256": "760052524fc55b6218b96f90aee2ce8440ab7256efeb97ddc28a71da0e2a83b9",
+      "line_endings": "LF"
+    },
+    {
+      "path": "packaging/linux/neptunectl",
+      "bytes": 1558,
+      "sha256": "8322fa500725d37dbe7f5287351cc06057e8d3ff1d8ea74283c148c6aa11db7a",
+      "canonical_sha256": "8322fa500725d37dbe7f5287351cc06057e8d3ff1d8ea74283c148c6aa11db7a",
+      "line_endings": "LF"
+    },
+    {
+      "path": "packaging/windows/AppxManifest.xml",
+      "bytes": 1689,
+      "sha256": "e0e24b849b9aeb0d3265c55d3f17d1b1d885f4c05535dfefd8e58f00302a4cdd",
+      "canonical_sha256": "e0e24b849b9aeb0d3265c55d3f17d1b1d885f4c05535dfefd8e58f00302a4cdd",
+      "line_endings": "LF"
+    },
+    {
+      "path": "packaging/windows/Assets/SplashScreen.png",
+      "bytes": 115261,
+      "sha256": "3052180afe24bde2c7df66260a980ece3fdb8d759cde62b84ec0d07cd65adf28",
+      "canonical_sha256": "3052180afe24bde2c7df66260a980ece3fdb8d759cde62b84ec0d07cd65adf28",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square150x150Logo.png",
+      "bytes": 49504,
+      "sha256": "68e9487af6999343c74c47dde1976376add8f076e3c4505d6f0083943cf75c3a",
+      "canonical_sha256": "68e9487af6999343c74c47dde1976376add8f076e3c4505d6f0083943cf75c3a",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.png",
+      "bytes": 5691,
+      "sha256": "28c2deff7be662445c0a147d25dcbaf1045b44f60891b0522f0da0e9f0d1e87c",
+      "canonical_sha256": "28c2deff7be662445c0a147d25dcbaf1045b44f60891b0522f0da0e9f0d1e87c",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-16_altform-unplated.png",
+      "bytes": 936,
+      "sha256": "ef00231f94f43f706b245fee692b9c3dad01edd7efe2757f0736229f32811c98",
+      "canonical_sha256": "ef00231f94f43f706b245fee692b9c3dad01edd7efe2757f0736229f32811c98",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-16.png",
+      "bytes": 936,
+      "sha256": "ef00231f94f43f706b245fee692b9c3dad01edd7efe2757f0736229f32811c98",
+      "canonical_sha256": "ef00231f94f43f706b245fee692b9c3dad01edd7efe2757f0736229f32811c98",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-24_altform-unplated.png",
+      "bytes": 1877,
+      "sha256": "68e6ff6e3c52bfc71a787191ffd489c9f9fcb94bb9456b942d2cab38cd36b385",
+      "canonical_sha256": "68e6ff6e3c52bfc71a787191ffd489c9f9fcb94bb9456b942d2cab38cd36b385",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-24.png",
+      "bytes": 1877,
+      "sha256": "68e6ff6e3c52bfc71a787191ffd489c9f9fcb94bb9456b942d2cab38cd36b385",
+      "canonical_sha256": "68e6ff6e3c52bfc71a787191ffd489c9f9fcb94bb9456b942d2cab38cd36b385",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-256_altform-unplated.png",
+      "bytes": 136068,
+      "sha256": "a0ef1aca772614d56500a7775451a38acbccc935e6049acd2246b3b7060dc267",
+      "canonical_sha256": "a0ef1aca772614d56500a7775451a38acbccc935e6049acd2246b3b7060dc267",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-256.png",
+      "bytes": 136068,
+      "sha256": "a0ef1aca772614d56500a7775451a38acbccc935e6049acd2246b3b7060dc267",
+      "canonical_sha256": "a0ef1aca772614d56500a7775451a38acbccc935e6049acd2246b3b7060dc267",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-32_altform-unplated.png",
+      "bytes": 3181,
+      "sha256": "931307d41c55a075859237c1ad603793491bed6e345aac27f178dd9fbaa3f48f",
+      "canonical_sha256": "931307d41c55a075859237c1ad603793491bed6e345aac27f178dd9fbaa3f48f",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-32.png",
+      "bytes": 3181,
+      "sha256": "931307d41c55a075859237c1ad603793491bed6e345aac27f178dd9fbaa3f48f",
+      "canonical_sha256": "931307d41c55a075859237c1ad603793491bed6e345aac27f178dd9fbaa3f48f",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-48_altform-unplated.png",
+      "bytes": 6680,
+      "sha256": "73df6e70d0bfe126e2ee48ddbeb1b7efdbf351884d20dd29c529ac213f24b80d",
+      "canonical_sha256": "73df6e70d0bfe126e2ee48ddbeb1b7efdbf351884d20dd29c529ac213f24b80d",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-48.png",
+      "bytes": 6680,
+      "sha256": "73df6e70d0bfe126e2ee48ddbeb1b7efdbf351884d20dd29c529ac213f24b80d",
+      "canonical_sha256": "73df6e70d0bfe126e2ee48ddbeb1b7efdbf351884d20dd29c529ac213f24b80d",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/StoreLogo.png",
+      "bytes": 6508,
+      "sha256": "f5afe58bbc8969ec9c0232d7ab90f9f976cace83a3a8860a0b7f06f16565ba48",
+      "canonical_sha256": "f5afe58bbc8969ec9c0232d7ab90f9f976cace83a3a8860a0b7f06f16565ba48",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/Assets/Wide310x150Logo.png",
+      "bytes": 41476,
+      "sha256": "b1e65535bd966ddd860bea9efb523f566d84a3430db4538a431730358bc1627a",
+      "canonical_sha256": "b1e65535bd966ddd860bea9efb523f566d84a3430db4538a431730358bc1627a",
+      "line_endings": "BINARY"
+    },
+    {
+      "path": "packaging/windows/packaging-tools.lock.json",
+      "bytes": 802,
+      "sha256": "a4ad6334eff9f9cd8bbef5981f4868d2d3e1dce5419aa6ce64e355d04466418f",
+      "canonical_sha256": "a4ad6334eff9f9cd8bbef5981f4868d2d3e1dce5419aa6ce64e355d04466418f",
+      "line_endings": "LF"
+    },
+    {
+      "path": "packaging/windows/README.md",
+      "bytes": 7999,
+      "sha256": "850ea9fda728dbabe156a01ec838bbb69834813b527d56fe2b690078af304506",
+      "canonical_sha256": "850ea9fda728dbabe156a01ec838bbb69834813b527d56fe2b690078af304506",
+      "line_endings": "LF"
+    },
+    {
+      "path": "packaging/windows/release-readiness.json",
+      "bytes": 2464,
+      "sha256": "ffb6b0a7e319f7322b77e3b80f8b85fab5c3e91e6d6b9351ed7875f993a82f31",
+      "canonical_sha256": "ffb6b0a7e319f7322b77e3b80f8b85fab5c3e91e6d6b9351ed7875f993a82f31",
+      "line_endings": "LF"
+    },
+    {
+      "path": "packaging/windows/windows_release.py",
+      "bytes": 21851,
+      "sha256": "61e7f761e9ef1145afccf86531563fd4334572c5c7a2cec061cd69f8822703d8",
+      "canonical_sha256": "61e7f761e9ef1145afccf86531563fd4334572c5c7a2cec061cd69f8822703d8",
       "line_endings": "LF"
     },
     {
@@ -754,244 +992,6 @@
         514,
         515
       ]
-    },
-    {
-      "path": "assets/windows/neptune-master.png",
-      "bytes": 3059544,
-      "sha256": "c841bbd120d30e8a875d254074e3e55891576c2f1c22823cf4ef5959b0f7c378",
-      "canonical_sha256": "c841bbd120d30e8a875d254074e3e55891576c2f1c22823cf4ef5959b0f7c378",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "assets/windows/neptune.ico",
-      "bytes": 221826,
-      "sha256": "117c98b686741b997e62c77daf6e58341ffd5894f313e040527259b2193e30a3",
-      "canonical_sha256": "117c98b686741b997e62c77daf6e58341ffd5894f313e040527259b2193e30a3",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "bootstrap.sh",
-      "bytes": 4380,
-      "sha256": "18581deecaceb11fe68d20ab745f2d64094288a13be1cc1f130435703bb16ea1",
-      "canonical_sha256": "18581deecaceb11fe68d20ab745f2d64094288a13be1cc1f130435703bb16ea1",
-      "line_endings": "LF"
-    },
-    {
-      "path": "docs/CHAT_B_IMPLEMENTATION_HANDOFF_2026-10-14.md",
-      "bytes": 18618,
-      "sha256": "2f4f03d6b3265c3cecc97fd5c0578346ac0e2764fc8aa6f10c1abcaa316cf4f9",
-      "canonical_sha256": "2f4f03d6b3265c3cecc97fd5c0578346ac0e2764fc8aa6f10c1abcaa316cf4f9",
-      "line_endings": "LF"
-    },
-    {
-      "path": "docs/CHAT_B_TARGETED_TEST_REPORT_2026-10-14.md",
-      "bytes": 20602,
-      "sha256": "b6579b3ba636f1b85ed7a6c756819a6ad20eae6777698f77421f8beb1c08b72d",
-      "canonical_sha256": "b6579b3ba636f1b85ed7a6c756819a6ad20eae6777698f77421f8beb1c08b72d",
-      "line_endings": "LF"
-    },
-    {
-      "path": "docs/PACKAGE3_QUALIFICATION.md",
-      "bytes": 4591,
-      "sha256": "848392ea603380d327c4f9d5852e3769bf405b2864a4bb5a9bbe9cac84228065",
-      "canonical_sha256": "848392ea603380d327c4f9d5852e3769bf405b2864a4bb5a9bbe9cac84228065",
-      "line_endings": "LF"
-    },
-    {
-      "path": "docs/PROJECT_INTEGRATION.md",
-      "bytes": 10177,
-      "sha256": "8432b74f69bf98254fa6d9f769154c9c037ae7e970bc4b581f7e504478e3f032",
-      "canonical_sha256": "8432b74f69bf98254fa6d9f769154c9c037ae7e970bc4b581f7e504478e3f032",
-      "line_endings": "LF"
-    },
-    {
-      "path": "docs/TEST_LANES.md",
-      "bytes": 7744,
-      "sha256": "6bf63918f767504d6c0faddb7a651a78fcf9a9b61fef7af314fd15844dcb8a26",
-      "canonical_sha256": "6bf63918f767504d6c0faddb7a651a78fcf9a9b61fef7af314fd15844dcb8a26",
-      "line_endings": "LF"
-    },
-    {
-      "path": "docs/WINDOWS_UI.md",
-      "bytes": 6853,
-      "sha256": "89ef08db1a63bc4be3b15ce78f09cad1e4e0d80a44ba2a565e8c0150690a4def",
-      "canonical_sha256": "b4d3f2adc7d52b190b88a0fbab82a471ab9bd5582c00caefd48cec872b2c9777",
-      "line_endings": "CRLF"
-    },
-    {
-      "path": "docs/service-owned-policy.md",
-      "bytes": 4961,
-      "sha256": "d4a29201e41fab57a0ef14aac8188677ed5d29b27199df42b20850b41794af10",
-      "canonical_sha256": "d4a29201e41fab57a0ef14aac8188677ed5d29b27199df42b20850b41794af10",
-      "line_endings": "LF"
-    },
-    {
-      "path": "global.json",
-      "bytes": 80,
-      "sha256": "fc40ff46a8cfec89c801e2eda359fffddc5225a5547615404626bf5c1b406818",
-      "canonical_sha256": "fc40ff46a8cfec89c801e2eda359fffddc5225a5547615404626bf5c1b406818",
-      "line_endings": "LF"
-    },
-    {
-      "path": "packaging/linux/install.sh",
-      "bytes": 2979,
-      "sha256": "eda3986de37f470090836e42db6e0cb44050ea4631f3548a80ca2606f25f8501",
-      "canonical_sha256": "eda3986de37f470090836e42db6e0cb44050ea4631f3548a80ca2606f25f8501",
-      "line_endings": "LF"
-    },
-    {
-      "path": "packaging/linux/neptune.service",
-      "bytes": 780,
-      "sha256": "760052524fc55b6218b96f90aee2ce8440ab7256efeb97ddc28a71da0e2a83b9",
-      "canonical_sha256": "760052524fc55b6218b96f90aee2ce8440ab7256efeb97ddc28a71da0e2a83b9",
-      "line_endings": "LF"
-    },
-    {
-      "path": "packaging/linux/neptunectl",
-      "bytes": 1558,
-      "sha256": "8322fa500725d37dbe7f5287351cc06057e8d3ff1d8ea74283c148c6aa11db7a",
-      "canonical_sha256": "8322fa500725d37dbe7f5287351cc06057e8d3ff1d8ea74283c148c6aa11db7a",
-      "line_endings": "LF"
-    },
-    {
-      "path": "packaging/windows/AppxManifest.xml",
-      "bytes": 1689,
-      "sha256": "e0e24b849b9aeb0d3265c55d3f17d1b1d885f4c05535dfefd8e58f00302a4cdd",
-      "canonical_sha256": "e0e24b849b9aeb0d3265c55d3f17d1b1d885f4c05535dfefd8e58f00302a4cdd",
-      "line_endings": "LF"
-    },
-    {
-      "path": "packaging/windows/Assets/SplashScreen.png",
-      "bytes": 115261,
-      "sha256": "3052180afe24bde2c7df66260a980ece3fdb8d759cde62b84ec0d07cd65adf28",
-      "canonical_sha256": "3052180afe24bde2c7df66260a980ece3fdb8d759cde62b84ec0d07cd65adf28",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square150x150Logo.png",
-      "bytes": 49504,
-      "sha256": "68e9487af6999343c74c47dde1976376add8f076e3c4505d6f0083943cf75c3a",
-      "canonical_sha256": "68e9487af6999343c74c47dde1976376add8f076e3c4505d6f0083943cf75c3a",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.png",
-      "bytes": 5691,
-      "sha256": "28c2deff7be662445c0a147d25dcbaf1045b44f60891b0522f0da0e9f0d1e87c",
-      "canonical_sha256": "28c2deff7be662445c0a147d25dcbaf1045b44f60891b0522f0da0e9f0d1e87c",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-16.png",
-      "bytes": 936,
-      "sha256": "ef00231f94f43f706b245fee692b9c3dad01edd7efe2757f0736229f32811c98",
-      "canonical_sha256": "ef00231f94f43f706b245fee692b9c3dad01edd7efe2757f0736229f32811c98",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-16_altform-unplated.png",
-      "bytes": 936,
-      "sha256": "ef00231f94f43f706b245fee692b9c3dad01edd7efe2757f0736229f32811c98",
-      "canonical_sha256": "ef00231f94f43f706b245fee692b9c3dad01edd7efe2757f0736229f32811c98",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-24.png",
-      "bytes": 1877,
-      "sha256": "68e6ff6e3c52bfc71a787191ffd489c9f9fcb94bb9456b942d2cab38cd36b385",
-      "canonical_sha256": "68e6ff6e3c52bfc71a787191ffd489c9f9fcb94bb9456b942d2cab38cd36b385",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-24_altform-unplated.png",
-      "bytes": 1877,
-      "sha256": "68e6ff6e3c52bfc71a787191ffd489c9f9fcb94bb9456b942d2cab38cd36b385",
-      "canonical_sha256": "68e6ff6e3c52bfc71a787191ffd489c9f9fcb94bb9456b942d2cab38cd36b385",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-256.png",
-      "bytes": 136068,
-      "sha256": "a0ef1aca772614d56500a7775451a38acbccc935e6049acd2246b3b7060dc267",
-      "canonical_sha256": "a0ef1aca772614d56500a7775451a38acbccc935e6049acd2246b3b7060dc267",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-256_altform-unplated.png",
-      "bytes": 136068,
-      "sha256": "a0ef1aca772614d56500a7775451a38acbccc935e6049acd2246b3b7060dc267",
-      "canonical_sha256": "a0ef1aca772614d56500a7775451a38acbccc935e6049acd2246b3b7060dc267",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-32.png",
-      "bytes": 3181,
-      "sha256": "931307d41c55a075859237c1ad603793491bed6e345aac27f178dd9fbaa3f48f",
-      "canonical_sha256": "931307d41c55a075859237c1ad603793491bed6e345aac27f178dd9fbaa3f48f",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-32_altform-unplated.png",
-      "bytes": 3181,
-      "sha256": "931307d41c55a075859237c1ad603793491bed6e345aac27f178dd9fbaa3f48f",
-      "canonical_sha256": "931307d41c55a075859237c1ad603793491bed6e345aac27f178dd9fbaa3f48f",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-48.png",
-      "bytes": 6680,
-      "sha256": "73df6e70d0bfe126e2ee48ddbeb1b7efdbf351884d20dd29c529ac213f24b80d",
-      "canonical_sha256": "73df6e70d0bfe126e2ee48ddbeb1b7efdbf351884d20dd29c529ac213f24b80d",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Square44x44Logo.targetsize-48_altform-unplated.png",
-      "bytes": 6680,
-      "sha256": "73df6e70d0bfe126e2ee48ddbeb1b7efdbf351884d20dd29c529ac213f24b80d",
-      "canonical_sha256": "73df6e70d0bfe126e2ee48ddbeb1b7efdbf351884d20dd29c529ac213f24b80d",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/StoreLogo.png",
-      "bytes": 6508,
-      "sha256": "f5afe58bbc8969ec9c0232d7ab90f9f976cace83a3a8860a0b7f06f16565ba48",
-      "canonical_sha256": "f5afe58bbc8969ec9c0232d7ab90f9f976cace83a3a8860a0b7f06f16565ba48",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/Assets/Wide310x150Logo.png",
-      "bytes": 41476,
-      "sha256": "b1e65535bd966ddd860bea9efb523f566d84a3430db4538a431730358bc1627a",
-      "canonical_sha256": "b1e65535bd966ddd860bea9efb523f566d84a3430db4538a431730358bc1627a",
-      "line_endings": "BINARY"
-    },
-    {
-      "path": "packaging/windows/README.md",
-      "bytes": 7999,
-      "sha256": "850ea9fda728dbabe156a01ec838bbb69834813b527d56fe2b690078af304506",
-      "canonical_sha256": "850ea9fda728dbabe156a01ec838bbb69834813b527d56fe2b690078af304506",
-      "line_endings": "LF"
-    },
-    {
-      "path": "packaging/windows/packaging-tools.lock.json",
-      "bytes": 802,
-      "sha256": "a4ad6334eff9f9cd8bbef5981f4868d2d3e1dce5419aa6ce64e355d04466418f",
-      "canonical_sha256": "a4ad6334eff9f9cd8bbef5981f4868d2d3e1dce5419aa6ce64e355d04466418f",
-      "line_endings": "LF"
-    },
-    {
-      "path": "packaging/windows/release-readiness.json",
-      "bytes": 2464,
-      "sha256": "ffb6b0a7e319f7322b77e3b80f8b85fab5c3e91e6d6b9351ed7875f993a82f31",
-      "canonical_sha256": "ffb6b0a7e319f7322b77e3b80f8b85fab5c3e91e6d6b9351ed7875f993a82f31",
-      "line_endings": "LF"
-    },
-    {
-      "path": "packaging/windows/windows_release.py",
-      "bytes": 21851,
-      "sha256": "61e7f761e9ef1145afccf86531563fd4334572c5c7a2cec061cd69f8822703d8",
-      "canonical_sha256": "61e7f761e9ef1145afccf86531563fd4334572c5c7a2cec061cd69f8822703d8",
-      "line_endings": "LF"
     },
     {
       "path": "scripts/build-host-bootstrap.py",
@@ -1541,6 +1541,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "src/Neptune.Core/NeptuneStateStore.CoherencePageNodes.cs",
+      "bytes": 1325,
+      "sha256": "791fe65168151ada35a741d9372b106880ba1074e38d17a52ebd16e6b84fa8f8",
+      "canonical_sha256": "791fe65168151ada35a741d9372b106880ba1074e38d17a52ebd16e6b84fa8f8",
+      "line_endings": "LF"
+    },
+    {
       "path": "src/Neptune.Core/NeptuneStateStore.CoherenceParentLookup.cs",
       "bytes": 1452,
       "sha256": "f42dcb634666b1e47da738455c53fef10815dc5c0c817f9b50152f226e3229ba",
@@ -1560,6 +1567,17 @@
       "sha256": "07bd6b6bb6a64888f9bbe1583bd13ce8bcfa215a799203b5fb9a8fbf86b1c217",
       "canonical_sha256": "07bd6b6bb6a64888f9bbe1583bd13ce8bcfa215a799203b5fb9a8fbf86b1c217",
       "line_endings": "LF"
+    },
+    {
+      "path": "src/Neptune.Core/NeptuneStateStore.cs",
+      "bytes": 39635,
+      "sha256": "41ef6f11c3ec8b47565347ffbc79b91a0fbdbd7bb18e73566a15b21fc6eee866",
+      "canonical_sha256": "1a98f4195117b0f9a9905a4d1e2e79a94892cc8693679fe606226eb418585b61",
+      "line_endings": "MIXED",
+      "crlf_indices": [
+        21,
+        22
+      ]
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.CycleReplacementMigration.cs",
@@ -1661,9 +1679,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.LocalCoherenceReplay.cs",
-      "bytes": 18146,
-      "sha256": "2e4091da9fc3859702eeb0b50fc7937f86470317a5a73800170cc27784b93b65",
-      "canonical_sha256": "2e4091da9fc3859702eeb0b50fc7937f86470317a5a73800170cc27784b93b65",
+      "bytes": 18160,
+      "sha256": "67dd93752a11b0de3937d2458bb4ab1c57b9ba75080aca8a20ce5c83d5736755",
+      "canonical_sha256": "67dd93752a11b0de3937d2458bb4ab1c57b9ba75080aca8a20ce5c83d5736755",
       "line_endings": "LF"
     },
     {
@@ -2644,6 +2662,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "src/Neptune.Core/NeptuneStateStore.SmallBatches.cs",
+      "bytes": 24171,
+      "sha256": "cff943b45bcca13c0f512cae4180df19994ab0ca2d664a75cdbb8dcf23293528",
+      "canonical_sha256": "cff943b45bcca13c0f512cae4180df19994ab0ca2d664a75cdbb8dcf23293528",
+      "line_endings": "LF"
+    },
+    {
       "path": "src/Neptune.Core/NeptuneStateStore.SmallBatchMigration.cs",
       "bytes": 9411,
       "sha256": "1c7700e1a6951a10ff12162c4dd2d4c2f2dada3d5628a91082b4ce471fe75d6d",
@@ -2655,13 +2680,6 @@
       "bytes": 2465,
       "sha256": "ee07d0aa1c47e9f87afb1307e5a326c047fafe9709c62eebfef877353941eed3",
       "canonical_sha256": "ee07d0aa1c47e9f87afb1307e5a326c047fafe9709c62eebfef877353941eed3",
-      "line_endings": "LF"
-    },
-    {
-      "path": "src/Neptune.Core/NeptuneStateStore.SmallBatches.cs",
-      "bytes": 24171,
-      "sha256": "cff943b45bcca13c0f512cae4180df19994ab0ca2d664a75cdbb8dcf23293528",
-      "canonical_sha256": "cff943b45bcca13c0f512cae4180df19994ab0ca2d664a75cdbb8dcf23293528",
       "line_endings": "LF"
     },
     {
@@ -2698,17 +2716,6 @@
       "sha256": "ad2e113d411e51add36f0cd24254282712c58e63761280467073a9f3db4b0050",
       "canonical_sha256": "ad2e113d411e51add36f0cd24254282712c58e63761280467073a9f3db4b0050",
       "line_endings": "LF"
-    },
-    {
-      "path": "src/Neptune.Core/NeptuneStateStore.cs",
-      "bytes": 39635,
-      "sha256": "41ef6f11c3ec8b47565347ffbc79b91a0fbdbd7bb18e73566a15b21fc6eee866",
-      "canonical_sha256": "1a98f4195117b0f9a9905a4d1e2e79a94892cc8693679fe606226eb418585b61",
-      "line_endings": "MIXED",
-      "crlf_indices": [
-        21,
-        22
-      ]
     },
     {
       "path": "src/Neptune.Core/NetworkFailure.cs",
@@ -2781,6 +2788,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "src/Neptune.Core/SaturnGuardedCycleTransport.cs",
+      "bytes": 15310,
+      "sha256": "ae191087574cc4381be7632f0e2b491c2700cb25996dc8b57955f1361a72c566",
+      "canonical_sha256": "ae191087574cc4381be7632f0e2b491c2700cb25996dc8b57955f1361a72c566",
+      "line_endings": "LF"
+    },
+    {
       "path": "src/Neptune.Core/SaturnGuardedCycleTransport.Extensions.cs",
       "bytes": 6567,
       "sha256": "30ffae8e4c84e384f848efa0fc8f2f2bae48606eab3d9f12f98d24ff1c3bc550",
@@ -2813,13 +2827,6 @@
       "bytes": 7212,
       "sha256": "0acb58de84924a335d7a31d8fd1c05ae0878cb4b0771396add1918bc7bd1bd44",
       "canonical_sha256": "0acb58de84924a335d7a31d8fd1c05ae0878cb4b0771396add1918bc7bd1bd44",
-      "line_endings": "LF"
-    },
-    {
-      "path": "src/Neptune.Core/SaturnGuardedCycleTransport.cs",
-      "bytes": 15310,
-      "sha256": "ae191087574cc4381be7632f0e2b491c2700cb25996dc8b57955f1361a72c566",
-      "canonical_sha256": "ae191087574cc4381be7632f0e2b491c2700cb25996dc8b57955f1361a72c566",
       "line_endings": "LF"
     },
     {
@@ -3008,6 +3015,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "src/Neptune.Core/WindowsFreshSyncEngine.cs",
+      "bytes": 63624,
+      "sha256": "14b939e3e238b34733ec4a27912a28e2bfd75969d14e8fff72478dd6155046b6",
+      "canonical_sha256": "40d0aff14c6a687245e81a110d1c7732839a902d3aa4a78acb1a095d54fdd929",
+      "line_endings": "CRLF"
+    },
+    {
       "path": "src/Neptune.Core/WindowsFreshSyncEngine.JournalReplacement.cs",
       "bytes": 12192,
       "sha256": "cba5d84c37fb27fd8155d7ba2737d6b397c91078312c2402463dfb5613b06d19",
@@ -3071,13 +3085,6 @@
       "line_endings": "LF"
     },
     {
-      "path": "src/Neptune.Core/WindowsFreshSyncEngine.cs",
-      "bytes": 63624,
-      "sha256": "14b939e3e238b34733ec4a27912a28e2bfd75969d14e8fff72478dd6155046b6",
-      "canonical_sha256": "40d0aff14c6a687245e81a110d1c7732839a902d3aa4a78acb1a095d54fdd929",
-      "line_endings": "CRLF"
-    },
-    {
       "path": "src/Neptune.Core/WindowsLocalChangeWatcher.cs",
       "bytes": 4974,
       "sha256": "358bebe3db4a403e6e8fa7b70135d0951557fe4db204a9d5a3039e16739f552a",
@@ -3085,17 +3092,17 @@
       "line_endings": "LF"
     },
     {
-      "path": "src/Neptune.Core/WindowsLocalCoherenceCoordinator.ParentReconcile.cs",
-      "bytes": 10023,
-      "sha256": "c4da13021a8bf209c50da1fd2474bd0d976cc6d6f5e817b40e920bfe6c6a2413",
-      "canonical_sha256": "c4da13021a8bf209c50da1fd2474bd0d976cc6d6f5e817b40e920bfe6c6a2413",
-      "line_endings": "LF"
-    },
-    {
       "path": "src/Neptune.Core/WindowsLocalCoherenceCoordinator.cs",
       "bytes": 12738,
       "sha256": "71b07eb26f95c1a357c10f5403bb7424c5322773df04f42421c02d1259edf934",
       "canonical_sha256": "71b07eb26f95c1a357c10f5403bb7424c5322773df04f42421c02d1259edf934",
+      "line_endings": "LF"
+    },
+    {
+      "path": "src/Neptune.Core/WindowsLocalCoherenceCoordinator.ParentReconcile.cs",
+      "bytes": 10023,
+      "sha256": "c4da13021a8bf209c50da1fd2474bd0d976cc6d6f5e817b40e920bfe6c6a2413",
+      "canonical_sha256": "c4da13021a8bf209c50da1fd2474bd0d976cc6d6f5e817b40e920bfe6c6a2413",
       "line_endings": "LF"
     },
     {
@@ -3120,6 +3127,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "src/Neptune.Core/WindowsNativeCycleCapture.cs",
+      "bytes": 16211,
+      "sha256": "f11cd114bfc91c6163b5c0159a9c8e4a086e4b54391bdceca4ed89f7ab61f699",
+      "canonical_sha256": "f11cd114bfc91c6163b5c0159a9c8e4a086e4b54391bdceca4ed89f7ab61f699",
+      "line_endings": "LF"
+    },
+    {
       "path": "src/Neptune.Core/WindowsNativeCycleCapture.Metadata.cs",
       "bytes": 2646,
       "sha256": "6e101afd49e8a82e451d69abe91624d60886150575f37793345bebfc1b1cdda8",
@@ -3131,13 +3145,6 @@
       "bytes": 5112,
       "sha256": "7cad74216dfdd0ba329250bb9ddb429c675eee751901997dd6f6f3b7e771d7c6",
       "canonical_sha256": "7cad74216dfdd0ba329250bb9ddb429c675eee751901997dd6f6f3b7e771d7c6",
-      "line_endings": "LF"
-    },
-    {
-      "path": "src/Neptune.Core/WindowsNativeCycleCapture.cs",
-      "bytes": 16211,
-      "sha256": "f11cd114bfc91c6163b5c0159a9c8e4a086e4b54391bdceca4ed89f7ab61f699",
-      "canonical_sha256": "f11cd114bfc91c6163b5c0159a9c8e4a086e4b54391bdceca4ed89f7ab61f699",
       "line_endings": "LF"
     },
     {
@@ -3180,6 +3187,13 @@
       "bytes": 3138,
       "sha256": "92405d16a4addc074232c84cbf6d54f941116d69f57fd3d316260064a08391c8",
       "canonical_sha256": "92405d16a4addc074232c84cbf6d54f941116d69f57fd3d316260064a08391c8",
+      "line_endings": "LF"
+    },
+    {
+      "path": "src/Neptune.Linux/appsettings.json",
+      "bytes": 489,
+      "sha256": "a46e2924268ca07e4fd0c07d158148cbfc5ce372cc1d645b59b62cb78747cd56",
+      "canonical_sha256": "a46e2924268ca07e4fd0c07d158148cbfc5ce372cc1d645b59b62cb78747cd56",
       "line_endings": "LF"
     },
     {
@@ -3741,13 +3755,6 @@
       "line_endings": "LF"
     },
     {
-      "path": "src/Neptune.Linux/appsettings.json",
-      "bytes": 489,
-      "sha256": "a46e2924268ca07e4fd0c07d158148cbfc5ce372cc1d645b59b62cb78747cd56",
-      "canonical_sha256": "a46e2924268ca07e4fd0c07d158148cbfc5ce372cc1d645b59b62cb78747cd56",
-      "line_endings": "LF"
-    },
-    {
       "path": "src/Neptune.Windows/App.xaml",
       "bytes": 15140,
       "sha256": "12f334f9f56f507329ea4963248f4c928a3845e564309ab09fa207b52b1571f8",
@@ -3923,17 +3930,17 @@
       "line_endings": "LF"
     },
     {
-      "path": "src/Neptune.Windows/WindowsProfileCommands.JournalRecovery.cs",
-      "bytes": 12430,
-      "sha256": "3ad5068ed4e402456ba25b2b51d4dc801a7c3f0887ef976a61f93b56d603cb8c",
-      "canonical_sha256": "3ad5068ed4e402456ba25b2b51d4dc801a7c3f0887ef976a61f93b56d603cb8c",
-      "line_endings": "LF"
-    },
-    {
       "path": "src/Neptune.Windows/WindowsProfileCommands.cs",
       "bytes": 26157,
       "sha256": "24b7040966309b583510558ec83e574f6bc40632ec1c6e48b02314afc2b8d5e2",
       "canonical_sha256": "24b7040966309b583510558ec83e574f6bc40632ec1c6e48b02314afc2b8d5e2",
+      "line_endings": "LF"
+    },
+    {
+      "path": "src/Neptune.Windows/WindowsProfileCommands.JournalRecovery.cs",
+      "bytes": 12430,
+      "sha256": "3ad5068ed4e402456ba25b2b51d4dc801a7c3f0887ef976a61f93b56d603cb8c",
+      "canonical_sha256": "3ad5068ed4e402456ba25b2b51d4dc801a7c3f0887ef976a61f93b56d603cb8c",
       "line_endings": "LF"
     },
     {
@@ -3958,6 +3965,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "src/Neptune.Windows/WindowsSyncService.cs",
+      "bytes": 40269,
+      "sha256": "bb76d9d30f3f9df946b87225d9abefd5445c819ecb7ac3c8dec4559e88417ff5",
+      "canonical_sha256": "2cf6ac15ea23743c24b3e4a50ccd4df4014be3040d4ffaf4a5dfb7a81169ab92",
+      "line_endings": "CRLF"
+    },
+    {
       "path": "src/Neptune.Windows/WindowsSyncService.Exclusions.cs",
       "bytes": 3114,
       "sha256": "94f758bd25e3cce8b6e3d30c22b0925fa201cc0b1ce86de7574a9af7911148a6",
@@ -3969,13 +3983,6 @@
       "bytes": 2286,
       "sha256": "4188251eb00e9f18512e1ed6a7a7f4c688acfeabd067e85bbb11e00f3e7eaacf",
       "canonical_sha256": "7d9f2dfdb13a392924b82837cff097596b51ea8c44f043cdd034ceb3e86f5976",
-      "line_endings": "CRLF"
-    },
-    {
-      "path": "src/Neptune.Windows/WindowsSyncService.cs",
-      "bytes": 40269,
-      "sha256": "bb76d9d30f3f9df946b87225d9abefd5445c819ecb7ac3c8dec4559e88417ff5",
-      "canonical_sha256": "2cf6ac15ea23743c24b3e4a50ccd4df4014be3040d4ffaf4a5dfb7a81169ab92",
       "line_endings": "CRLF"
     },
     {
@@ -4000,17 +4007,17 @@
       "line_endings": "LF"
     },
     {
-      "path": "src/Neptune.Windows/WindowsUpdateTransaction.Startup.cs",
-      "bytes": 12801,
-      "sha256": "31dee286c50527e17dd0636a1c544174d76856c3f08764cde7398ced412616a4",
-      "canonical_sha256": "31dee286c50527e17dd0636a1c544174d76856c3f08764cde7398ced412616a4",
-      "line_endings": "LF"
-    },
-    {
       "path": "src/Neptune.Windows/WindowsUpdateTransaction.cs",
       "bytes": 17076,
       "sha256": "45f463812465b2311892fcc1f138091f6871d0a24e6fa566dc0adc9db78ca3cb",
       "canonical_sha256": "45f463812465b2311892fcc1f138091f6871d0a24e6fa566dc0adc9db78ca3cb",
+      "line_endings": "LF"
+    },
+    {
+      "path": "src/Neptune.Windows/WindowsUpdateTransaction.Startup.cs",
+      "bytes": 12801,
+      "sha256": "31dee286c50527e17dd0636a1c544174d76856c3f08764cde7398ced412616a4",
+      "canonical_sha256": "31dee286c50527e17dd0636a1c544174d76856c3f08764cde7398ced412616a4",
       "line_endings": "LF"
     },
     {
@@ -4061,6 +4068,13 @@
       "sha256": "693dfdd6707c6533db53999351d6f273d12e50f98dd9d571591be9588cc3d4fe",
       "canonical_sha256": "9635dd50b20fe61730f719b420c00a163a4c498315caeb280a7977d4f312e2b6",
       "line_endings": "CRLF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/CoherencePageNodeTests.cs",
+      "bytes": 8770,
+      "sha256": "b50c98c995d2d85f25f9caab7103b221e677dd7feeb607f870b71c51d184afe7",
+      "canonical_sha256": "b50c98c995d2d85f25f9caab7103b221e677dd7feeb607f870b71c51d184afe7",
+      "line_endings": "LF"
     },
     {
       "path": "tests/Neptune.Core.Tests/CoherenceParentLookupTests.cs",
@@ -4196,17 +4210,17 @@
       "line_endings": "CRLF"
     },
     {
-      "path": "tests/Neptune.Core.Tests/EditingVaultStressTests.Recovery.cs",
-      "bytes": 6918,
-      "sha256": "eaae036f4d6f07a091dceb4c6bcfef2ada0672d0b1d51449b7435dd15f0a6c95",
-      "canonical_sha256": "eaae036f4d6f07a091dceb4c6bcfef2ada0672d0b1d51449b7435dd15f0a6c95",
-      "line_endings": "LF"
-    },
-    {
       "path": "tests/Neptune.Core.Tests/EditingVaultStressTests.cs",
       "bytes": 19399,
       "sha256": "ba56ab3aa8d21a661e6cb192bccf40ed3f6e60d4fb53d5333ca397f4e7510b88",
       "canonical_sha256": "ba56ab3aa8d21a661e6cb192bccf40ed3f6e60d4fb53d5333ca397f4e7510b88",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/EditingVaultStressTests.Recovery.cs",
+      "bytes": 6918,
+      "sha256": "eaae036f4d6f07a091dceb4c6bcfef2ada0672d0b1d51449b7435dd15f0a6c95",
+      "canonical_sha256": "eaae036f4d6f07a091dceb4c6bcfef2ada0672d0b1d51449b7435dd15f0a6c95",
       "line_endings": "LF"
     },
     {
@@ -4825,6 +4839,13 @@
       "line_endings": "CRLF"
     },
     {
+      "path": "tests/Neptune.Core.Tests/Stage3ChatBTests.cs",
+      "bytes": 6793,
+      "sha256": "aa14b2f101c2f22bb82de008d70533105b5dac5cda5e1684b170515f45536751",
+      "canonical_sha256": "6690d1906dcc0d5f829df339188c05285168adeb84bc8192049fc053b16a99d8",
+      "line_endings": "CRLF"
+    },
+    {
       "path": "tests/Neptune.Core.Tests/Stage3ChatBTests.DelayedStructuralHint.cs",
       "bytes": 2296,
       "sha256": "04e99c1ad979ecb14c5660b5cb719577efca326f592e9a92f63c646abeb8154b",
@@ -4909,13 +4930,6 @@
       "line_endings": "CRLF"
     },
     {
-      "path": "tests/Neptune.Core.Tests/Stage3ChatBTests.cs",
-      "bytes": 6793,
-      "sha256": "aa14b2f101c2f22bb82de008d70533105b5dac5cda5e1684b170515f45536751",
-      "canonical_sha256": "6690d1906dcc0d5f829df339188c05285168adeb84bc8192049fc053b16a99d8",
-      "line_endings": "CRLF"
-    },
-    {
       "path": "tests/Neptune.Core.Tests/StreamCompletionPollingTests.cs",
       "bytes": 5413,
       "sha256": "2baa548b45c22f5d31dd229126d1c1ec21f2d8ce8494602fd4a686da598debb2",
@@ -4958,27 +4972,6 @@
       "line_endings": "LF"
     },
     {
-      "path": "tests/Neptune.Core.Tests/TestData/SyncWire/boundaries.v1.json",
-      "bytes": 474588,
-      "sha256": "1106ebca2c9dc2feccb814562b81a2054ee5485e85f50c25d1ee79fa4609868c",
-      "canonical_sha256": "1106ebca2c9dc2feccb814562b81a2054ee5485e85f50c25d1ee79fa4609868c",
-      "line_endings": "LF"
-    },
-    {
-      "path": "tests/Neptune.Core.Tests/TestData/SyncWire/golden.v1.json",
-      "bytes": 3263,
-      "sha256": "8719e08521eaad410e0bb6b1b180c559f14ad205c52b06fcbd9b33df92a2f4e0",
-      "canonical_sha256": "8719e08521eaad410e0bb6b1b180c559f14ad205c52b06fcbd9b33df92a2f4e0",
-      "line_endings": "LF"
-    },
-    {
-      "path": "tests/Neptune.Core.Tests/TestData/SyncWire/snapshot-pages.v1.json",
-      "bytes": 697094,
-      "sha256": "4447c73837d7c429e00e92bafcc0e486b3b6af4e4269a75bcd307c3be7d006f8",
-      "canonical_sha256": "4447c73837d7c429e00e92bafcc0e486b3b6af4e4269a75bcd307c3be7d006f8",
-      "line_endings": "LF"
-    },
-    {
       "path": "tests/Neptune.Core.Tests/TestData/manifest.json",
       "bytes": 87,
       "sha256": "ffc888941d09f1be499cc57c924ba558d085c582a72e20608d7ed95960e5af7f",
@@ -5000,6 +4993,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "tests/Neptune.Core.Tests/TestData/performance-n01/pluto-small-job.json",
+      "bytes": 3211,
+      "sha256": "e25ae4db54b2f076e10a2ffc0bd784aab62854a1dc389c4313f5d82b228527df",
+      "canonical_sha256": "e25ae4db54b2f076e10a2ffc0bd784aab62854a1dc389c4313f5d82b228527df",
+      "line_endings": "LF"
+    },
+    {
       "path": "tests/Neptune.Core.Tests/TestData/performance-n01/README.txt",
       "bytes": 609,
       "sha256": "f60f4244683986e30883d269a070a8e7c3c6ea8b4f38376413cfec7fdd2531ff",
@@ -5010,17 +5010,31 @@
       ]
     },
     {
-      "path": "tests/Neptune.Core.Tests/TestData/performance-n01/pluto-small-job.json",
-      "bytes": 3211,
-      "sha256": "e25ae4db54b2f076e10a2ffc0bd784aab62854a1dc389c4313f5d82b228527df",
-      "canonical_sha256": "e25ae4db54b2f076e10a2ffc0bd784aab62854a1dc389c4313f5d82b228527df",
-      "line_endings": "LF"
-    },
-    {
       "path": "tests/Neptune.Core.Tests/TestData/public.pem",
       "bytes": 625,
       "sha256": "e55c1c9aa6b0a7c529df13c70aa3ba5e14eb8761bde834e9c7c18e3408886b7c",
       "canonical_sha256": "e55c1c9aa6b0a7c529df13c70aa3ba5e14eb8761bde834e9c7c18e3408886b7c",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/TestData/SyncWire/boundaries.v1.json",
+      "bytes": 474588,
+      "sha256": "1106ebca2c9dc2feccb814562b81a2054ee5485e85f50c25d1ee79fa4609868c",
+      "canonical_sha256": "1106ebca2c9dc2feccb814562b81a2054ee5485e85f50c25d1ee79fa4609868c",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/TestData/SyncWire/golden.v1.json",
+      "bytes": 3263,
+      "sha256": "8719e08521eaad410e0bb6b1b180c559f14ad205c52b06fcbd9b33df92a2f4e0",
+      "canonical_sha256": "8719e08521eaad410e0bb6b1b180c559f14ad205c52b06fcbd9b33df92a2f4e0",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/TestData/SyncWire/snapshot-pages.v1.json",
+      "bytes": 697094,
+      "sha256": "4447c73837d7c429e00e92bafcc0e486b3b6af4e4269a75bcd307c3be7d006f8",
+      "canonical_sha256": "4447c73837d7c429e00e92bafcc0e486b3b6af4e4269a75bcd307c3be7d006f8",
       "line_endings": "LF"
     },
     {
@@ -5045,18 +5059,18 @@
       "line_endings": "LF"
     },
     {
-      "path": "tests/Neptune.Core.Tests/WindowsEnrollmentTests.Progress.cs",
-      "bytes": 4020,
-      "sha256": "8f50ef088428ee66fcdd054042e06e377925bb3c271d7faabc1a68cedc3c5db2",
-      "canonical_sha256": "8f50ef088428ee66fcdd054042e06e377925bb3c271d7faabc1a68cedc3c5db2",
-      "line_endings": "LF"
-    },
-    {
       "path": "tests/Neptune.Core.Tests/WindowsEnrollmentTests.cs",
       "bytes": 23217,
       "sha256": "14863eb8e49aa970a3ea2f2db7bb5296fb9206b223181858b035a80707972d43",
       "canonical_sha256": "4923daaa57f4d4834c8e283895859d0347a4779b23db06814a5706e369354103",
       "line_endings": "CRLF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/WindowsEnrollmentTests.Progress.cs",
+      "bytes": 4020,
+      "sha256": "8f50ef088428ee66fcdd054042e06e377925bb3c271d7faabc1a68cedc3c5db2",
+      "canonical_sha256": "8f50ef088428ee66fcdd054042e06e377925bb3c271d7faabc1a68cedc3c5db2",
+      "line_endings": "LF"
     },
     {
       "path": "tests/Neptune.Core.Tests/WindowsFreshCycleBackpressureTests.cs",
@@ -5179,17 +5193,17 @@
       "line_endings": "CRLF"
     },
     {
-      "path": "tests/Neptune.Core.Tests/WindowsFreshCycleTests.Progress.cs",
-      "bytes": 7178,
-      "sha256": "a76e2cfc70b2c2bc0025608ff21313686420d917413ffb8255b6766b3cba35a8",
-      "canonical_sha256": "500665cd52a5916b3470c38acfb2d9e1c3b1410f0fee2056d352db57ef8d4a73",
-      "line_endings": "CRLF"
-    },
-    {
       "path": "tests/Neptune.Core.Tests/WindowsFreshCycleTests.cs",
       "bytes": 21936,
       "sha256": "3f941dbc30fee67bb5605cfe02c993e9542977afe9797b52af4afa8ad9a1e897",
       "canonical_sha256": "fbe696c1f3da7dc4d59845c8ff6a44156ef322448078fac10024b1d4f52ee751",
+      "line_endings": "CRLF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/WindowsFreshCycleTests.Progress.cs",
+      "bytes": 7178,
+      "sha256": "a76e2cfc70b2c2bc0025608ff21313686420d917413ffb8255b6766b3cba35a8",
+      "canonical_sha256": "500665cd52a5916b3470c38acfb2d9e1c3b1410f0fee2056d352db57ef8d4a73",
       "line_endings": "CRLF"
     },
     {
