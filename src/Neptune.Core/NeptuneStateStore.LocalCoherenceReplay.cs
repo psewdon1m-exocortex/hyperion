@@ -63,6 +63,10 @@ public sealed partial class NeptuneStateStore
         var parentVersions=await HasParentModule(c,t,ct);
         var parentLookup=parentVersions?await ReadCoherenceParentLookup(c,t,id,ct):null;
         var pageNodes=new CoherencePageNodes(c,t,id,parentVersions,parentLookup);
+        // At most256 exact dispositions belong to this writer transaction.
+        // No lookup below depends on a newly inserted disposition; publish
+        // them together before the existing counters and replay receipt.
+        var dispositions=new List<(long Usn,string Hash,int Kind)>(256);
         foreach(var (record,raw) in records.Take(256))
         {
             ct.ThrowIfCancellationRequested();var node=await pageNodes.ReadAsync(record.MajorVersion,record.FileIdHex,ct);var parent=await pageNodes.ReadAsync(record.MajorVersion,record.ParentIdHex,ct);
@@ -96,7 +100,18 @@ public sealed partial class NeptuneStateStore
                 var costBytes=raw.Length+256L;await using var q=SyncCommand(c,t,"INSERT INTO local_coherence_unresolved VALUES($coherence,$usn,$raw,$hash,$code,$bytes)");CoherenceId(q,id);q.Parameters.AddWithValue("$usn",record.Usn);q.Parameters.AddWithValue("$raw",raw);q.Parameters.AddWithValue("$hash",sha);q.Parameters.AddWithValue("$code",code);q.Parameters.AddWithValue("$bytes",costBytes);await q.ExecuteNonQueryAsync(ct);unknown++;bytes+=costBytes;
             }
             if(isOutside)outside++;
-            await using(var q=SyncCommand(c,t,"INSERT INTO local_coherence_dispositions VALUES($coherence,$usn,$hash,$kind,96)")){CoherenceId(q,id);q.Parameters.AddWithValue("$usn",record.Usn);q.Parameters.AddWithValue("$hash",sha);q.Parameters.AddWithValue("$kind",isOutside?0:needsUnknown?2:1);await q.ExecuteNonQueryAsync(ct);}bytes+=96;
+            dispositions.Add((record.Usn,sha,isOutside?0:needsUnknown?2:1));bytes+=96;
+        }
+        if(dispositions.Count>0)
+        {
+            await using var insert=SyncCommand(c,t,"INSERT INTO local_coherence_dispositions VALUES"+string.Join(',',Enumerable.Range(0,dispositions.Count).Select(n=>$"($coherence,$usn{n},$hash{n},$kind{n},96)")));
+            CoherenceId(insert,id);
+            for(var n=0;n<dispositions.Count;n++)
+            {
+                ct.ThrowIfCancellationRequested();var item=dispositions[n];
+                insert.Parameters.AddWithValue("$usn"+n,item.Usn);insert.Parameters.AddWithValue("$hash"+n,item.Hash);insert.Parameters.AddWithValue("$kind"+n,item.Kind);
+            }
+            if(await insert.ExecuteNonQueryAsync(ct)!=dispositions.Count)throw new InvalidDataException("Classification did not retain every exact journal disposition.");
         }
         var next=processed<records.Count?records[processed].Record.Usn:target;
         if(next<expected||next>target)throw new LocalSourceGapException("CoherencePrefixGap","Durable record subpage/observed cut boundary is invalid.");

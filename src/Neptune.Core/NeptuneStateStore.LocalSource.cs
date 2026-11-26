@@ -264,14 +264,26 @@ public sealed partial class NeptuneStateStore
         if(Convert.ToInt64(await quota.ExecuteScalarAsync(ct))+cost>admission.MaximumInboxBytes)
         { throw new LocalSourceGapException("InboxCapacity","Durable inbox is full; no page was skipped. Retire qualified applied history before retrying the same cursor."); }
         var offset=8;
+        // Preserve the exact original bounded page in one statement. A page
+        // has at most256 records:770 parameters, below SQLite's999 baseline.
+        // All rows still share the same original transaction and admission.
+        var inboxRows=new List<(long Usn,byte[] Payload)>(page.Records.Count);
         foreach(var record in page.Records)
         {
             ct.ThrowIfCancellationRequested(); var length=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(page.Payload.AsSpan(offset));
-            await using var insert=SyncCommand(c,t,"INSERT INTO local_source_inbox(root_key,journal_id,usn,payload,byte_count) VALUES($root,$journal,$usn,$payload,$bytes)");
-            insert.Parameters.AddWithValue("$root",root); insert.Parameters.AddWithValue("$journal",page.JournalIdHex); insert.Parameters.AddWithValue("$usn",record.Usn);
             var stored=UsnRecordParser.StoreRecord(page.Payload.AsSpan(offset,length),page.ReadMode);
-            insert.Parameters.AddWithValue("$payload",stored); insert.Parameters.AddWithValue("$bytes",stored.Length+64);
-            await insert.ExecuteNonQueryAsync(ct); offset+=length;
+            inboxRows.Add((record.Usn,stored));offset+=length;
+        }
+        if(inboxRows.Count>0)
+        {
+            await using var insert=SyncCommand(c,t,"INSERT INTO local_source_inbox(root_key,journal_id,usn,payload,byte_count) VALUES"+string.Join(',',Enumerable.Range(0,inboxRows.Count).Select(n=>$"($root,$journal,$usn{n},$payload{n},$bytes{n})")));
+            insert.Parameters.AddWithValue("$root",root);insert.Parameters.AddWithValue("$journal",page.JournalIdHex);
+            for(var n=0;n<inboxRows.Count;n++)
+            {
+                ct.ThrowIfCancellationRequested();var row=inboxRows[n];
+                insert.Parameters.AddWithValue("$usn"+n,row.Usn);insert.Parameters.AddWithValue("$payload"+n,row.Payload);insert.Parameters.AddWithValue("$bytes"+n,row.Payload.Length+64);
+            }
+            if(await insert.ExecuteNonQueryAsync(ct)!=inboxRows.Count)throw new InvalidDataException("Captured page did not retain every original journal record.");
         }
         await using var update=SyncCommand(c,t,"UPDATE local_source_roots SET cursor=$end,inbox_records=inbox_records+$count,inbox_bytes=inbox_bytes+$cost,last_start=$start,last_end=$end,last_hash=$hash WHERE root_key=$root; UPDATE local_source_format SET inbox_records=inbox_records+$count,inbox_bytes=inbox_bytes+$cost WHERE singleton=1");
         update.Parameters.AddWithValue("$root",root); update.Parameters.AddWithValue("$end",page.NextReadUsn); update.Parameters.AddWithValue("$start",page.StartUsn);
