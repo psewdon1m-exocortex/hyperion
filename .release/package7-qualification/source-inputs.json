@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-26T18:39:07.071Z",
+  "at": "2026-11-26T22:09:07.782Z",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "efb6dab8b5f05443e295a7de0fa53ec3a0a89fac",
-  "scope": "Package7 N9 transaction-local bounded identity hit/miss reuse for256record replay. Keep same SQL alias/major/parentversion checks, ambiguity refusal, source/native witness, root/owner/cut/hash/UNKNOWN/retirement and cancellation guards. No protocol/schema/buildsetting/version change.49targetedunit+actualWindowsnative passed; signed final candidate and performance requalification remain mandatory.",
+  "baseGitCommit": "07b6b2b6c1959a52b0114a8db567d4338f565faf",
+  "scope": "Package7 N10 bounded joined coherence retirement and exact admitted-key batch deletes, preserving original hash/UNKNOWN/native/owner/pin/admission/cancellation/counter/replay guards and capacity. Win-x64 ReadyToRun publishing uses the composite native image with2crossgen threads. Source-bound targeted Windows guards pass with zero skipped cases; final composite artifact/signature/CI and unchanged0.8/1.25 paired performance qualification remain mandatory.",
   "files": [
     {
       "path": ".gitattributes",
@@ -1686,9 +1686,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.LocalCoherenceRetirement.cs",
-      "bytes": 15308,
-      "sha256": "28ac1be979050b6988951d5df419ab6b9b00184b538be3a5f3adce03a462018f",
-      "canonical_sha256": "28ac1be979050b6988951d5df419ab6b9b00184b538be3a5f3adce03a462018f",
+      "bytes": 16370,
+      "sha256": "5b281b289a014def30ca21847e2bd8249fb200a6951235fe6abdca8c561ecff6",
+      "canonical_sha256": "5b281b289a014def30ca21847e2bd8249fb200a6951235fe6abdca8c561ecff6",
       "line_endings": "LF"
     },
     {
@@ -3826,9 +3826,9 @@
     },
     {
       "path": "src/Neptune.Windows/Neptune.Windows.csproj",
-      "bytes": 628,
-      "sha256": "84a770f4ef8720a8d2645c500435603e7c459809dde7a05ce78f6ad8863d4205",
-      "canonical_sha256": "84a770f4ef8720a8d2645c500435603e7c459809dde7a05ce78f6ad8863d4205",
+      "bytes": 1089,
+      "sha256": "88047d5eba511c344710d30b062b4a9cfd366efc1b8a3fd781339fce9f949703",
+      "canonical_sha256": "88047d5eba511c344710d30b062b4a9cfd366efc1b8a3fd781339fce9f949703",
       "line_endings": "LF"
     },
     {
@@ -4323,6 +4323,13 @@
       "sha256": "34c464d794c2db9267691b9e056a682f2cde82840d88ec404e3f22558520a1e9",
       "canonical_sha256": "1e9d866e6d42beab09a8674ad8dfb85b62b8b13b5b290abcfb2f6af7dc41267d",
       "line_endings": "CRLF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/LocalCoherenceRetirementBatchTests.cs",
+      "bytes": 7550,
+      "sha256": "cc1457b34fa9fc9a485f8d6ef4d1a111fcb1c2d8024136bae856d771af521be5",
+      "canonical_sha256": "cc1457b34fa9fc9a485f8d6ef4d1a111fcb1c2d8024136bae856d771af521be5",
+      "line_endings": "LF"
     },
     {
       "path": "tests/Neptune.Core.Tests/LocalCoherenceRetirementProgressTests.cs",

@@ -7,7 +7,21 @@ public sealed partial class NeptuneStateStore
     internal async Task<LocalCoherenceRetirement> RetireCoherenceInboxAsync(string root,string owner,string id,LocalJournalAdmission local,CancellationToken ct,bool stopAtPin=false)
     {
         var limit=NamespaceMutationCapacity/2;await CoherenceAdmission(root,owner,id,local,limit*2+4,ct);await using var c=await OpenCoherenceAsync(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);var row=await RequireCoherenceAsync(c,t,root,owner,id,false,ct);
-        var records=new List<(long Usn,long Bytes,string Hash)>(limit);await using(var q=SyncCommand(c,t,"SELECT usn,byte_count,payload FROM local_source_inbox WHERE root_key=$root AND journal_id=$journal AND usn>=$start AND usn<$end ORDER BY usn LIMIT $limit")){q.Parameters.AddWithValue("$root",root);q.Parameters.AddWithValue("$journal",row.State.JournalId);q.Parameters.AddWithValue("$start",row.State.StartUsn);q.Parameters.AddWithValue("$end",row.State.AppliedUsn);q.Parameters.AddWithValue("$limit",limit);await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))records.Add((r.GetInt64(0),r.GetInt64(1),ProjectionHash((byte[])r.GetValue(2))));}
+        // All joined keys are unique within the same writer transaction. LIMIT
+        // still selects the exact original inbox prefix, including missing or
+        // corrupt dispositions, which must be refused rather than filtered out.
+        var records=new List<(long Usn,long Bytes,string Hash,string? DispositionHash,int? Kind,long DispositionBytes,bool UnknownValid)>(limit);
+        await using(var q=SyncCommand(c,t,"SELECT i.usn,i.byte_count,i.payload,d.sha256,d.kind,d.bytes,u.payload,u.sha256 FROM local_source_inbox i LEFT JOIN local_coherence_dispositions d ON d.coherence_id=$coherence AND d.usn=i.usn LEFT JOIN local_coherence_unresolved u ON d.kind=2 AND u.coherence_id=$coherence AND u.usn=i.usn WHERE i.root_key=$root AND i.journal_id=$journal AND i.usn>=$start AND i.usn<$end ORDER BY i.usn LIMIT $limit"))
+        {
+            CoherenceId(q,id);q.Parameters.AddWithValue("$root",root);q.Parameters.AddWithValue("$journal",row.State.JournalId);q.Parameters.AddWithValue("$start",row.State.StartUsn);q.Parameters.AddWithValue("$end",row.State.AppliedUsn);q.Parameters.AddWithValue("$limit",limit);
+            await using var r=await q.ExecuteReaderAsync(ct);
+            while(await r.ReadAsync(ct))
+            {
+                var hash=ProjectionHash((byte[])r.GetValue(2));int? kind=r.IsDBNull(4)?null:r.GetInt32(4);
+                var unknownValid=kind==2&&!r.IsDBNull(6)&&!r.IsDBNull(7)&&r.GetString(7)==hash&&ProjectionHash((byte[])r.GetValue(6))==hash;
+                records.Add((r.GetInt64(0),r.GetInt64(1),hash,r.IsDBNull(3)?null:r.GetString(3),kind,r.IsDBNull(5)?0:r.GetInt64(5),unknownValid));
+            }
+        }
         if(records.Count==0){await t.CommitAsync(ct);return new(0,0,false,0);}
         if(records.Count>0)
         {
@@ -20,22 +34,34 @@ public sealed partial class NeptuneStateStore
         var dispositions=new List<(long Usn,long Bytes)>(limit);
         foreach(var item in records)
         {
-            int kind;long size;
-            await using(var q=SyncCommand(c,t,"SELECT sha256,kind,bytes FROM local_coherence_dispositions WHERE coherence_id=$coherence AND usn=$usn"))
-            {CoherenceId(q,id);q.Parameters.AddWithValue("$usn",item.Usn);await using var r=await q.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct)||r.GetString(0)!=item.Hash)throw new InvalidDataException("Retired record lacks exact durable membership disposition.");kind=r.GetInt32(1);size=r.GetInt64(2);}
-            if(kind==2)
+            ct.ThrowIfCancellationRequested();
+            if(item.DispositionHash!=item.Hash||item.Kind is null)throw new InvalidDataException("Retired record lacks exact durable membership disposition.");
+            if(item.Kind==2)
             {
                 // UNKNOWN remains UNKNOWN, with its identical raw evidence.
                 // Parent reconciliation consumes this retained copy; deleting
                 // a duplicate inbox record must never destroy that proof.
-                await using var q=SyncCommand(c,t,"SELECT payload,sha256 FROM local_coherence_unresolved WHERE coherence_id=$coherence AND usn=$usn");CoherenceId(q,id);q.Parameters.AddWithValue("$usn",item.Usn);await using var r=await q.ExecuteReaderAsync(ct);
-                if(!await r.ReadAsync(ct)||r.GetString(1)!=item.Hash||ProjectionHash((byte[])r.GetValue(0))!=item.Hash)throw new InvalidDataException("Unresolved raw evidence does not match the retired inbox record.");
+                if(!item.UnknownValid)throw new InvalidDataException("Unresolved raw evidence does not match the retired inbox record.");
             }
-            else dispositions.Add((item.Usn,size));
+            else dispositions.Add((item.Usn,item.DispositionBytes));
         }
-        long bytes=0;foreach(var item in records){ct.ThrowIfCancellationRequested();await using var q=SyncCommand(c,t,"DELETE FROM local_source_inbox WHERE root_key=$root AND journal_id=$journal AND usn=$usn");q.Parameters.AddWithValue("$root",root);q.Parameters.AddWithValue("$journal",row.State.JournalId);q.Parameters.AddWithValue("$usn",item.Usn);await q.ExecuteNonQueryAsync(ct);bytes+=item.Bytes;}
+        // Delete only the individually verified keys, never a numeric interval
+        // that could include unvalidated records. UNKNOWN copies remain intact.
+        long bytes=records.Sum(item=>item.Bytes);
+        await using(var q=SyncCommand(c,t,$"DELETE FROM local_source_inbox WHERE root_key=$root AND journal_id=$journal AND usn IN({string.Join(',',Enumerable.Range(0,records.Count).Select(n=>"$usn"+n))})"))
+        {
+            q.Parameters.AddWithValue("$root",root);q.Parameters.AddWithValue("$journal",row.State.JournalId);
+            for(var n=0;n<records.Count;n++)q.Parameters.AddWithValue("$usn"+n,records[n].Usn);
+            if(await q.ExecuteNonQueryAsync(ct)!=records.Count)throw new InvalidDataException("Verified inbox prefix changed during retirement.");
+        }
         await using(var q=SyncCommand(c,t,"UPDATE local_source_roots SET inbox_records=inbox_records-$count,inbox_bytes=inbox_bytes-$bytes,retired_through=MAX(retired_through,$last) WHERE root_key=$root;UPDATE local_source_format SET inbox_records=inbox_records-$count,inbox_bytes=inbox_bytes-$bytes WHERE singleton=1")){q.Parameters.AddWithValue("$root",root);q.Parameters.AddWithValue("$count",records.Count);q.Parameters.AddWithValue("$bytes",bytes);q.Parameters.AddWithValue("$last",records.Count==0?0:records[^1].Usn);await q.ExecuteNonQueryAsync(ct);}
-        long dispositionBytes=0;foreach(var item in dispositions){await using var q=SyncCommand(c,t,"DELETE FROM local_coherence_dispositions WHERE coherence_id=$coherence AND usn=$usn");CoherenceId(q,id);q.Parameters.AddWithValue("$usn",item.Usn);await q.ExecuteNonQueryAsync(ct);dispositionBytes+=item.Bytes;}
+        long dispositionBytes=dispositions.Sum(item=>item.Bytes);
+        if(dispositions.Count>0)
+        {
+            await using var q=SyncCommand(c,t,$"DELETE FROM local_coherence_dispositions WHERE coherence_id=$coherence AND usn IN({string.Join(',',Enumerable.Range(0,dispositions.Count).Select(n=>"$usn"+n))})");CoherenceId(q,id);
+            for(var n=0;n<dispositions.Count;n++)q.Parameters.AddWithValue("$usn"+n,dispositions[n].Usn);
+            if(await q.ExecuteNonQueryAsync(ct)!=dispositions.Count)throw new InvalidDataException("Verified dispositions changed during retirement.");
+        }
         await using(var q=SyncCommand(c,t,"UPDATE local_coherence_roots SET bytes=bytes-$bytes WHERE coherence_id=$coherence;UPDATE local_coherence_format SET bytes=bytes-$bytes WHERE singleton=1")){CoherenceId(q,id);q.Parameters.AddWithValue("$bytes",dispositionBytes);await q.ExecuteNonQueryAsync(ct);}
         // Last replay's digest/counters and all dirty generations are stored
         // on the coherence root/dirty rows, independently of retired records.
