@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T22:31:08.405819+00:00",
+  "at": "2026-11-27T22:51:05.690907+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "2dd5f406c3c1445e68bb55bfd690a6c3c5303683",
-  "scope": "Package7 N20: existing LocalCoherence roots and evidence use the owned CI NTFS volume, plus retained bounded actual native admission before the unchanged synthetic scale assertion. All71 current local native coherence cases pass. All product source bytes equal N19; original CI failure retained with native cause unproven. Full remote CI required.",
+  "baseGitCommit": "f08aa9490e6a29fc87ee56928a4caa68bee01791",
+  "scope": "Package7 N21: CI-owned NTFS journal obtains a real retired prefix by bounded owned metadata churn before subscriptions. No journal reset or invented boundary. All225 product inputs and test sources unchanged N20; local71 actual PASS carried by exact input impact plus parser-reviewed CI script. Full actual native CI required; previous failures retained.",
   "files": [
     {
       "path": ".gitattributes",
@@ -1023,9 +1023,9 @@
     },
     {
       "path": "scripts/package3-native-ci-volume.ps1",
-      "bytes": 5977,
-      "sha256": "2d4e880e546e45aecc9a4e784a0dea57d322aba5329b3d22f66c2e9837114b5a",
-      "canonical_sha256": "2d4e880e546e45aecc9a4e784a0dea57d322aba5329b3d22f66c2e9837114b5a",
+      "bytes": 9398,
+      "sha256": "bb4ec7ce90e0d2c7df7f3563d0329055626b061c60daadcd59b65627ce8c58d2",
+      "canonical_sha256": "bb4ec7ce90e0d2c7df7f3563d0329055626b061c60daadcd59b65627ce8c58d2",
       "line_endings": "LF"
     },
     {

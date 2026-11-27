@@ -26,6 +26,48 @@ if($Mode -eq 'Start'){
   $s.diskNumber=$disk.Number;$s.diskUniqueId=$disk.UniqueId;$s.volumeUniqueId=$volume.UniqueId;Save $s
   $journal=& fsutil.exe usn createjournal m=33554432 a=8388608 R:;$code=$LASTEXITCODE;$journal|Set-Content -LiteralPath (Join-Path $root 'journal-create.log');if($code -ne 0){throw 'Private USN journal creation failed'}
   $query=& fsutil.exe usn queryjournal R:;$code=$LASTEXITCODE;$query|Set-Content -LiteralPath (Join-Path $root 'journal-query.log');if($code -ne 0){throw 'Private USN journal unavailable'}
+  # An expired native cursor requires an actually retired prefix. A new
+  # journal starts at zero, so age only this owned volume before any client
+  # subscription exists. Never reset a journal or manufacture native bounds.
+  function Read-OwnedJournalBounds {
+   $lines=& fsutil.exe usn queryjournal R:;$code=$LASTEXITCODE
+   if($code -ne 0){throw 'Owned native journal query failed'}
+   $text=$lines -join "`n"
+   $id=[regex]::Match($text,'(?m)^\s*Usn Journal ID\s*:\s*0x([0-9a-fA-F]+)')
+   $first=[regex]::Match($text,'(?m)^\s*First Usn\s*:\s*0x([0-9a-fA-F]+)')
+   $next=[regex]::Match($text,'(?m)^\s*Next Usn\s*:\s*0x([0-9a-fA-F]+)')
+   if(-not $id.Success -or -not $first.Success -or -not $next.Success){throw 'Native journal bounds must be observed, never inferred'}
+   return @{journalId=$id.Groups[1].Value.ToLowerInvariant();first=[Convert]::ToUInt64($first.Groups[1].Value,16);next=[Convert]::ToUInt64($next.Groups[1].Value,16);raw=$text}
+  }
+  $initial=Read-OwnedJournalBounds
+  $s.journalAging=@{status='PREPARING_REAL_RETIRED_PREFIX';before=@{journalId=$initial.journalId;first=$initial.first;next=$initial.next};maximumFiles=524288;maximumSeconds=300;batchFiles=4096;filesCreatedDeleted=0;observations=@();journalResets=0;cursorWrites=0;productProcesses=0;performanceCredit=$false}
+  Save $s
+  $aged=$initial;$timer=[Diagnostics.Stopwatch]::StartNew()
+  $agingRoot='R:\qualification-journal-preparation'
+  if(Test-Path -LiteralPath $agingRoot){throw 'Fresh owned journal preparation directory required'}
+  [IO.Directory]::CreateDirectory($agingRoot)|Out-Null
+  try{
+   while($aged.first -eq 0){
+    if($s.journalAging.filesCreatedDeleted -ge $s.journalAging.maximumFiles -or $timer.Elapsed.TotalSeconds -ge $s.journalAging.maximumSeconds){throw 'Real native prefix did not retire within declared preparation bounds'}
+    for($i=0;$i -lt 4096 -and $s.journalAging.filesCreatedDeleted -lt $s.journalAging.maximumFiles;$i++){
+     $ownedPath=Join-Path $agingRoot ('entry-'+$s.journalAging.filesCreatedDeleted.ToString('x8'))
+     if(-not [IO.Path]::GetFullPath($ownedPath).StartsWith($agingRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Journal preparation path escaped owned directory'}
+     try{[IO.File]::WriteAllBytes($ownedPath,[byte[]]@(1))}finally{if([IO.File]::Exists($ownedPath)){[IO.File]::Delete($ownedPath)}}
+     $s.journalAging.filesCreatedDeleted++
+    }
+    $aged=Read-OwnedJournalBounds
+    if($aged.journalId -ne $initial.journalId -or $aged.next -lt $initial.next){throw 'Owned journal incarnation or ordered boundary changed'}
+    $s.journalAging.observations+=@{filesCreatedDeleted=$s.journalAging.filesCreatedDeleted;first=$aged.first;next=$aged.next;elapsedMilliseconds=$timer.Elapsed.TotalMilliseconds}
+    Save $s
+    if($timer.Elapsed.TotalSeconds -gt $s.journalAging.maximumSeconds){throw 'Native prefix preparation exceeded declared time bound'}
+   }
+  }finally{if([IO.Directory]::Exists($agingRoot)){[IO.Directory]::Delete($agingRoot,$false)}}
+  if($aged.first -le 0 -or $aged.next -lt $aged.first){throw 'Actual nonzero retired native prefix required'}
+  $s.journalAging.status='READY_ACTUAL_NATIVE_RETIRED_PREFIX'
+  $s.journalAging.after=@{journalId=$aged.journalId;first=$aged.first;next=$aged.next}
+  $s.journalAging.elapsedMilliseconds=$timer.Elapsed.TotalMilliseconds
+  $aged.raw|Set-Content -LiteralPath (Join-Path $root 'journal-query-after-aging.log')
+  Save $s
   $fixtures='R:\qualification-fixtures';$null=New-Item -ItemType Directory -Path $fixtures
   # Establish ownership on this newly created fixture, before any test runs.
   # The reduced-token tests retain their actual user SID; no shared ACL changes.
