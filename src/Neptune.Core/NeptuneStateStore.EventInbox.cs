@@ -23,8 +23,7 @@ public sealed partial class NeptuneStateStore
         await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct))
         {if(rows.Count>=EventInboxSchema.Count)throw new InvalidDataException("Unknown durable event inbox object.");rows.Add(r.GetString(0),r.IsDBNull(1)?"":r.GetString(1));}
         if(rows.Count==0)return false;
-        static string Normalize(string value)=>string.Concat(value.Where(c=>!char.IsWhiteSpace(c))).TrimEnd(';');
-        if(rows.Count!=EventInboxSchema.Count||EventInboxSchema.Any(pair=>!rows.TryGetValue(pair.Key,out var sql)||Normalize(sql)!=Normalize(pair.Value)))throw new InvalidDataException("Unsupported durable event inbox schema; preserved without writes.");
+        if(rows.Count!=EventInboxSchema.Count||EventInboxSchema.Any(pair=>!rows.TryGetValue(pair.Key,out var sql)||!SchemaText.Equivalent(sql, pair.Value)))throw new InvalidDataException("Unsupported durable event inbox schema; preserved without writes.");
         q.CommandText="SELECT version FROM client_event_format WHERE singleton=1";
         if(await q.ExecuteScalarAsync(ct)is not long version||version!=1)throw new InvalidDataException("Unsupported durable event inbox version.");
         return true;

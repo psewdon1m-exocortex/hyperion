@@ -47,13 +47,12 @@ public sealed partial class NeptuneStateStore
         var rows=new Dictionary<string,string>(StringComparer.Ordinal);await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct)){if(rows.Count>=ClientEvolutionSchema.Count+1)throw new InvalidDataException("Unknown client evolution objects.");rows.Add(r.GetString(0),r.IsDBNull(1)?"":r.GetString(1));}
         if(rows.Count==0)
         {q.CommandText="SELECT 1 FROM sqlite_master WHERE name='local_cycle_client_writer_v1'";if(await q.ExecuteScalarAsync(ct)is not null)throw new InvalidDataException("Client writer fence has no matching schema.");return false;}
-        static string Normalize(string value)=>string.Concat(value.Where(c=>!char.IsWhiteSpace(c))).TrimEnd(';');
         var hasStreamParts=rows.TryGetValue("client_stream_parts",out var parts);
-        if(hasStreamParts&&Normalize(parts!)!=Normalize(StreamPartsSchema)||rows.Count!=ClientEvolutionSchema.Count+(hasStreamParts?1:0)||ClientEvolutionSchema.Any(pair=>!rows.TryGetValue(pair.Key,out var sql)||Normalize(sql)!=Normalize(pair.Value)))throw new InvalidDataException("Unsupported client evolution schema; preserved without writes.");
+        if(hasStreamParts&&!SchemaText.Equivalent(parts!, StreamPartsSchema)||rows.Count!=ClientEvolutionSchema.Count+(hasStreamParts?1:0)||ClientEvolutionSchema.Any(pair=>!rows.TryGetValue(pair.Key,out var sql)||!SchemaText.Equivalent(sql, pair.Value)))throw new InvalidDataException("Unsupported client evolution schema; preserved without writes.");
         q.CommandText="SELECT minimum_writer FROM client_evolution_format WHERE singleton=1 AND version=1";
         if(await q.ExecuteScalarAsync(ct)is not string writer||writer!=(hasStreamParts?"neptune.client-evolution.v2":"neptune.client-evolution.v1"))throw new InvalidDataException("Unsupported client writer.");
         q.CommandText="SELECT sql FROM sqlite_master WHERE name='local_cycle_client_writer_v1'";
-        if(await q.ExecuteScalarAsync(ct)is not string fence||Normalize(fence)!=Normalize(ClientWriterFence))throw new InvalidDataException("Client writer fence missing.");
+        if(await q.ExecuteScalarAsync(ct)is not string fence||!SchemaText.Equivalent(fence, ClientWriterFence))throw new InvalidDataException("Client writer fence missing.");
         return true;
     }
     private async Task InstallClientEvolution(CancellationToken ct)

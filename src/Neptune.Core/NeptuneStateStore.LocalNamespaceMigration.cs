@@ -34,8 +34,7 @@ public sealed partial class NeptuneStateStore
             if(actual.Count==0)return 0;if(!actual.ContainsKey("local_namespace_format"))throw new InvalidDataException("Namespace module is incomplete.");
             q.CommandText="SELECT version FROM local_namespace_format WHERE singleton=1";
             if(await q.ExecuteScalarAsync(ct) is not long version || version!=1)throw new InvalidDataException("Unsupported optional namespace format; no writes attempted.");
-            static string Normal(string s)=>string.Concat(s.Where(x=>!char.IsWhiteSpace(x))).TrimEnd(';');
-            if(actual.Count!=NamespaceSchema.Count || NamespaceSchema.Any(x=>!actual.TryGetValue(x.Key,out var sql)||Normal(sql)!=Normal(x.Value)))throw new InvalidDataException("Namespace schema is incompatible.");
+            if(actual.Count!=NamespaceSchema.Count || NamespaceSchema.Any(x=>!actual.TryGetValue(x.Key,out var sql)||!SchemaText.Equivalent(sql, x.Value)))throw new InvalidDataException("Namespace schema is incompatible.");
             return 1;
         }
         catch(SqliteException error){throw new InvalidDataException("Namespace module cannot be inspected safely.",error);}

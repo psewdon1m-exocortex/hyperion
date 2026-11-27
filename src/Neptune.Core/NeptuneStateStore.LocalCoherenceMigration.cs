@@ -36,8 +36,7 @@ public sealed partial class NeptuneStateStore
             if(actual.Count==0)return 0;if(!actual.ContainsKey("local_coherence_format"))throw new InvalidDataException("Coherence module is incomplete.");
             q.CommandText="SELECT version FROM local_coherence_format WHERE singleton=1";
             if(await q.ExecuteScalarAsync(ct)is not long version||version!=1)throw new InvalidDataException("Unsupported optional coherence format; no writes attempted.");
-            static string Normal(string s)=>string.Concat(s.Where(x=>!char.IsWhiteSpace(x))).TrimEnd(';');
-            if(actual.Count!=CoherenceSchema.Count||CoherenceSchema.Any(x=>!actual.TryGetValue(x.Key,out var sql)||Normal(sql)!=Normal(x.Value)))throw new InvalidDataException("Coherence schema is incompatible.");
+            if(actual.Count!=CoherenceSchema.Count||CoherenceSchema.Any(x=>!actual.TryGetValue(x.Key,out var sql)||!SchemaText.Equivalent(sql, x.Value)))throw new InvalidDataException("Coherence schema is incompatible.");
             return 1;
         }
         catch(SqliteException e){throw new InvalidDataException("Coherence module cannot be inspected safely.",e);}

@@ -38,9 +38,8 @@ public sealed partial class NeptuneStateStore
             if(actual.Count==0)return 0;if(!actual.ContainsKey("local_parent_reconcile_format"))throw new InvalidDataException("Parent reconciliation module is incomplete.");
             q.CommandText="SELECT version FROM local_parent_reconcile_format WHERE singleton=1";
             if(await q.ExecuteScalarAsync(ct) is not long version || version is not(1 or 2 or 3 or 4 or 5))throw new InvalidDataException("Unsupported optional namespace format; no writes attempted.");
-            static string Normal(string s)=>string.Concat(s.Where(x=>!char.IsWhiteSpace(x))).TrimEnd(';');
             var schema=version==1?ParentReconcileSchema:version==2?ParentMembershipSchema:version==3?ParentIncarnationSchema:version==4?ParentOrphanCloseSchema:ParentExternalCutSchema;
-            if(actual.Count!=schema.Count || schema.Any(x=>!actual.TryGetValue(x.Key,out var sql)||Normal(sql)!=Normal(x.Value)))throw new InvalidDataException("Parent reconciliation schema is incompatible.");
+            if(actual.Count!=schema.Count || schema.Any(x=>!actual.TryGetValue(x.Key,out var sql)||!SchemaText.Equivalent(sql, x.Value)))throw new InvalidDataException("Parent reconciliation schema is incompatible.");
             return (int)version;
         }
         catch(SqliteException error){throw new InvalidDataException("Parent reconciliation module cannot be inspected safely.",error);}

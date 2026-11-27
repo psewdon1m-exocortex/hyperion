@@ -56,10 +56,9 @@ public sealed partial class NeptuneStateStore
             var actual=new Dictionary<string,string>(StringComparer.Ordinal);await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct)){if(actual.Count>=CycleSchemaV7.Count+1)throw new InvalidDataException("Cycle schema has unknown objects.");actual.Add(r.GetString(0),r.IsDBNull(1)?"":r.GetString(1));}
             if(actual.Count==0)return 0;if(!actual.ContainsKey("local_cycle_format"))throw new InvalidDataException("Cycle module is incomplete.");
             q.CommandText="SELECT version FROM local_cycle_format WHERE singleton=1";if(await q.ExecuteScalarAsync(ct)is not long version||version is not(1 or 2 or 3 or 4 or 5 or 6 or 7))throw new InvalidDataException("Unsupported cycle format; no writable open attempted.");
-            static string Normal(string sql)=>string.Concat(sql.Where(c=>!char.IsWhiteSpace(c))).TrimEnd(';');
             var expected=version==1?CycleSchemaV1:version==2?CycleSchemaV2:version==3?CycleSchemaV3:version==4?CycleSchema:version==5?CycleSchemaV5:version==6?CycleSchemaV6:CycleSchemaV7;
-            if(actual.Remove(ClientWriterFenceName,out var fence)&&Normal(fence)!=Normal(ClientWriterFence))throw new InvalidDataException("Client writer fence changed.");
-            if(actual.Count!=expected.Count||expected.Any(p=>!actual.TryGetValue(p.Key,out var sql)||Normal(sql)!=Normal(p.Value)))throw new InvalidDataException("Cycle schema is incompatible.");return (int)version;
+            if(actual.Remove(ClientWriterFenceName,out var fence)&&!SchemaText.Equivalent(fence, ClientWriterFence))throw new InvalidDataException("Client writer fence changed.");
+            if(actual.Count!=expected.Count||expected.Any(p=>!actual.TryGetValue(p.Key,out var sql)||!SchemaText.Equivalent(sql, p.Value)))throw new InvalidDataException("Cycle schema is incompatible.");return (int)version;
         }
         catch(SqliteException e){throw new InvalidDataException("Cycle schema cannot be inspected safely.",e);}
     }

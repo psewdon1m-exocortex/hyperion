@@ -61,10 +61,9 @@ public sealed partial class NeptuneStateStore
             if (await version.ExecuteScalarAsync(cancellationToken) is not long format || format is not (1 or 2))
                 throw new InvalidDataException("This Neptune build cannot write the local source module format.");
             // Fixed metadata only; this is not full profile data certification.
-            static string Normalize(string sql) => string.Concat(sql.Where(c => !char.IsWhiteSpace(c))).TrimEnd(';');
             var expected = format==1?LocalSourceSchemaV1:LocalSourceSchema;
             if (actual.Count != expected.Count || expected.Any(pair => !actual.TryGetValue(pair.Key, out var sql)
-                || Normalize(sql) != Normalize(pair.Value))) throw new InvalidDataException("Local source schema or legacy invalidation guards are incompatible.");
+                || !SchemaText.Equivalent(sql, pair.Value))) throw new InvalidDataException("Local source schema or legacy invalidation guards are incompatible.");
             return (int)format;
         }
         catch (SqliteException error) { throw new InvalidDataException("Local source module cannot be safely inspected; no writes attempted.", error); }

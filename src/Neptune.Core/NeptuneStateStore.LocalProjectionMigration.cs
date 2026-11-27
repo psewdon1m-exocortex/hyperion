@@ -34,8 +34,7 @@ public sealed partial class NeptuneStateStore
             if(actual.Count==0)return 0;if(!actual.ContainsKey("local_projection_format"))throw new InvalidDataException("Projection module is incomplete.");
             q.CommandText="SELECT version FROM local_projection_format WHERE singleton=1";
             if(await q.ExecuteScalarAsync(ct)is not long version||version!=1)throw new InvalidDataException("Unsupported optional projection format; no writes attempted.");
-            static string Normal(string s)=>string.Concat(s.Where(x=>!char.IsWhiteSpace(x))).TrimEnd(';');
-            if(actual.Count!=ProjectionSchema.Count||ProjectionSchema.Any(x=>!actual.TryGetValue(x.Key,out var sql)||Normal(sql)!=Normal(x.Value)))throw new InvalidDataException("Projection schema is incompatible.");
+            if(actual.Count!=ProjectionSchema.Count||ProjectionSchema.Any(x=>!actual.TryGetValue(x.Key,out var sql)||!SchemaText.Equivalent(sql, x.Value)))throw new InvalidDataException("Projection schema is incompatible.");
             return 1;
         }
         catch(SqliteException error){throw new InvalidDataException("Projection module cannot be safely inspected.",error);}
