@@ -8,9 +8,12 @@ public sealed partial class WindowsFreshSyncEngine
 {
     private async Task<bool> TryAdoptVerifiedEqualStreamAsync(LocalCycleWork work,SyncDescriptor target,string path,CancellationToken ct)
     {
-        // A replacement scan has no old local baseline. It still must not
-        // prepare an overwrite to discover whether an existing file is equal.
-        if(!_configuration.AllowVerifiedEqualAdoption||target.Type!="file"
+        // Unknown targets still require explicit adoption. A known baseline
+        // may also be checked, but only the same sealed native byte version
+        // can absorb a later hint without publishing another content version.
+        var baseline=work.Entry.BaselineJson is null?null:JsonSerializer.Deserialize<LocalCycleBaseline>(work.Entry.BaselineJson,LocalCycleWire.Json);
+        var knownBaseline=baseline?.Description==target;
+        if((!knownBaseline&&!_configuration.AllowVerifiedEqualAdoption)||target.Type!="file"
             ||!long.TryParse(target.SizeBytes,NumberStyles.None,CultureInfo.InvariantCulture,out var expected)
             ||expected<0||target.ContentSha256 is null)return false;
         if(await _capture.MeasureFileAsync(work.Entry,ct)!=expected)return false;
@@ -24,6 +27,17 @@ public sealed partial class WindowsFreshSyncEngine
             return Task.CompletedTask;
         },SourceReadSlot,ct);
         if(seal.Size!=expected||seal.Sha256!=target.ContentSha256)return false;
+        if(knownBaseline)
+        {
+            var previous=JsonSerializer.Deserialize<LocalCycleCaptureEvidence>(baseline!.CaptureProof,LocalCycleWire.Json);
+            var observed=JsonSerializer.Deserialize<LocalCycleCaptureEvidence>(seal.ProofJson,LocalCycleWire.Json);
+            if(previous is null||observed is null)return false;
+            // Every native identity, scope, path, root, USN, byte hash and size
+            // stays exact. Only the new work/hint framing and nonce may differ.
+            var reframed=previous with{OperationId=observed.OperationId,JournalGeneration=observed.JournalGeneration,
+                WatcherGeneration=observed.WatcherGeneration,Nonce=observed.Nonce};
+            if(reframed!=observed)return false;
+        }
         var current=await _session.ReadCycleTargetAsync(ScopeId,work.Entry,ct);
         if(current.Target!=target)throw new CycleConflictException("Remote target changed during verified stream adoption.");
         // The native whole-file seal uses bounded read buffers, without a

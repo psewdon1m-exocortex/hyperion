@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T18:26:55.540832+00:00",
+  "at": "2026-11-27T20:28:10.971215+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "3d170e2f681ab4c33bb6b08a24cd1ae5716f34e1",
-  "scope": "Package7 N17 bounded transaction-local parent seed identity reads; exact native guards and repeated/adverse measurement retained",
+  "baseGitCommit": "f1b4825bc50205cd333fe038b30d966a15873039",
+  "scope": "Package7 N18: prevent same-native-version stream replay after late watcher hints, preserve exact baseline/current-target/nativeUSN/hash/CAS and retainedoriginal guards;8new redgreen native cases.",
   "files": [
     {
       "path": ".gitattributes",
@@ -2879,9 +2879,9 @@
     },
     {
       "path": "src/Neptune.Core/WindowsFreshSyncEngine.ParallelStream.cs",
-      "bytes": 9228,
-      "sha256": "78627e5617aa35cb33eb760f74d75c8c01e68ab848f23ba3d979dc3b03911397",
-      "canonical_sha256": "78627e5617aa35cb33eb760f74d75c8c01e68ab848f23ba3d979dc3b03911397",
+      "bytes": 9461,
+      "sha256": "d85538cf208c878a3ae66f429a33a815c032c8c4c5e2f537cb660e6d8d777644",
+      "canonical_sha256": "d85538cf208c878a3ae66f429a33a815c032c8c4c5e2f537cb660e6d8d777644",
       "line_endings": "LF"
     },
     {
@@ -2907,16 +2907,16 @@
     },
     {
       "path": "src/Neptune.Core/WindowsFreshSyncEngine.Stream.cs",
-      "bytes": 10125,
-      "sha256": "a1dc2c27e94900bd7f70a131688159c4f4305234947aced867886dce40fb4f73",
-      "canonical_sha256": "a1dc2c27e94900bd7f70a131688159c4f4305234947aced867886dce40fb4f73",
+      "bytes": 10358,
+      "sha256": "d958961ebaf9e960fab34eb9e3cc3468d97eef14a9bd699e4d7a757d7643804b",
+      "canonical_sha256": "d958961ebaf9e960fab34eb9e3cc3468d97eef14a9bd699e4d7a757d7643804b",
       "line_endings": "LF"
     },
     {
       "path": "src/Neptune.Core/WindowsFreshSyncEngine.StreamAdoption.cs",
-      "bytes": 2153,
-      "sha256": "cc2bd8566045c7e01c68dbb7fe95ce09776cb62ed9b9171a405d4ba420d72810",
-      "canonical_sha256": "cc2bd8566045c7e01c68dbb7fe95ce09776cb62ed9b9171a405d4ba420d72810",
+      "bytes": 3220,
+      "sha256": "a17902a44116b2bf00a9a5ea0ca4af65c9398373645288ed57497f88d7e9c5de",
+      "canonical_sha256": "a17902a44116b2bf00a9a5ea0ca4af65c9398373645288ed57497f88d7e9c5de",
       "line_endings": "LF"
     },
     {
@@ -4832,6 +4832,13 @@
       "bytes": 5413,
       "sha256": "2baa548b45c22f5d31dd229126d1c1ec21f2d8ce8494602fd4a686da598debb2",
       "canonical_sha256": "2baa548b45c22f5d31dd229126d1c1ec21f2d8ce8494602fd4a686da598debb2",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/StreamKnownBaselineReplayTests.cs",
+      "bytes": 5822,
+      "sha256": "73ec83f5dd172a8bd9b4c37dc3a9975369adde7d1a4e978dcd317044457f87bd",
+      "canonical_sha256": "73ec83f5dd172a8bd9b4c37dc3a9975369adde7d1a4e978dcd317044457f87bd",
       "line_endings": "LF"
     },
     {
