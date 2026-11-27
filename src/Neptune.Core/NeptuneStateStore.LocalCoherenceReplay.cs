@@ -63,6 +63,9 @@ public sealed partial class NeptuneStateStore
         var parentVersions=await HasParentModule(c,t,ct);
         var parentLookup=parentVersions?await ReadCoherenceParentLookup(c,t,id,ct):null;
         var pageNodes=new CoherencePageNodes(c,t,id,parentVersions,parentLookup);
+        await pageNodes.PrimeAsync(records.Take(256).SelectMany(item=>new[]{
+            (Major:item.Record.MajorVersion,Wire:item.Record.FileIdHex),
+            (Major:item.Record.MajorVersion,Wire:item.Record.ParentIdHex)}).Distinct().ToArray(),ct);
         // At most256 exact dispositions belong to this writer transaction.
         // No lookup below depends on a newly inserted disposition; publish
         // them together before the existing counters and replay receipt.
