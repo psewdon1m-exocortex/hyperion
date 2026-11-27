@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T15:35:44.651110+00:00",
+  "at": "2026-11-27T17:47:31.446947+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "e53d25611161e45b0b1074fb65b41590fbdb86f9",
-  "scope": "Package7 N15Q3 fixture precondition correction only. Host supersession setup honors only exact initial outside-hardlink SOURCE_BUSY with at most3 due-time FreshSync retries, same original retained; persistent refusal remains FAIL. All product/SDK10.0.400/runtime10.0.11/guards/UNKNOWN/skips/filters/budgets unchanged. Add stable/transient/persistent native controls and15 refusal controls. Parent remoteFAIL retained; exact ambientidentity unavailable.",
+  "baseGitCommit": "98f4db51e9ba5c6ca1c86ba8961dbcba1081f157",
+  "scope": "Package7 N16 bounded strict UNKNOWN INSERT batch in original coherence replay writer transaction. Same per-record raw/hash/code/bytes, classification, replay prefix, SQL schema/version/native/owner/cap/WAL guards. Five Windows native cases cover1/64/128mixedV2V3 exactraw/replay/retirement and2/128latecollision full rollback. InitialN15Q3 and fixed confirmation fail required legacy confidence budget; no further N15Q3 sampling or waiver. New candidate functional/fullCI/exact signed runtime/nativeperformance/resource qualification all required; not selected. Qualification metadata correction preserves every original mixed-newline reconstruction index from proven parent manifest. All495 nonmetadata files including runtime/tests exactly match local94 qualification.",
   "files": [
     {
       "path": ".gitattributes",
@@ -1668,9 +1668,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.LocalCoherenceReplay.cs",
-      "bytes": 19005,
-      "sha256": "7996acb5c82aa9be63001fe82eec3845e66b79f9377be0421cb7c96d7cfe3a23",
-      "canonical_sha256": "7996acb5c82aa9be63001fe82eec3845e66b79f9377be0421cb7c96d7cfe3a23",
+      "bytes": 20008,
+      "sha256": "e99b13d706f5cb14b0af9b2709d10eddb417b41526371eeb85379b37410887e9",
+      "canonical_sha256": "e99b13d706f5cb14b0af9b2709d10eddb417b41526371eeb85379b37410887e9",
       "line_endings": "LF"
     },
     {
@@ -4195,6 +4195,13 @@
       "sha256": "0a8937fdae74ea9eba32151a453fff2e8d9602f22d1a26855892af191352447b",
       "canonical_sha256": "325ca8c527369445acf7596de43d086844ddcb54817bff63e99870de36df806b",
       "line_endings": "CRLF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/LocalCoherenceUnknownBatchTests.cs",
+      "bytes": 7965,
+      "sha256": "1e11740bd079436372ab8420600c0cb11ecab3a1d51a3431f59adb5d3fbef02b",
+      "canonical_sha256": "1e11740bd079436372ab8420600c0cb11ecab3a1d51a3431f59adb5d3fbef02b",
+      "line_endings": "LF"
     },
     {
       "path": "tests/Neptune.Core.Tests/LocalNamespaceTests.cs",

@@ -67,6 +67,7 @@ public sealed partial class NeptuneStateStore
         // No lookup below depends on a newly inserted disposition; publish
         // them together before the existing counters and replay receipt.
         var dispositions=new List<(long Usn,string Hash,int Kind)>(256);
+        var unresolved=new List<(long Usn,byte[] Raw,string Hash,string Code,long Bytes)>(128);
         foreach(var (record,raw) in records.Take(256))
         {
             ct.ThrowIfCancellationRequested();var node=await pageNodes.ReadAsync(record.MajorVersion,record.FileIdHex,ct);var parent=await pageNodes.ReadAsync(record.MajorVersion,record.ParentIdHex,ct);
@@ -97,10 +98,26 @@ public sealed partial class NeptuneStateStore
             if(needsUnknown)
             {
                 var code=ambiguous?error!:uncertain?"PriorMembershipUncertainty":row.State.Status==LocalCoherenceStatus.Building?"HistoricalBeforeAnchor":"InsideIdentityUnresolved";
-                var costBytes=raw.Length+256L;await using var q=SyncCommand(c,t,"INSERT INTO local_coherence_unresolved VALUES($coherence,$usn,$raw,$hash,$code,$bytes)");CoherenceId(q,id);q.Parameters.AddWithValue("$usn",record.Usn);q.Parameters.AddWithValue("$raw",raw);q.Parameters.AddWithValue("$hash",sha);q.Parameters.AddWithValue("$code",code);q.Parameters.AddWithValue("$bytes",costBytes);await q.ExecuteNonQueryAsync(ct);unknown++;bytes+=costBytes;
+                var costBytes=raw.Length+256L;unresolved.Add((record.Usn,raw,sha,code,costBytes));unknown++;bytes+=costBytes;
             }
             if(isOutside)outside++;
             dispositions.Add((record.Usn,sha,isOutside?0:needsUnknown?2:1));bytes+=96;
+        }
+        // UNKNOWN is still an exact retained raw record. No classification or
+        // identity lookup above reads a newly inserted unresolved row. Publish
+        // this bounded page in the same writer transaction before dispositions;
+        // duplicate keys or cancellation roll back the whole original prefix.
+        if(unresolved.Count>0)
+        {
+            await using var insert=SyncCommand(c,t,"INSERT INTO local_coherence_unresolved VALUES"+string.Join(',',Enumerable.Range(0,unresolved.Count).Select(n=>$"($coherence,$usn{n},$raw{n},$hash{n},$code{n},$bytes{n})")));
+            CoherenceId(insert,id);
+            for(var n=0;n<unresolved.Count;n++)
+            {
+                ct.ThrowIfCancellationRequested();var item=unresolved[n];
+                insert.Parameters.AddWithValue("$usn"+n,item.Usn);insert.Parameters.AddWithValue("$raw"+n,item.Raw);
+                insert.Parameters.AddWithValue("$hash"+n,item.Hash);insert.Parameters.AddWithValue("$code"+n,item.Code);insert.Parameters.AddWithValue("$bytes"+n,item.Bytes);
+            }
+            if(await insert.ExecuteNonQueryAsync(ct)!=unresolved.Count)throw new InvalidDataException("Classification did not retain every exact UNKNOWN record.");
         }
         if(dispositions.Count>0)
         {
