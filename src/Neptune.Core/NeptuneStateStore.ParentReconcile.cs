@@ -79,35 +79,39 @@ public sealed partial class NeptuneStateStore
         // This avoids a write transaction per 40 irrelevant retained records.
         var records=new List<LocalUsnRecord>();await using(var q=SyncCommand(c,t,"SELECT usn,payload FROM local_coherence_unresolved WHERE coherence_id=$coherence AND usn>$after AND usn<$start ORDER BY usn LIMIT 256"))
         {q.Parameters.AddWithValue("$coherence",s.CoherenceId!);q.Parameters.AddWithValue("$after",after);q.Parameters.AddWithValue("$start",p.StartUsn);await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))records.Add(ProjectionRecord(source.Cursor.JournalIdHex,r.GetInt64(0),source.Cursor.NextReadUsn,(byte[])r.GetValue(1)));}
-        var added=0;var consumed=0;var relevant=0;var next=after;foreach(var record in records)
+        ParentSeedIdentities? identities=null;var added=0;var consumed=0;var relevant=0;var next=after;foreach(var record in records)
         {
             if((record.Reason&(NamespaceTransition|DirectoryPolicy))!=0&&relevant==40)break;
             consumed++;next=record.Usn;
             if((record.Reason&(NamespaceTransition|DirectoryPolicy))==0)continue;
             relevant++;
+            if(identities is null)
+            {
+                var coherence=await ReadCoherenceAsync(c,t,s.CoherenceId!,ct);var candidate=await ReadNamespaceAsync(c,t,coherence.State.CandidateId,ct);
+                var parentVersions=await HasParentModule(c,t,ct);var lookup=parentVersions?await ReadCoherenceParentLookup(c,t,s.CoherenceId!,ct):null;
+                identities=new(c,t,s.ScopeId,candidate.State.RootFileId128,new CoherencePageNodes(c,t,s.CoherenceId!,parentVersions,lookup));
+            }
             (string Id,string Path,long Created)? parent;
             if((record.Reason&0x10200)!=0)
             {
-                if((record.Reason&0x10000)!=0&&await CoherenceNodeAsync(c,t,s.CoherenceId!,record.MajorVersion,record.FileIdHex,ct,true)is not null)throw new LocalSourceGapException("ParentHardlinkAmbiguity","Known inside hardlink retains its baseline and requires explicit conflict resolution.");
+                if((record.Reason&0x10000)!=0&&await identities.NodeAsync(record.MajorVersion,record.FileIdHex,ct)is not null)throw new LocalSourceGapException("ParentHardlinkAmbiguity","Known inside hardlink retains its baseline and requires explicit conflict resolution.");
                 // An unknown link can have an inside alias. Enumerate the
                 // ENTIRE current tree and prove absence at a new native cut;
                 // never reinterpret the historical record as Outside.
-                var coherence=await ReadCoherenceAsync(c,t,s.CoherenceId!,ct);var candidate=await ReadNamespaceAsync(c,t,coherence.State.CandidateId,ct);
-                parent=await ParentIdentity(c,t,s,3,candidate.State.RootFileId128,ct)??throw new InvalidDataException("Native root identity is absent.");
+                parent=await identities.ReadAsync(3,identities.Root,ct)??throw new InvalidDataException("Native root identity is absent.");
                 await using var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_plans SET hardlink_after=CASE WHEN full_membership=0 THEN $after ELSE hardlink_after END,full_membership=1 WHERE plan_id=$id");q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$after",after);await q.ExecuteNonQueryAsync(ct);
             }
             else
             {
-                parent=await ParentIdentity(c,t,s,record.MajorVersion,record.ParentIdHex,ct);
-                if(parent is null&&(record.Reason&DirectoryPolicy)!=0)parent=await ParentIdentity(c,t,s,record.MajorVersion,record.FileIdHex,ct);
+                parent=await identities.ReadAsync(record.MajorVersion,record.ParentIdHex,ct);
+                if(parent is null&&(record.Reason&DirectoryPolicy)!=0)parent=await identities.ReadAsync(record.MajorVersion,record.FileIdHex,ct);
             }
             if((record.Reason&0x3000)!=0)
             {
                 await RestoreParentRenameOld(c,t,id,record,ct);await CarryParentRenameClose(c,t,id,record,ct);
                 if(await DeferUnknownParentRenameClose(c,t,p,record,ct))
                 {
-                    var coherence=await ReadCoherenceAsync(c,t,s.CoherenceId!,ct);var candidate=await ReadNamespaceAsync(c,t,coherence.State.CandidateId,ct);
-                    parent=await ParentIdentity(c,t,s,3,candidate.State.RootFileId128,ct)??throw new InvalidDataException("Native root identity is absent.");
+                    parent=await identities.ReadAsync(3,identities.Root,ct)??throw new InvalidDataException("Native root identity is absent.");
                     await using var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_plans SET hardlink_after=CASE WHEN full_membership=0 THEN $after ELSE hardlink_after END,full_membership=1,hardlink_verified=0 WHERE plan_id=$id");q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$after",after);await q.ExecuteNonQueryAsync(ct);
                 }
                 else await RetainParentRename(c,t,id,record,ct);

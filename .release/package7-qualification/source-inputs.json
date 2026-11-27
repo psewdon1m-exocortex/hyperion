@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T17:47:31.446947+00:00",
+  "at": "2026-11-27T18:26:55.540832+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "98f4db51e9ba5c6ca1c86ba8961dbcba1081f157",
-  "scope": "Package7 N16 bounded strict UNKNOWN INSERT batch in original coherence replay writer transaction. Same per-record raw/hash/code/bytes, classification, replay prefix, SQL schema/version/native/owner/cap/WAL guards. Five Windows native cases cover1/64/128mixedV2V3 exactraw/replay/retirement and2/128latecollision full rollback. InitialN15Q3 and fixed confirmation fail required legacy confidence budget; no further N15Q3 sampling or waiver. New candidate functional/fullCI/exact signed runtime/nativeperformance/resource qualification all required; not selected. Qualification metadata correction preserves every original mixed-newline reconstruction index from proven parent manifest. All495 nonmetadata files including runtime/tests exactly match local94 qualification.",
+  "baseGitCommit": "3d170e2f681ab4c33bb6b08a24cd1ae5716f34e1",
+  "scope": "Package7 N17 bounded transaction-local parent seed identity reads; exact native guards and repeated/adverse measurement retained",
   "files": [
     {
       "path": ".gitattributes",
@@ -2295,9 +2295,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.ParentReconcile.cs",
-      "bytes": 18134,
-      "sha256": "d2ff4365bfcce296f2b5216425fc704423cfc00b576ce397ecd473daf66e0978",
-      "canonical_sha256": "f70a73a2993eeee26d4ffe3d43d8317d99fddce89d94c4d7e4a5e0dfb630cd29",
+      "bytes": 18326,
+      "sha256": "8907be6b2fc67a37f3c70990d2ed00932f451dc2208a4d00927e832583776a6c",
+      "canonical_sha256": "9ec6ec2ab20240f765c505aa53a3f7a341a413dfa50ca4bd75e35a3ca44f5f4e",
       "line_endings": "MIXED",
       "crlf_indices": [
         0,
@@ -2371,13 +2371,14 @@
         84,
         85,
         86,
+        87,
         88,
+        89,
         90,
-        98,
-        99,
-        100,
-        101,
-        102,
+        91,
+        92,
+        94,
+        96,
         103,
         104,
         105,
@@ -2407,7 +2408,11 @@
         129,
         130,
         131,
-        132
+        132,
+        133,
+        134,
+        135,
+        136
       ]
     },
     {
@@ -2457,6 +2462,13 @@
       "bytes": 5074,
       "sha256": "64973e4606adaf24b2cff90e007596c26b0e94ffcf5e4c5ef26f85f23201a7b5",
       "canonical_sha256": "64973e4606adaf24b2cff90e007596c26b0e94ffcf5e4c5ef26f85f23201a7b5",
+      "line_endings": "LF"
+    },
+    {
+      "path": "src/Neptune.Core/NeptuneStateStore.ParentSeedIdentities.cs",
+      "bytes": 2354,
+      "sha256": "bc17a532004b9c746674a1ef5db573795ce2baaa9e051dda3a158bd2c917e346",
+      "canonical_sha256": "bc17a532004b9c746674a1ef5db573795ce2baaa9e051dda3a158bd2c917e346",
       "line_endings": "LF"
     },
     {
@@ -4428,6 +4440,13 @@
       "bytes": 2464,
       "sha256": "4d54b043c93c469039259032c5971c54ad0b043cc3227b341f0f6af03e0746e1",
       "canonical_sha256": "4d54b043c93c469039259032c5971c54ad0b043cc3227b341f0f6af03e0746e1",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/ParentSeedIdentityTests.cs",
+      "bytes": 8096,
+      "sha256": "8e2776e5610a9e37fccb0aa7b64a42b4f2bdf86e4b88924e2c894452c63caf29",
+      "canonical_sha256": "8e2776e5610a9e37fccb0aa7b64a42b4f2bdf86e4b88924e2c894452c63caf29",
       "line_endings": "LF"
     },
     {
