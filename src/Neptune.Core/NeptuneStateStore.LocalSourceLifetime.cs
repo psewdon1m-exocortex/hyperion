@@ -7,12 +7,17 @@ public sealed partial class NeptuneStateStore
     private int _ownedLocalPool;
     private string LocalSourceConnectionString(bool pooling)=>new SqliteConnectionStringBuilder
     {DataSource=NativeDatabasePath(databasePath),Mode=SqliteOpenMode.ReadWrite,Cache=SqliteCacheMode.Private,Pooling=pooling,ForeignKeys=true,DefaultTimeout=10}.ToString();
+    private string LocalSourceReadOnlyConnectionString(bool pooling)=>new SqliteConnectionStringBuilder(ReadOnlySyncConnectionString(databasePath))
+    {Pooling=pooling}.ToString();
     internal void CloseOwnedLocalPool()
     {
         if(Interlocked.Exchange(ref _ownedLocalPool,0)==0)return;
         // Only this profile's connections are retired, before its OS owner
         // lock is released. An idle pool never extends an ownership epoch.
-        using var key=new SqliteConnection(LocalSourceConnectionString(true));SqliteConnection.ClearPool(key);
+        using var key=new SqliteConnection(LocalSourceConnectionString(true));
+        using var readOnlyKey=new SqliteConnection(LocalSourceReadOnlyConnectionString(true));
+        try{SqliteConnection.ClearPool(key);}
+        finally{SqliteConnection.ClearPool(readOnlyKey);}
     }
     private async Task<LocalSourceJournalSession> CreateOwnedJournalSessionAsync(
         FileStream ownerLock, string root, string owner, LocalJournalAdmission admission, CancellationToken ct)

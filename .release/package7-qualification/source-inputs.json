@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-26T23:35:50.691Z",
+  "at": "2026-11-27T00:14:40.730Z",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "824731e4dca6e18b34be6f5d2ea382b1dc4523dc",
-  "scope": "Package7 N11 bounded per-page multi-VALUES inserts of exact native inbox records and coherence dispositions. At most256rows/770variables, exact affected-row counts, same raw hashes/UNKNOWN/owner/revision/native cut/pins/admission/WAL/cancellation/counters/replay. No batch widening, schema/wire/trust changes or source-event skipping. Exact58N10 guards plus132mixedV2/V3 parameter isolation pass; final signed composite/CI/unchanged0.8/1.25 real paired performance remain mandatory.",
+  "baseGitCommit": "204e9f75696705076ff41fa7758a879723042d32",
+  "scope": "Package7 N12 owned-profile read-only connection reuse for complete coherence schema/version preflights. Full actual schema and version checked everycall before writable access, including warm futureversion/DDL/unchanged-cookie refusal. Clear exact own read-only and writer pools before releasing OSownerlock. No schema-cookie trust, admission/WAL/cap/raw/hash/UNKNOWN/replay changes. All59N11guards plus5new schema/handle/epoch cases pass; final signed composite/remoteCI/unchanged real paired performance and oracle remain mandatory",
   "files": [
     {
       "path": ".gitattributes",
@@ -1672,9 +1672,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.LocalCoherenceMigration.cs",
-      "bytes": 10853,
-      "sha256": "fd4981060759f9115f4d270bac61864a5bd0b98c2c17632ea0da1b6cd1a77cbc",
-      "canonical_sha256": "fd4981060759f9115f4d270bac61864a5bd0b98c2c17632ea0da1b6cd1a77cbc",
+      "bytes": 11189,
+      "sha256": "f9156194993dc2d58fdbd6d02b2949d05132ba00de00d4c0699efd86d4c86da4",
+      "canonical_sha256": "f9156194993dc2d58fdbd6d02b2949d05132ba00de00d4c0699efd86d4c86da4",
       "line_endings": "LF"
     },
     {
@@ -2294,9 +2294,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.LocalSourceLifetime.cs",
-      "bytes": 2361,
-      "sha256": "7210a6269fc181f14fd8774122f6acdc69364830823274510f680643e85a8fd0",
-      "canonical_sha256": "7210a6269fc181f14fd8774122f6acdc69364830823274510f680643e85a8fd0",
+      "bytes": 2710,
+      "sha256": "4e8c80f4048fc9601f1ce71fdd970862a6cbb7248971ec4297a6dd5b37f2cd27",
+      "canonical_sha256": "4e8c80f4048fc9601f1ce71fdd970862a6cbb7248971ec4297a6dd5b37f2cd27",
       "line_endings": "LF"
     },
     {
@@ -4322,6 +4322,13 @@
       "bytes": 5692,
       "sha256": "86159e5c56e64330e25efdaaec054b2aa7f1e0612e08cb20cc3d86bad1b05749",
       "canonical_sha256": "86159e5c56e64330e25efdaaec054b2aa7f1e0612e08cb20cc3d86bad1b05749",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/LocalCoherenceReadOnlyPoolTests.cs",
+      "bytes": 3086,
+      "sha256": "b0147869958393b199e0a7abfb98c96d8af265b84035334a5f836c98409cc940",
+      "canonical_sha256": "b0147869958393b199e0a7abfb98c96d8af265b84035334a5f836c98409cc940",
       "line_endings": "LF"
     },
     {

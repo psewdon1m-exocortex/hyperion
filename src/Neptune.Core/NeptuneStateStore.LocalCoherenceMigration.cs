@@ -26,7 +26,11 @@ public sealed partial class NeptuneStateStore
         ct.ThrowIfCancellationRequested();if(!File.Exists(databasePath))return 0;
         try
         {
-            await using var c=new SqliteConnection(ReadOnlySyncConnectionString(databasePath));await c.OpenAsync(ct);using var t=c.BeginTransaction(deferred:true);
+            // Reuse the same profile's read-only connection only while its
+            // journal session holds the OS ownership lock. Every call still
+            // reads and validates the complete actual schema and version;
+            // neither schema cookies nor a previous admission grant trust.
+            await using var c=new SqliteConnection(LocalSourceReadOnlyConnectionString(Volatile.Read(ref _ownedLocalPool)!=0));await c.OpenAsync(ct);using var t=c.BeginTransaction(deferred:true);
             await using var q=SyncCommand(c,t,"SELECT name,sql FROM sqlite_master WHERE (name GLOB 'local_coherence_*' OR tbl_name GLOB 'local_coherence_*' AND type IN('trigger','index')) AND name NOT LIKE 'sqlite_autoindex_%'");
             var actual=new Dictionary<string,string>(StringComparer.Ordinal);await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct)){if(actual.Count>=CoherenceSchema.Count)throw new InvalidDataException("Coherence schema has unexpected objects.");actual.Add(r.GetString(0),r.IsDBNull(1)?"":r.GetString(1));}
             if(actual.Count==0)return 0;if(!actual.ContainsKey("local_coherence_format"))throw new InvalidDataException("Coherence module is incomplete.");
