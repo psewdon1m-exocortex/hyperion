@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T22:51:05.690907+00:00",
+  "at": "2026-11-27T23:45:43.827788+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "f08aa9490e6a29fc87ee56928a4caa68bee01791",
-  "scope": "Package7 N21: CI-owned NTFS journal obtains a real retired prefix by bounded owned metadata churn before subscriptions. No journal reset or invented boundary. All225 product inputs and test sources unchanged N20; local71 actual PASS carried by exact input impact plus parser-reviewed CI script. Full actual native CI required; previous failures retained.",
+  "baseGitCommit": "0d1ea63ff7b22d33aaa91494c460fbd0f1390d39",
+  "scope": "Package7 N22: independent ordered native alias renames for an unknown ordinary identity require complete current native root/alias/hardlink proof. Exact UNKNOWN OLD and completed prior NEW retained; no historical Outside/baseline/deletion authority. Actual NTFS red4FAIL6PASS before fix, green58eligiblePASS1existingarchivalNOT_RUN. All applicable prior parent guards unchanged, native CI/PE/runtime/original199 recovery/resources stillrequired.",
   "files": [
     {
       "path": ".gitattributes",
@@ -2238,6 +2238,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "src/Neptune.Core/NeptuneStateStore.ParentAliasRename.cs",
+      "bytes": 3480,
+      "sha256": "7a300f4e3466744a0da4f4c2114b1e3e85b9a0558109d1fdbd8686e83d3c692d",
+      "canonical_sha256": "7a300f4e3466744a0da4f4c2114b1e3e85b9a0558109d1fdbd8686e83d3c692d",
+      "line_endings": "LF"
+    },
+    {
       "path": "src/Neptune.Core/NeptuneStateStore.ParentExternalCut.cs",
       "bytes": 14662,
       "sha256": "c2d6b454c8e956a8c9a166e932891ecb948f2a120eeb8be1ea80fe150d285801",
@@ -2295,9 +2302,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.ParentReconcile.cs",
-      "bytes": 18326,
-      "sha256": "8907be6b2fc67a37f3c70990d2ed00932f451dc2208a4d00927e832583776a6c",
-      "canonical_sha256": "9ec6ec2ab20240f765c505aa53a3f7a341a413dfa50ca4bd75e35a3ca44f5f4e",
+      "bytes": 19250,
+      "sha256": "02124a8139bee064a147aa0092bec480d9409182db1bcf82986b228fa315e3fe",
+      "canonical_sha256": "b680aeeaf4cc9b1496a4b7756d089b45d49c83d2d60f44996b5bcff6a187b0e9",
       "line_endings": "MIXED",
       "crlf_indices": [
         0,
@@ -2412,7 +2419,16 @@
         133,
         134,
         135,
-        136
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143,
+        144,
+        145
       ]
     },
     {
@@ -2438,9 +2454,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.ParentReconcileRename.cs",
-      "bytes": 6330,
-      "sha256": "abd24094adccf3f638049a2041cb8d043765fdc5ff1f82448e61d9d14ff09e7b",
-      "canonical_sha256": "abd24094adccf3f638049a2041cb8d043765fdc5ff1f82448e61d9d14ff09e7b",
+      "bytes": 6385,
+      "sha256": "a2ba7a9d793e98a93f60880bfaad4bf0e0d788dc281787688e4d6bf8a2e4a808",
+      "canonical_sha256": "a2ba7a9d793e98a93f60880bfaad4bf0e0d788dc281787688e4d6bf8a2e4a808",
       "line_endings": "LF"
     },
     {
@@ -4380,6 +4396,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "tests/Neptune.Core.Tests/ParentExistingAliasRenameTests.cs",
+      "bytes": 6009,
+      "sha256": "43a2107710718b0cf7103725bad3c77295438c52817d0a4857fb2c4562770c50",
+      "canonical_sha256": "43a2107710718b0cf7103725bad3c77295438c52817d0a4857fb2c4562770c50",
+      "line_endings": "LF"
+    },
+    {
       "path": "tests/Neptune.Core.Tests/ParentExternalHardlinkNoScanTests.cs",
       "bytes": 6766,
       "sha256": "a5162aac5f777af5a768b72fd8aa768cc60d626e236396b04e8d82fdf37144a7",
@@ -4419,6 +4442,13 @@
       "bytes": 4998,
       "sha256": "4fc2f8feee7e75ae3dafc136cc40b31e8371febca03d831d2cb6628500c697d0",
       "canonical_sha256": "4fc2f8feee7e75ae3dafc136cc40b31e8371febca03d831d2cb6628500c697d0",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/ParentOutsideAliasRenameTests.cs",
+      "bytes": 5885,
+      "sha256": "fbcffa46f1dc15129196cf9f3392ac61ef3766f0e3af53f398e5c74c1c639813",
+      "canonical_sha256": "fbcffa46f1dc15129196cf9f3392ac61ef3766f0e3af53f398e5c74c1c639813",
       "line_endings": "LF"
     },
     {

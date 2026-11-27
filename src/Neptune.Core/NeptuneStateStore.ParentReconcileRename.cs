@@ -26,7 +26,7 @@ public sealed partial class NeptuneStateStore
         await using var q=SyncCommand(c,t,"INSERT INTO local_parent_reconcile_rename(plan_id,wire,major,state,old_parent,new_parent,last_usn) SELECT $id,r.wire,r.major,r.state,r.old_parent,r.new_parent,r.last_usn FROM local_parent_reconcile_rename r JOIN local_parent_reconcile_plans p ON p.plan_id=r.plan_id JOIN local_parent_reconcile_plans n ON n.plan_id=$id AND n.scope_id=p.scope_id AND n.coherence_id=p.coherence_id AND n.journal=p.journal WHERE p.status=3 AND r.state=2 AND r.wire=$wire AND r.major=$major AND r.new_parent=$parent AND r.last_usn<$usn AND p.cut_usn<=n.start_usn AND NOT EXISTS(SELECT 1 FROM local_parent_reconcile_rename current WHERE current.plan_id=$id AND current.wire=$wire AND current.major=$major) ORDER BY p.cut_usn DESC,r.last_usn DESC LIMIT 1");
         q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$wire",record.FileIdHex);q.Parameters.AddWithValue("$major",record.MajorVersion);q.Parameters.AddWithValue("$parent",record.ParentIdHex);q.Parameters.AddWithValue("$usn",record.Usn);await q.ExecuteNonQueryAsync(ct);
     }
-    private static async Task RetainParentRename(SqliteConnection c,SqliteTransaction t,string id,LocalUsnRecord record,CancellationToken ct)
+    private static async Task RetainParentRename(SqliteConnection c,SqliteTransaction t,string id,LocalUsnRecord record,CancellationToken ct,bool fullRootAliasRestart=false)
     {
         var bits=record.Reason&0x3000;var close=(record.Reason&0x80000000)!=0;int state=0;string? old=null,current=null;long last=-1;
         await using(var q=SyncCommand(c,t,"SELECT state,old_parent,new_parent,last_usn FROM local_parent_reconcile_rename WHERE plan_id=$id AND major=$major AND wire=$wire")){q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$major",record.MajorVersion);q.Parameters.AddWithValue("$wire",record.FileIdHex);await using var r=await q.ExecuteReaderAsync(ct);if(await r.ReadAsync(ct)){state=r.GetInt32(0);old=r.GetString(1);current=r.IsDBNull(2)?null:r.GetString(2);last=r.GetInt64(3);}}
@@ -34,7 +34,7 @@ public sealed partial class NeptuneStateStore
         if(bits==0x1000)
         {
             if(close&&state==1&&old==record.ParentIdHex)return; // cumulative CLOSE of the retained same OLD side
-            if(close||state==1||state==2&&current!=record.ParentIdHex)throw new LocalSourceGapException("ParentRenameHalfMissing","New rename lacks an ordered prior current parent/OLD transition.");
+            if(close||state==1||state==2&&current!=record.ParentIdHex&&!fullRootAliasRestart)throw new LocalSourceGapException("ParentRenameHalfMissing","New rename lacks an ordered prior current parent/OLD transition.");
             old=record.ParentIdHex;current=null;state=1;
         }
         else
