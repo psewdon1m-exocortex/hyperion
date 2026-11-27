@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T22:05:37.558768+00:00",
+  "at": "2026-11-27T22:31:08.405819+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "b7491edfe4a093829645c84fa6a710fbfd60ba1a",
-  "scope": "Package7 N19: nativeAccessDenied5 in inexpensiveoutsidehardlinkwitness fallsbackto existingcompleteNativeRootMembership, nevergrantsabsenceonerror; samebaseline/rawUNKNOWN/owner/revision/gap/dirty/CAS/receiptguards. FouractualNTFS_DACL_live_reopen_insideoutsidecases(red2FAIL2PASS beforefix, green27allPASS).",
+  "baseGitCommit": "2dd5f406c3c1445e68bb55bfd690a6c3c5303683",
+  "scope": "Package7 N20: existing LocalCoherence roots and evidence use the owned CI NTFS volume, plus retained bounded actual native admission before the unchanged synthetic scale assertion. All71 current local native coherence cases pass. All product source bytes equal N19; original CI failure retained with native cause unproven. Full remote CI required.",
   "files": [
     {
       "path": ".gitattributes",
@@ -1023,9 +1023,9 @@
     },
     {
       "path": "scripts/package3-native-ci-volume.ps1",
-      "bytes": 5534,
-      "sha256": "44b02e515360efd4bb844e11993c552f99f1f417ff17a6486965c5e3629f3652",
-      "canonical_sha256": "44b02e515360efd4bb844e11993c552f99f1f417ff17a6486965c5e3629f3652",
+      "bytes": 5977,
+      "sha256": "2d4e880e546e45aecc9a4e784a0dea57d322aba5329b3d22f66c2e9837114b5a",
+      "canonical_sha256": "2d4e880e546e45aecc9a4e784a0dea57d322aba5329b3d22f66c2e9837114b5a",
       "line_endings": "LF"
     },
     {
@@ -4154,9 +4154,9 @@
     },
     {
       "path": "tests/Neptune.Core.Tests/LocalCoherenceBudgetTests.cs",
-      "bytes": 8998,
-      "sha256": "d6d878d4a9b51e69bc89d3ded8cdd5ec7b3cd6d6ce3c7cb1d3a27d3c74cc7726",
-      "canonical_sha256": "9acef2ff5d67481aa42026da13bda4b296355bcc83890cf4d1985db4090351cf",
+      "bytes": 9481,
+      "sha256": "30549d53cb41f10e9b97338051f44bd652531e3d5e4f8de38e33981f6603a6bb",
+      "canonical_sha256": "2dc5dd1efec82858bbf2ef0e7c91fc3d2172ae6bf4c55b96bd3fc8024a7385f1",
       "line_endings": "CRLF"
     },
     {

@@ -35,6 +35,11 @@ if($Mode -eq 'Start'){
   $evidence=Join-Path $root 'native-evidence';$null=New-Item -ItemType Directory -Path $evidence
   "NEPTUNE_FRESH_CYCLE_TEST_ROOT=$fixtures"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
   "NEPTUNE_FRESH_CYCLE_EVIDENCE_ROOT=$evidence"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  # Local coherence reads the volume-wide journal too. Keep its actual
+  # filesystem and evidence on the same owned native qualification volume.
+  "NEPTUNE_LOCAL_COHERENCE_TEST_ROOT=$fixtures"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  "NEPTUNE_LOCAL_COHERENCE_EVIDENCE_ROOT=$evidence"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  $s.localCoherenceFixtureRoot=$fixtures;$s.localCoherenceEvidenceRoot=$evidence
   $s.status='READY_PRIVATE_NTFS_WITH_OWN_USN_JOURNAL';$s.fixtureRoot=$fixtures;$s.fixtureOwnerSID=$owner.Value;$s.isolation='Separate native volume; all journal/hardlink/UNKNOWN guards and assertions unchanged';Save $s
   Write-Output ($s|ConvertTo-Json -Depth 8 -Compress)
  }catch{$s.status='FAIL_SETUP';$s.error=$_.Exception.Message;Save $s;throw}

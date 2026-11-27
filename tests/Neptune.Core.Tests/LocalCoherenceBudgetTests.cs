@@ -28,7 +28,12 @@ public sealed partial class LocalCoherenceTests
         // Drain real records captured beyond the native anchor cut before
         // establishing synthetic counters. They must not spill into its last
         // partial page and be mistaken for extra synthetic input.
-        anchor=await c.ObserveChangesAsync(s,anchor.CoherenceId,Ct);Assert.Equal(LocalCoherenceStatus.Anchored,anchor.Status);
+        var nativeAnchor=anchor;
+        anchor=await c.ObserveChangesAsync(s,anchor.CoherenceId,Ct);
+        // Preserve actual native admission on both success and refusal.
+        // No synthetic page or counter starts before this unchanged gate.
+        await f.Evidence("synthetic-native-admission-"+count,new{source=f.Source,database=f.Database,nativeRoot=c.RootProof,nativeAnchor,observed=anchor,sourceState=await s.ReadStateAsync(Ct),unresolved=await s.ReadCoherenceUnresolvedPageAsync(anchor.CoherenceId,cancellationToken:Ct)});
+        Assert.Equal(LocalCoherenceStatus.Anchored,anchor.Status);
         var current=anchor.AppliedUsn;var baseline=anchor.OutsideRecords;var baselineRecords=anchor.ProcessedRecords;var process=Process.GetCurrentProcess();var retainedBefore=GC.GetTotalMemory(true);var timer=Stopwatch.StartNew();long rss=0,heap=0,wal=0,db=0,maxRows=0;var batches=0;var maxCapture=TimeSpan.Zero;var maxApply=TimeSpan.Zero;var maxRetire=TimeSpan.Zero;
         for(var offset=0;offset<count;offset+=256)
         {
