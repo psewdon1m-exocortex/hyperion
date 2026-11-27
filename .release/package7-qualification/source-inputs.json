@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T20:28:10.971215+00:00",
+  "at": "2026-11-27T22:05:37.558768+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "f1b4825bc50205cd333fe038b30d966a15873039",
-  "scope": "Package7 N18: prevent same-native-version stream replay after late watcher hints, preserve exact baseline/current-target/nativeUSN/hash/CAS and retainedoriginal guards;8new redgreen native cases.",
+  "baseGitCommit": "b7491edfe4a093829645c84fa6a710fbfd60ba1a",
+  "scope": "Package7 N19: nativeAccessDenied5 in inexpensiveoutsidehardlinkwitness fallsbackto existingcompleteNativeRootMembership, nevergrantsabsenceonerror; samebaseline/rawUNKNOWN/owner/revision/gap/dirty/CAS/receiptguards. FouractualNTFS_DACL_live_reopen_insideoutsidecases(red2FAIL2PASS beforefix, green27allPASS).",
   "files": [
     {
       "path": ".gitattributes",
@@ -2935,9 +2935,9 @@
     },
     {
       "path": "src/Neptune.Core/WindowsLocalCoherenceCoordinator.ParentReconcile.cs",
-      "bytes": 10023,
-      "sha256": "c4da13021a8bf209c50da1fd2474bd0d976cc6d6f5e817b40e920bfe6c6a2413",
-      "canonical_sha256": "c4da13021a8bf209c50da1fd2474bd0d976cc6d6f5e817b40e920bfe6c6a2413",
+      "bytes": 10401,
+      "sha256": "e8e9d9889ad08e644d6c81470f1e91d44620fda99d286240b991a92d459ab430",
+      "canonical_sha256": "e8e9d9889ad08e644d6c81470f1e91d44620fda99d286240b991a92d459ab430",
       "line_endings": "LF"
     },
     {
@@ -4412,6 +4412,13 @@
       "bytes": 8122,
       "sha256": "1e1983706a9d4bbce50dc4c5778a3638b9f48954b5eab0a1baf09da13c0c3aad",
       "canonical_sha256": "1e1983706a9d4bbce50dc4c5778a3638b9f48954b5eab0a1baf09da13c0c3aad",
+      "line_endings": "LF"
+    },
+    {
+      "path": "tests/Neptune.Core.Tests/ParentOutsideAccessDeniedTests.cs",
+      "bytes": 4998,
+      "sha256": "4fc2f8feee7e75ae3dafc136cc40b31e8371febca03d831d2cb6628500c697d0",
+      "canonical_sha256": "4fc2f8feee7e75ae3dafc136cc40b31e8371febca03d831d2cb6628500c697d0",
       "line_endings": "LF"
     },
     {

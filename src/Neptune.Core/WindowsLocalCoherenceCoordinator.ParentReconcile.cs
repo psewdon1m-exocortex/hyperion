@@ -118,6 +118,13 @@ public sealed partial class WindowsLocalCoherenceCoordinator
             if(await session.InstallParentExternalCutAsync(claims,proof,ct))return true;
             }
             catch(WindowsOutsideHardlinkProof.CapacityException){return false; /* bounded native path cannot cover this identity; retain full proof */}
+            catch(System.ComponentModel.Win32Exception error)when(error.NativeErrorCode==5)
+            {
+                // An unreadable outside identity grants no absence witness.
+                // Use the existing complete native root membership proof,
+                // which still rejects an inside alias and retains UNKNOWN.
+                return false;
+            }
             catch(IOException){/* keep UNKNOWN and retry native evidence */}
             catch(System.ComponentModel.Win32Exception){/* inaccessible/moving identity remains unqualified */}
             if(attempt<2)await Task.Delay(50,ct);
