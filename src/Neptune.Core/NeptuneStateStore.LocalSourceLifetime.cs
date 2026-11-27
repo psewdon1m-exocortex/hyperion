@@ -9,6 +9,7 @@ public sealed partial class NeptuneStateStore
     {DataSource=NativeDatabasePath(databasePath),Mode=SqliteOpenMode.ReadWrite,Cache=SqliteCacheMode.Private,Pooling=pooling,ForeignKeys=true,DefaultTimeout=10}.ToString();
     private string LocalSourceReadOnlyConnectionString(bool pooling)=>new SqliteConnectionStringBuilder(ReadOnlySyncConnectionString(databasePath))
     {Pooling=pooling}.ToString();
+    private string LocalSourceCurrentReadOnlyConnectionString()=>LocalSourceReadOnlyConnectionString(Volatile.Read(ref _ownedLocalPool)!=0);
     internal void CloseOwnedLocalPool()
     {
         if(Interlocked.Exchange(ref _ownedLocalPool,0)==0)return;

@@ -22,7 +22,7 @@ public sealed partial class NeptuneStateStore
         }
         try
         {
-            await using var connection = new SqliteConnection(ReadOnlySyncConnectionString(databasePath));
+            await using var connection = new SqliteConnection(LocalSourceCurrentReadOnlyConnectionString());
             await connection.OpenAsync(cancellationToken);
             using var transaction = connection.BeginTransaction(deferred: true);
             await using var tables = SyncCommand(connection, transaction, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
@@ -54,7 +54,7 @@ public sealed partial class NeptuneStateStore
     public async Task VerifySyncIntegrityAsync(CancellationToken cancellationToken = default)
     {
         await PreflightSyncStateAsync(verifyLegacyIntegrity: false, cancellationToken);
-        await using var connection = new SqliteConnection(ReadOnlySyncConnectionString(databasePath));
+        await using var connection = new SqliteConnection(LocalSourceCurrentReadOnlyConnectionString());
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction(deferred: true);
         await CheckSyncDatabaseIntegrityAsync(connection, transaction, cancellationToken);

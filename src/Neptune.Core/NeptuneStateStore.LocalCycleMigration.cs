@@ -51,7 +51,7 @@ public sealed partial class NeptuneStateStore
         ct.ThrowIfCancellationRequested();if(!File.Exists(databasePath))return 0;
         try
         {
-            await using var c=new SqliteConnection(ReadOnlySyncConnectionString(databasePath));await c.OpenAsync(ct);using var t=c.BeginTransaction(deferred:true);
+            await using var c=new SqliteConnection(LocalSourceCurrentReadOnlyConnectionString());await c.OpenAsync(ct);using var t=c.BeginTransaction(deferred:true);
             await using var q=SyncCommand(c,t,"SELECT name,sql FROM sqlite_master WHERE (name GLOB 'local_cycle_*' OR tbl_name GLOB 'local_cycle_*' AND type IN('trigger','index')) AND name NOT LIKE 'sqlite_autoindex_%'");
             var actual=new Dictionary<string,string>(StringComparer.Ordinal);await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct)){if(actual.Count>=CycleSchemaV7.Count+1)throw new InvalidDataException("Cycle schema has unknown objects.");actual.Add(r.GetString(0),r.IsDBNull(1)?"":r.GetString(1));}
             if(actual.Count==0)return 0;if(!actual.ContainsKey("local_cycle_format"))throw new InvalidDataException("Cycle module is incomplete.");

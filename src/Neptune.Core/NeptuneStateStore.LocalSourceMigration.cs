@@ -48,7 +48,7 @@ public sealed partial class NeptuneStateStore
         if (!File.Exists(databasePath)) return 0;
         try
         {
-            await using var connection = new SqliteConnection(ReadOnlySyncConnectionString(databasePath));
+            await using var connection = new SqliteConnection(LocalSourceCurrentReadOnlyConnectionString());
             await connection.OpenAsync(cancellationToken);
             using var transaction = connection.BeginTransaction(deferred: true);
             await using var objects = SyncCommand(connection, transaction, "SELECT name,sql FROM sqlite_master WHERE (name GLOB 'local_source_*' OR tbl_name GLOB 'local_source_*' AND type IN ('trigger','index')) AND name NOT LIKE 'sqlite_autoindex_%'");

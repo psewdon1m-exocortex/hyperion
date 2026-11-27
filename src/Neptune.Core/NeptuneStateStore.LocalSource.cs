@@ -39,7 +39,7 @@ public sealed partial class NeptuneStateStore
         await ValidateOptionalLocalCoherenceBeforeInitializeAsync(cancellationToken);
         await ValidateOptionalLocalCycleBeforeInitializeAsync(cancellationToken);
         await PreflightSyncStateAsync(false, cancellationToken);
-        await using(var preflight=new SqliteConnection(ReadOnlySyncConnectionString(databasePath)))
+        await using(var preflight=new SqliteConnection(LocalSourceCurrentReadOnlyConnectionString()))
         {
             await preflight.OpenAsync(cancellationToken);await using var version=preflight.CreateCommand();version.CommandText="SELECT version FROM sync_state_format WHERE singleton=1";
             if(await version.ExecuteScalarAsync(cancellationToken) is not long main || main!=SyncStateFormatVersion)throw new InvalidDataException("Initialize the recognized profile before opening its optional local subscription.");

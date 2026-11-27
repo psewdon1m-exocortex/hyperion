@@ -28,7 +28,7 @@ public sealed partial class NeptuneStateStore
         ct.ThrowIfCancellationRequested();if(!File.Exists(databasePath))return 0;
         try
         {
-            await using var c=new SqliteConnection(ReadOnlySyncConnectionString(databasePath));await c.OpenAsync(ct);using var t=c.BeginTransaction(deferred:true);
+            await using var c=new SqliteConnection(LocalSourceCurrentReadOnlyConnectionString());await c.OpenAsync(ct);using var t=c.BeginTransaction(deferred:true);
             await using var q=SyncCommand(c,t,"SELECT name,sql FROM sqlite_master WHERE (name GLOB 'local_projection_*' OR tbl_name GLOB 'local_projection_*' AND type IN('trigger','index')) AND name NOT LIKE 'sqlite_autoindex_%'");
             var actual=new Dictionary<string,string>(StringComparer.Ordinal);await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct)){if(actual.Count>=ProjectionSchema.Count)throw new InvalidDataException("Projection schema has unexpected extra objects.");actual.Add(r.GetString(0),r.IsDBNull(1)?"":r.GetString(1));}
             if(actual.Count==0)return 0;if(!actual.ContainsKey("local_projection_format"))throw new InvalidDataException("Projection module is incomplete.");
@@ -78,7 +78,7 @@ public sealed partial class NeptuneStateStore
     }
     private async Task RefusePinnedLocalProjectionAsync(string id,bool candidate,CancellationToken ct)
     {
-        if(await PreflightProjectionAsync(ct)==0)return;await using var c=new SqliteConnection(ReadOnlySyncConnectionString(databasePath));await c.OpenAsync(ct);
+        if(await PreflightProjectionAsync(ct)==0)return;await using var c=new SqliteConnection(LocalSourceCurrentReadOnlyConnectionString());await c.OpenAsync(ct);
         await using var q=c.CreateCommand();q.CommandText=candidate?"SELECT 1 FROM local_projection_roots WHERE base_candidate=$id LIMIT 1":"SELECT 1 FROM local_projection_roots WHERE root_key=$id LIMIT 1";q.Parameters.AddWithValue("$id",id);
         if(await q.ExecuteScalarAsync(ct)is not null)throw new InvalidOperationException("Projection pins this history; retire its bounded dependent ledger before deleting base evidence.");
     }
