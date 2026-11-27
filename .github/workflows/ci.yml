@@ -59,8 +59,8 @@ jobs:
         run: dotnet list src/Neptune.Linux/Neptune.Linux.csproj package --vulnerable --include-transitive
       - name: Publish smoke test
         run: |
-          dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/linux-x64
-          dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -o artifacts/linux-arm64
+          dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/linux-x64
+          dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/linux-arm64
           test -x artifacts/linux-x64/Neptune.Linux
           test -x artifacts/linux-arm64/Neptune.Linux
 
@@ -138,7 +138,7 @@ jobs:
       - name: Publish smoke test
         shell: pwsh
         run: |
-          dotnet publish src/Neptune.Windows/Neptune.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/win-x64
+          dotnet publish src/Neptune.Windows/Neptune.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/win-x64
           if (!(Test-Path artifacts/win-x64/Neptune.Windows.exe)) { throw 'Windows executable was not published.' }
       - name: Build both Windows packages from the one published payload
         shell: pwsh

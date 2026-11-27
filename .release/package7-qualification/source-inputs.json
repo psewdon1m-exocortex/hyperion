@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T13:57:05.822984+00:00",
+  "at": "2026-11-27T14:46:48.955670+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "3570fe5b8d861e130125930692e7e7bfa56caf90",
-  "scope": "Package7 N15 allocation-free schema-text equivalence, based on selected N13 runtime. Replaces eleven normalization allocations in eight migrations with exactly equivalent whitespace/trailing-semicolon comparison; all actual schema/version SQL queries and fail-closed checks retained, no decision cache. All70 N13 guards plus11 new equivalence cases passed81/81 without skips on byte-identical493 non-metadata files. Linear Git parent N14; unsuccessful bounded identity-prefetch experiment and its private implementation test reverted to selected N13. Existing AggregateBodyStall testcase retained unchanged. Native performance, complete remote CI, signed artifacts, full integrity and final impact still mandatory; N15 not selected or performance accepted.",
+  "baseGitCommit": "658060edb82a634bc64a532d46474a5fdbcad88e",
+  "scope": "Package7 N15Q2 controlled qualification build only: pin existing SDK10.0.400 with rollForward=disable and RuntimeFrameworkVersion10.0.11 on all three qualified Linux/Windows publishes. Every product/test/project/dependency-lock byte is identical to N15 native81 qualification and prior fullCI1698PASS9NOTRUN. Previous exact CI payload embeds runtime10.0.15 and is retained as scoped functional/provenance evidence, not controlled paired acceptance. No C# or product guard changes, no skip/filter changes, no source/history rewrite. New fullCI, exact10.0.11 payload/runtime, existing-key signature and unchanged native legacy paired budgets remain required; selectedN13 unchanged.",
   "files": [
     {
       "path": ".gitattributes",
@@ -22,9 +22,9 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "bytes": 9380,
-      "sha256": "c64b82d1e7b61cff848f0b815956f2a2d16215cc30cd6177b0d38a575279ed18",
-      "canonical_sha256": "c64b82d1e7b61cff848f0b815956f2a2d16215cc30cd6177b0d38a575279ed18",
+      "bytes": 9485,
+      "sha256": "b58d8fcc435fe8c18c55ee4ba8f8ea38ae5d6cc2c74b6e62ca25864e4e813987",
+      "canonical_sha256": "b58d8fcc435fe8c18c55ee4ba8f8ea38ae5d6cc2c74b6e62ca25864e4e813987",
       "line_endings": "LF"
     },
     {
@@ -827,9 +827,9 @@
     },
     {
       "path": "global.json",
-      "bytes": 80,
-      "sha256": "fc40ff46a8cfec89c801e2eda359fffddc5225a5547615404626bf5c1b406818",
-      "canonical_sha256": "fc40ff46a8cfec89c801e2eda359fffddc5225a5547615404626bf5c1b406818",
+      "bytes": 76,
+      "sha256": "c07f6b4a6079e864edbaa610a92cba282a817e53149444a9fcdb41888b571df3",
+      "canonical_sha256": "c07f6b4a6079e864edbaa610a92cba282a817e53149444a9fcdb41888b571df3",
       "line_endings": "LF"
     },
     {
