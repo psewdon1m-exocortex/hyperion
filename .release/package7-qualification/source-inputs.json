@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T14:46:48.955670+00:00",
+  "at": "2026-11-27T15:35:44.651110+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "658060edb82a634bc64a532d46474a5fdbcad88e",
-  "scope": "Package7 N15Q2 controlled qualification build only: pin existing SDK10.0.400 with rollForward=disable and RuntimeFrameworkVersion10.0.11 on all three qualified Linux/Windows publishes. Every product/test/project/dependency-lock byte is identical to N15 native81 qualification and prior fullCI1698PASS9NOTRUN. Previous exact CI payload embeds runtime10.0.15 and is retained as scoped functional/provenance evidence, not controlled paired acceptance. No C# or product guard changes, no skip/filter changes, no source/history rewrite. New fullCI, exact10.0.11 payload/runtime, existing-key signature and unchanged native legacy paired budgets remain required; selectedN13 unchanged.",
+  "baseGitCommit": "e53d25611161e45b0b1074fb65b41590fbdb86f9",
+  "scope": "Package7 N15Q3 fixture precondition correction only. Host supersession setup honors only exact initial outside-hardlink SOURCE_BUSY with at most3 due-time FreshSync retries, same original retained; persistent refusal remains FAIL. All product/SDK10.0.400/runtime10.0.11/guards/UNKNOWN/skips/filters/budgets unchanged. Add stable/transient/persistent native controls and15 refusal controls. Parent remoteFAIL retained; exact ambientidentity unavailable.",
   "files": [
     {
       "path": ".gitattributes",
@@ -4113,6 +4113,13 @@
       "line_endings": "LF"
     },
     {
+      "path": "tests/Neptune.Core.Tests/JournalGapInitialAdmissionTests.cs",
+      "bytes": 8518,
+      "sha256": "0ed614541bbcd639f0bb336c240e7d60d49fb66dff5f7df68250107d029a795a",
+      "canonical_sha256": "0ed614541bbcd639f0bb336c240e7d60d49fb66dff5f7df68250107d029a795a",
+      "line_endings": "LF"
+    },
+    {
       "path": "tests/Neptune.Core.Tests/JournalGapReplacementTests.cs",
       "bytes": 42603,
       "sha256": "0f9a7f31630f40d8fed5008860250f2bd7c5583afa7aa40c8ddf5f1157b659c4",
@@ -4121,9 +4128,9 @@
     },
     {
       "path": "tests/Neptune.Core.Tests/JournalGapSupersessionTests.cs",
-      "bytes": 8597,
-      "sha256": "7c122b00c8fadb95c1165d7fc2a1ad84d7fd8b02e3b908b799741407ec244a08",
-      "canonical_sha256": "9cbc937ab5a54fda8d1c431a490b05c2ba9ec6f831be296486ebad4e36ec3b41",
+      "bytes": 8632,
+      "sha256": "45b3f71b42797467a94e7db6c05782fb9c9a7d7d3443d7d74a7a6043bb973d9e",
+      "canonical_sha256": "db10e4827e4cc66efde59c8a23c51d739421b86f056ee1821533c00a697878de",
       "line_endings": "CRLF"
     },
     {

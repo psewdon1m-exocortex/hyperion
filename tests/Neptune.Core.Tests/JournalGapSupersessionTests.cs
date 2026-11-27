@@ -14,7 +14,7 @@ public sealed partial class JournalGapReplacementTests
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }await using var f=await WindowsFreshCycleTests.Fixture.CreateOnHostVolume();File.WriteAllText(Path.Combine(f.Source,"original"),"old immutable bytes");
         await Medium(async()=>
         {
-            string original;await using(var e=await Open(f)){original=e.ScopeId;Assert.Null((await e.InitialSyncAsync(Ct)).Error);await Session(e).MarkGapAsync("JournalGap",Ct);}
+            string original;await using(var e=await Open(f)){original=e.ScopeId;Assert.Null((await CompleteGapInitialAsync(f,e,await e.InitialSyncAsync(Ct))).Error);await Session(e).MarkGapAsync("JournalGap",Ct);}
             var first=new JournalGapReplacementRequest(Guid.NewGuid().ToString("N"),original);string failed;
             await using(var e=await Replace(f,first)){failed=e.ScopeId;if(gate!="retained-healthy")await Session(e).MarkGapAsync(gate.EndsWith("capacity",StringComparison.Ordinal)?"InboxCapacity":"JournalGap",Ct);}
             if(gate.StartsWith("expired",StringComparison.Ordinal))await f.Scalar("UPDATE local_source_roots SET cursor=0 WHERE root_key=(SELECT root_key FROM local_cycle_scopes WHERE scope_id='"+failed+"')");
