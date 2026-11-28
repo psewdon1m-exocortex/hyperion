@@ -121,7 +121,7 @@ public sealed partial class NeptuneStateStore
                     // require the entire actual root and hardlink absence.
                     parent=await identities.ReadAsync(3,identities.Root,ct)??throw new InvalidDataException("Native root identity is absent.");
                     await using var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_plans SET hardlink_after=CASE WHEN full_membership=0 THEN $after ELSE hardlink_after END,full_membership=1,hardlink_verified=0 WHERE plan_id=$id");q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$after",after);await q.ExecuteNonQueryAsync(ct);
-                    await RetainParentRename(c,t,id,record,ct,fullRootAliasRestart:true);
+                    await RetainParentRenameTransition(c,t,id,record,ct,fullRootAliasRestart:true);
                 }
                 else await RetainParentRename(c,t,id,record,ct);
             }

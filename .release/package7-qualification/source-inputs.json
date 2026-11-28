@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-27T23:45:43.827788+00:00",
+  "at": "2026-11-28T00:01:22.611647+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "0d1ea63ff7b22d33aaa91494c460fbd0f1390d39",
-  "scope": "Package7 N22: independent ordered native alias renames for an unknown ordinary identity require complete current native root/alias/hardlink proof. Exact UNKNOWN OLD and completed prior NEW retained; no historical Outside/baseline/deletion authority. Actual NTFS red4FAIL6PASS before fix, green58eligiblePASS1existingarchivalNOT_RUN. All applicable prior parent guards unchanged, native CI/PE/runtime/original199 recovery/resources stillrequired.",
+  "baseGitCommit": "3726b0da9a3673851af0462b6d58495f7ac63bc7",
+  "scope": "Package7 N23: preserve the original unique five-argument private RetainParentRename entry point, delegating with false to a separately named six-argument transition. Only the existing guarded alias/full-root seed supplies true. N22 alias algorithm and all identity/parent/UNKNOWN/full-root/cut/hardlink-absence guards unchanged; all tests unchanged. Entire ordinary Parent prefix143PASS2unchangedarchivalNOT_RUN including seven former reflection failures; fullCI/actual runtime/recovery/resources required.",
   "files": [
     {
       "path": ".gitattributes",
@@ -2302,9 +2302,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.ParentReconcile.cs",
-      "bytes": 19250,
-      "sha256": "02124a8139bee064a147aa0092bec480d9409182db1bcf82986b228fa315e3fe",
-      "canonical_sha256": "b680aeeaf4cc9b1496a4b7756d089b45d49c83d2d60f44996b5bcff6a187b0e9",
+      "bytes": 19260,
+      "sha256": "22953a1a6681f1b3e7d8fb551ed69de2ce97827635fdacb46564281b1b71f66e",
+      "canonical_sha256": "9e7b2d1a1eea8fd7fd90c2a47dc6a233921c6facaca271a2190950fa08b64959",
       "line_endings": "MIXED",
       "crlf_indices": [
         0,
@@ -2454,9 +2454,9 @@
     },
     {
       "path": "src/Neptune.Core/NeptuneStateStore.ParentReconcileRename.cs",
-      "bytes": 6385,
-      "sha256": "a2ba7a9d793e98a93f60880bfaad4bf0e0d788dc281787688e4d6bf8a2e4a808",
-      "canonical_sha256": "a2ba7a9d793e98a93f60880bfaad4bf0e0d788dc281787688e4d6bf8a2e4a808",
+      "bytes": 6611,
+      "sha256": "0083e8313fa5ba33ae805d29da665dc176b38e8b364c7e08712441fe7672017e",
+      "canonical_sha256": "0083e8313fa5ba33ae805d29da665dc176b38e8b364c7e08712441fe7672017e",
       "line_endings": "LF"
     },
     {
