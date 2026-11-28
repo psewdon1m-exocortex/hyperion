@@ -1,10 +1,10 @@
 {
   "schema": "exocortex.package3.frozen-source.v1",
-  "at": "2026-11-28T00:01:22.611647+00:00",
+  "at": "2026-11-28T09:03:28.638170+00:00",
   "component": "Neptune",
   "version": "0.1.20",
-  "baseGitCommit": "3726b0da9a3673851af0462b6d58495f7ac63bc7",
-  "scope": "Package7 N23: preserve the original unique five-argument private RetainParentRename entry point, delegating with false to a separately named six-argument transition. Only the existing guarded alias/full-root seed supplies true. N22 alias algorithm and all identity/parent/UNKNOWN/full-root/cut/hardlink-absence guards unchanged; all tests unchanged. Entire ordinary Parent prefix143PASS2unchangedarchivalNOT_RUN including seven former reflection failures; fullCI/actual runtime/recovery/resources required.",
+  "baseGitCommit": "7f0d92e62756c43d5284a8d5a4649b2da73e8246",
+  "scope": "Package8 combined-gate observer correction only: original exact2wire assumption can fail after bounded second attempt times out before dispatch. Deterministic tests distinguish logical retries and cancelled body reads; both body-stall and preheaders-second-attempt stall covered. All14 current class cases passed; original100ms/2attempts/helper/product/socket integration tests unchanged. Original N22 FAIL and unproven precise historical transport timing remain recorded.",
   "files": [
     {
       "path": ".gitattributes",
@@ -4027,9 +4027,9 @@
     },
     {
       "path": "tests/Neptune.Core.Tests/CompletionOracleReadbackTests.cs",
-      "bytes": 10623,
-      "sha256": "0935fcff261762b0f4f90c489d40ff0571ebdc4de583fa42a69a0498b7756210",
-      "canonical_sha256": "0935fcff261762b0f4f90c489d40ff0571ebdc4de583fa42a69a0498b7756210",
+      "bytes": 12787,
+      "sha256": "d2ee5358f177e4ff8ffb74e5669598b1316a88d575fd32d00e5c80692e5ac4cb",
+      "canonical_sha256": "d2ee5358f177e4ff8ffb74e5669598b1316a88d575fd32d00e5c80692e5ac4cb",
       "line_endings": "LF"
     },
     {

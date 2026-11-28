@@ -56,15 +56,24 @@ public sealed class CompletionOracleReadbackTests
         Assert.Equal(1, server.Requests);
     }
 
-    [Fact]
-    public async Task AggregateBodyStallIsBoundedAfterHeadersAndDoesNotBecomeCompletion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AggregateBodyStallIsBoundedAfterHeadersAndDoesNotBecomeCompletion(bool secondDispatchStallsBeforeHeaders)
     {
-        await using var server = new StallServer(int.MaxValue, headersBeforeStall: true);
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        // A retry deadline can expire before a second wire request is sent.
+        // Count logical dispatches and cancelled body reads independently;
+        // socket scheduling and response draining are not a retry oracle.
+        using var handler = new HeadersThenStallHandler(secondDispatchStallsBeforeHeaders);
+        using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var retries = new List<(int Attempt, string Phase)>();
         await Assert.ThrowsAsync<TimeoutException>(() => CompletionOracleReadback.ReadProgressAsync(http,
-            server.Origin, "windows", "vault", "root", TestContext.Current.CancellationToken,
-            TimeSpan.FromMilliseconds(100), 2));
-        Assert.Equal(2, server.Requests);
+            new Uri("http://127.0.0.1/"), "windows", "vault", "root", TestContext.Current.CancellationToken,
+            TimeSpan.FromMilliseconds(100), 2,
+            (attempt, phase) => { retries.Add((attempt, phase)); return Task.CompletedTask; }));
+        Assert.Equal(2, handler.Dispatches);
+        Assert.Equal(secondDispatchStallsBeforeHeaders ? 1 : 2, handler.CancelledBodyReads);
+        Assert.Equal([(1, "aggregate_oracle_timeout")], retries);
     }
 
     [Theory]
@@ -137,6 +146,41 @@ public sealed class CompletionOracleReadbackTests
         var result=await CompletionOracleReadback.ReadMetadataAsync(http,server.Origin,"windows","vault",TestContext.Current.CancellationToken);
         Assert.Equal("actual-response",result.GetProperty("proof").GetString());
         Assert.Equal(2,server.Requests);
+    }
+
+    private sealed class HeadersThenStallHandler(bool secondDispatchStallsBeforeHeaders) : HttpMessageHandler
+    {
+        internal int Dispatches;
+        internal int CancelledBodyReads;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var dispatch = Interlocked.Increment(ref Dispatches);
+            if (secondDispatchStallsBeforeHeaders && dispatch == 2)
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new StalledBody(this))
+            };
+        }
+
+        private sealed class StalledBody(HeadersThenStallHandler owner) : MemoryStream
+        {
+            private async Task<int> Stall(CancellationToken token)
+            {
+                try { await Task.Delay(Timeout.InfiniteTimeSpan, token); return 0; }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    Interlocked.Increment(ref owner.CancelledBodyReads);
+                    throw;
+                }
+            }
+
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+                => new(Stall(token));
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token)
+                => Stall(token);
+        }
     }
 
     private sealed class StallServer : IAsyncDisposable
