@@ -1,0 +1,64 @@
+{
+  "schema": "exocortex.package8.neptune-publisher.v1",
+  "at": "2026-11-28T09:37:02.706886+00:00",
+  "repository": "psewdon1m-exocortex/neptune",
+  "sourceRevision": "a8508346f17bed7d266af1aa0b438012707e56d8",
+  "version": "0.1.20",
+  "requiredCI": {
+    "runId": 46128430799,
+    "attempt": 1,
+    "expectedJobs": 3
+  },
+  "expectedKeyId": "dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b",
+  "expectedPublicPEMSHA256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+  "metadataFiles": [
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 462,
+      "sha256": "40ce909c3ea3535b884a061920f4f24b4a5e993fc620642c4f355bb20e54628d"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 468,
+      "sha256": "56bd40cee4e6d75de0259688a04fe2bb7b794e17672b00022d7a5f86cab8d498"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 447,
+      "sha256": "999f128c8c034c41993a934cac96605546361df9b112fb4fcfa767b2d1820fec"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1431,
+      "sha256": "29c612575129686f807d140afb0563c29c33174df57656184d18a05358c8915c"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 748,
+      "sha256": "5c8871896430b4a8b00bbb6884ac68bfe881e87e733337c80e98d42c17621179"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 1483,
+      "sha256": "8b9504a38cd61ace9f0659ec3e25701fbc8b47223a4ebc0ff782dc7cc0f56c41"
+    }
+  ],
+  "manifestsToSign": [
+    "neptune-linux-release-linux-x64.json",
+    "neptune-linux-release-linux-arm64.json",
+    "neptune-windows-release.json",
+    "neptune-windows-bundle.json"
+  ],
+  "signingScope": "Exact qualified candidate descriptors only; no release creation/publication/stable promotion/deployment. Full native installed/update/ready guard remains pending.",
+  "branch": "refs/heads/release-promotion/package8-neptune-signatures-20261128",
+  "allowedMetadataDelta": [
+    ".github/workflows/package8-publisher.yml",
+    ".release/package8-publisher/neptune-linux-release-linux-arm64.json",
+    ".release/package8-publisher/neptune-linux-release-linux-x64.json",
+    ".release/package8-publisher/neptune-windows-bundle.json",
+    ".release/package8-publisher/neptune-windows-package-evidence.json",
+    ".release/package8-publisher/neptune-windows-payload.json",
+    ".release/package8-publisher/neptune-windows-release.json",
+    ".release/package8-publisher/request.json"
+  ]
+}

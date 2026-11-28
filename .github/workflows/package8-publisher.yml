@@ -1,0 +1,86 @@
+name: Package 8 exact Neptune candidate publisher manifests
+on:
+  push:
+    branches: ["release-promotion/package8-neptune-signatures-20261128"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: package8-neptune-manifest-signatures-20261128
+  cancel-in-progress: false
+jobs:
+  sign-exact-qualified-descriptors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - name: Bind metadata delta and actual successful exact source CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I -B - <<'PY'
+          import hashlib,json,os,pathlib,subprocess,urllib.request
+          root=pathlib.Path('.release/package8-publisher');r=json.loads((root/'request.json').read_bytes())
+          assert r['schema']=='exocortex.package8.neptune-publisher.v1'
+          assert os.environ['GITHUB_REPOSITORY']==r['repository']=='psewdon1m-exocortex/neptune'
+          assert os.environ['GITHUB_REF']==r['branch']=='refs/heads/release-promotion/package8-neptune-signatures-20261128'
+          assert r['sourceRevision']=='a8508346f17bed7d266af1aa0b438012707e56d8' and r['version']=='0.1.20'
+          assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip()==r['sourceRevision']
+          changed=subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines()
+          assert sorted(changed)==r['allowedMetadataDelta']
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          client=urllib.request.build_opener(NoRedirect)
+          def api(route):
+              q=urllib.request.Request('https://api.github.com/repos/'+r['repository']+route,headers={'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'exocortex-package8-pinned-publisher','Authorization':'Bearer '+os.environ['GH_TOKEN']})
+              with client.open(q,timeout=30)as response:assert response.status==200;return json.load(response)
+          run=api('/actions/runs/'+str(r['requiredCI']['runId']));jobs=api('/actions/runs/'+str(run['id'])+'/jobs?per_page=100')['jobs']
+          assert run['head_sha']==r['sourceRevision'] and run['run_attempt']==r['requiredCI']['attempt'] and run['event']=='push' and run['status']=='completed' and run['conclusion']=='success'
+          assert len(jobs)==r['requiredCI']['expectedJobs']==3 and all(j['status']=='completed' and j['conclusion']=='success'for j in jobs)
+          for e in r['metadataFiles']:
+              assert '/'not in e['name'] and e['name'].startswith('neptune-') and e['name'].endswith('.json')
+              b=(root/e['name']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['sha256'];json.loads(b)
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'package8-neptune-signed';out.mkdir()
+          for e in r['metadataFiles']:(out/e['name']).write_bytes((root/e['name']).read_bytes())
+          (out/'source-ci-admission.json').write_text(json.dumps({'status':'PASS_EXACT_SOURCE_CI_AND_METADATA_ONLY_DELTA','source':r['sourceRevision'],'metadataHead':os.environ['GITHUB_SHA'],'requiredRun':run['id'],'attempt':run['run_attempt'],'metadataFiles':r['metadataFiles'],'productSourceChanged':False,'publication':False},indent=2)+'\n')
+          PY
+      - name: Sign exact four manifests using existing protected publisher key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -eu
+          node scripts/sign-release.mjs --export-public-key "$RUNNER_TEMP/package8-neptune-signed/neptune.pem"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';import assert from 'node:assert/strict';import {createHash,createPublicKey} from 'node:crypto';
+          const r=JSON.parse(fs.readFileSync('.release/package8-publisher/request.json')),b=fs.readFileSync(process.env.RUNNER_TEMP+'/package8-neptune-signed/neptune.pem');
+          assert.equal(r.expectedKeyId,'dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b');
+          assert.equal(createHash('sha256').update(b).digest('hex'),r.expectedPublicPEMSHA256);
+          assert.equal(createHash('sha256').update(createPublicKey(b).export({type:'spki',format:'der'})).digest('hex'),r.expectedKeyId);
+          console.log('Existing pinned DBD1 public identity verified; no private key output.');
+          NODE
+          node scripts/sign-release.mjs "$RUNNER_TEMP/package8-neptune-signed/neptune-linux-release-linux-x64.json" "$RUNNER_TEMP/package8-neptune-signed/neptune-linux-release-linux-arm64.json" "$RUNNER_TEMP/package8-neptune-signed/neptune-windows-release.json" "$RUNNER_TEMP/package8-neptune-signed/neptune-windows-bundle.json"
+      - name: Independently verify signatures with OpenSSL
+        run: |
+          python3 -I -B - <<'PY'
+          import base64,hashlib,json,os,pathlib,subprocess
+          r=json.loads(pathlib.Path('.release/package8-publisher/request.json').read_bytes());out=pathlib.Path(os.environ['RUNNER_TEMP'])/'package8-neptune-signed';rows=[]
+          for name in r['manifestsToSign']:
+              env=json.loads((out/(name+'.sig.json')).read_bytes());assert env['schema']=='exocortex.release-signature.v1' and env['algorithm']=='RSA-PSS-SHA256' and env['key_id']==r['expectedKeyId']
+              sig=out/(name+'.signature.bin');sig.write_bytes(base64.b64decode(env['signature'],validate=True))
+              subprocess.run(['openssl','dgst','-sha256','-verify',str(out/'neptune.pem'),'-signature',str(sig),'-sigopt','rsa_padding_mode:pss','-sigopt','rsa_pss_saltlen:32',str(out/name)],check=True);sig.unlink()
+              rows.append({'name':name,'manifestSHA256':hashlib.sha256((out/name).read_bytes()).hexdigest(),'signatureSHA256':hashlib.sha256((out/(name+'.sig.json')).read_bytes()).hexdigest(),'opensslActualExit':0})
+          (out/'verification-report.json').write_text(json.dumps({'status':'PASS_ACTUAL_P8_FOUR_EXACT_NEPTUNE_PUBLISHER_SIGNATURES','keyId':r['expectedKeyId'],'sourceRevision':r['sourceRevision'],'signatures':rows,'privateKeyExported':False,'releaseCreated':False,'published':False,'nativeInstallUpdateAccepted':False},indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package8-neptune-publisher-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/package8-neptune-signed/*.json
+            ${{ runner.temp }}/package8-neptune-signed/neptune.pem
+          if-no-files-found: error
+          retention-days: 30

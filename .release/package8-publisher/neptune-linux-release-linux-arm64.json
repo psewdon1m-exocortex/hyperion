@@ -1,0 +1,12 @@
+{
+  "schema": "exocortex.neptune.release.v1",
+  "product": "neptune-linux",
+  "protocol_version": 1,
+  "version": "0.1.20",
+  "runtime": "linux-arm64",
+  "artifact": "neptune-linux-0.1.20-linux-arm64.tar.gz",
+  "sha256": "8e0441dbcc57b3f7f522e9efbf0f8e8b3f3f5503f270384a7724de7332b53465",
+  "size": 43983349,
+  "minimum_os": "Linux",
+  "url": "https://github.com/psewdon1m-exocortex/neptune/releases/download/neptune-v0.1.20/neptune-linux-0.1.20-linux-arm64.tar.gz"
+}
