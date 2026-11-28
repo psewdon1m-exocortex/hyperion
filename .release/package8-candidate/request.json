@@ -1,0 +1,134 @@
+{
+  "schema": "exocortex.package8.exact-candidate-draft.v1",
+  "repository": "psewdon1m-exocortex/neptune",
+  "sourceRevision": "a8508346f17bed7d266af1aa0b438012707e56d8",
+  "version": "0.1.20",
+  "tag": "neptune-v0.1.20",
+  "branch": "refs/heads/release-promotion/package8-neptune-candidate-20261128",
+  "allowedMetadataDelta": [
+    ".github/workflows/package8-candidate.yml",
+    ".release/package8-candidate/request.json"
+  ],
+  "requiredCI": [
+    {
+      "id": 46128430799,
+      "head": "a8508346f17bed7d266af1aa0b438012707e56d8"
+    },
+    {
+      "id": 46131115324,
+      "head": "d44c64244168003053eff18a8a46b2eb5e933dfd"
+    }
+  ],
+  "assets": [
+    {
+      "name": "bootstrap.sh",
+      "bytes": 5181,
+      "sha256": "8509ae7c88ad5d120daf1ff4340c65098d65d2f33ae650f0718c48d16951684d"
+    },
+    {
+      "name": "neptune-linux-0.1.20-linux-arm64.tar.gz",
+      "bytes": 43983349,
+      "sha256": "8e0441dbcc57b3f7f522e9efbf0f8e8b3f3f5503f270384a7724de7332b53465"
+    },
+    {
+      "name": "neptune-linux-0.1.20-linux-arm64.tar.gz.sha256",
+      "bytes": 106,
+      "sha256": "717d44ea0361bd44b59f779e488357d8744f125352bda59733dda97d9d90694d"
+    },
+    {
+      "name": "neptune-linux-0.1.20-linux-x64.tar.gz",
+      "bytes": 46163538,
+      "sha256": "198f85ad9041e98ab8c55b0345b7e68ff1cf52ffa5841c420e95e01c4f810004"
+    },
+    {
+      "name": "neptune-linux-0.1.20-linux-x64.tar.gz.sha256",
+      "bytes": 104,
+      "sha256": "9b65116ae4f6914814cc7ac30e38e9fa316ec687a7fc3af5531954a79a67cbf5"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 468,
+      "sha256": "56bd40cee4e6d75de0259688a04fe2bb7b794e17672b00022d7a5f86cab8d498"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json.sig.json",
+      "bytes": 676,
+      "sha256": "bb8b875175ae8e6eac8f4df63d8e7972a75cf231da596566b89b1013bbec02bd"
+    },
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 462,
+      "sha256": "40ce909c3ea3535b884a061920f4f24b4a5e993fc620642c4f355bb20e54628d"
+    },
+    {
+      "name": "neptune-linux-release-linux-x64.json.sig.json",
+      "bytes": 676,
+      "sha256": "7c9960058dd660a481027d20bf6b19d00647e54fe3765136b870c50ad2301456"
+    },
+    {
+      "name": "neptune-windows-0.1.20-win-x64.msi",
+      "bytes": 67870720,
+      "sha256": "d72ce2cd49145f9a7d18572fab302740753b07212537d69aadcd984a22639add"
+    },
+    {
+      "name": "neptune-windows-0.1.20-win-x64.msi.sha256",
+      "bytes": 101,
+      "sha256": "f7015dc8f5152231a5c405b7057481261afe3826aafc2ee8b0320d06e1a2b95d"
+    },
+    {
+      "name": "neptune-windows-0.1.20-win-x64.zip",
+      "bytes": 85317496,
+      "sha256": "cdb7cf91f69d9e960f5a0ed4266ed3cb2675e0dd942dda76b5c23d73e3c48291"
+    },
+    {
+      "name": "neptune-windows-0.1.20-win-x64.zip.sha256",
+      "bytes": 101,
+      "sha256": "ddb471710cb805d354a53405267440a5ead20d8ef5636727e3ed142f207434b6"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1431,
+      "sha256": "29c612575129686f807d140afb0563c29c33174df57656184d18a05358c8915c"
+    },
+    {
+      "name": "neptune-windows-bundle.json.sig.json",
+      "bytes": 676,
+      "sha256": "e2db925b02b64f15f0a15ce7b6e7138ee43ccd56237b1e03112b4ae106aefb0f"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 1483,
+      "sha256": "8b9504a38cd61ace9f0659ec3e25701fbc8b47223a4ebc0ff782dc7cc0f56c41"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 748,
+      "sha256": "5c8871896430b4a8b00bbb6884ac68bfe881e87e733337c80e98d42c17621179"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 447,
+      "sha256": "999f128c8c034c41993a934cac96605546361df9b112fb4fcfa767b2d1820fec"
+    },
+    {
+      "name": "neptune-windows-release.json.sig.json",
+      "bytes": 676,
+      "sha256": "5e0a1bbe20d65d6b0c07f291b8565f60207189a4edb73b7d90fbc0ea1cf1a582"
+    },
+    {
+      "name": "neptune.pem",
+      "bytes": 625,
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    }
+  ],
+  "scope": "Create only exact-source tag and draft prerelease, latestfalse. GITHUB_TOKEN generated tag does not dispatch recursive release builders. Upload/publication requires local exact bytes/digests and separate continuation. No stable promotion/deployment.",
+  "review": {
+    "identity": "Metadata-only exact-source draft factory; runtime bytes/DB/schema/data paths unchanged. Workflow contentswrite restricted by exact repo/ref/source/CI and no existing tag/release replacement.",
+    "product": "Metadata-only exact-source draft factory; runtime bytes/DB/schema/data paths unchanged. Workflow contentswrite restricted by exact repo/ref/source/CI and no existing tag/release replacement.",
+    "data": "Metadata-only exact-source draft factory; runtime bytes/DB/schema/data paths unchanged. Workflow contentswrite restricted by exact repo/ref/source/CI and no existing tag/release replacement.",
+    "compatibility": "Metadata-only exact-source draft factory; runtime bytes/DB/schema/data paths unchanged. Workflow contentswrite restricted by exact repo/ref/source/CI and no existing tag/release replacement.",
+    "security": "Metadata-only exact-source draft factory; runtime bytes/DB/schema/data paths unchanged. Workflow contentswrite restricted by exact repo/ref/source/CI and no existing tag/release replacement.",
+    "lifecycle": "Metadata-only exact-source draft factory; runtime bytes/DB/schema/data paths unchanged. Workflow contentswrite restricted by exact repo/ref/source/CI and no existing tag/release replacement.",
+    "resources": "Metadata-only exact-source draft factory; runtime bytes/DB/schema/data paths unchanged. Workflow contentswrite restricted by exact repo/ref/source/CI and no existing tag/release replacement."
+  }
+}
