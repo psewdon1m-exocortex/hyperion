@@ -1,6 +1,11 @@
 param([ValidateSet('Start','Stop')][string]$Mode)
 $ErrorActionPreference='Stop'
-if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REPOSITORY -ne 'psewdon1m-exocortex/neptune' -or ($env:GITHUB_REF -notlike 'refs/heads/release-qualification/package3-*' -and $env:GITHUB_REF -notlike 'refs/heads/release-qualification/package5-*' -and $env:GITHUB_REF -notlike 'refs/heads/release-qualification/package6-*' -and $env:GITHUB_REF -ne 'refs/heads/release-qualification/package7-neptune-performance') -or $env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$'){throw 'Isolated qualification CI only'}
+# Ordinary hosted CI needs the same volume isolation as release qualification.
+# Shared runner journals can contain unrelated hard-link events.
+$ordinaryRef=($env:GITHUB_REF -eq 'refs/heads/main' -or $env:GITHUB_REF -match '^refs/tags/(?:neptune-)?v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?$')
+$ordinaryNativeCI=($env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and $env:GITHUB_JOB -eq 'windows' -and (($env:GITHUB_EVENT_NAME -eq 'push' -and $ordinaryRef) -or ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $env:GITHUB_REF -match '^refs/pull/[0-9]+/merge$')))
+$qualificationRef=($env:GITHUB_REF -like 'refs/heads/release-qualification/package3-*' -or $env:GITHUB_REF -like 'refs/heads/release-qualification/package5-*' -or $env:GITHUB_REF -like 'refs/heads/release-qualification/package6-*' -or $env:GITHUB_REF -eq 'refs/heads/release-qualification/package7-neptune-performance')
+if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REPOSITORY -ne 'psewdon1m-exocortex/neptune' -or (-not $ordinaryNativeCI -and -not $qualificationRef) -or $env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$'){throw 'Owned Windows native CI only'}
 $root=Join-Path $env:RUNNER_TEMP 'package3-native-volume';$statePath=Join-Path $root 'ownership.json'
 function Save($s){[IO.File]::WriteAllText($statePath,($s|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))}
 if($Mode -eq 'Start'){
