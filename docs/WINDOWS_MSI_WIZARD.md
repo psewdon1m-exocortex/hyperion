@@ -69,5 +69,12 @@ components temporarily. The corrected source, final signed packages and full
 native install/update/rollback lifecycle still require their own final
 qualification; the trial does not qualify rebuilt release bytes.
 
+A separate path-selection probe found that the old direct `INSTALLDIR`
+registry search silently replaced an explicit upgrade destination with the old
+folder. Setup now uses a separate previous-directory property, locks the folder
+page during an upgrade and refuses a requested relocation before the MSI
+transaction. Fresh installation still supports an arbitrary writable folder.
+To move an installed copy, uninstall and reinstall; external profiles are kept.
+
 See [packaging and unattended options](../packaging/windows/README.md) for the
 property contract, profile isolation, startup ownership and WiX license.

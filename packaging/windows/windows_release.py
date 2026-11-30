@@ -166,12 +166,22 @@ def author_msi(payload, inventory, destination):
     # hashes. MSI's default 'omus' can retain an equal-version DLL with different
     # bytes, so every installed application file must come from this package.
     element(package, "Property", Id="REINSTALLMODE", Value="amus")
-    # A major upgrade has a new ProductCode and otherwise resolves INSTALLDIR
-    # to the default again. Preserve the registered per-user location; an
-    # explicit command-line INSTALLDIR still takes precedence over AppSearch.
-    location = element(package, "Property", Id="INSTALLDIR", Secure="yes")
+    # Recover the previous location without silently overwriting an explicit
+    # INSTALLDIR. Late removal requires existing components to keep their path;
+    # reject a relocation before any installation transaction can begin.
+    element(package, "Property", Id="INSTALLDIR", Secure="yes")
+    location = element(package, "Property", Id="NEPTUNE_PREVIOUS_INSTALLDIR", Secure="yes")
     element(location, "RegistrySearch", Id="PreviousInstallDirectory", Root="HKCU",
             Key=r"Software\Exocortex\Neptune\Installer", Name="InstallDirectory", Type="raw", Bitness="always64")
+    element(package, "CustomAction", Id="InitializeINSTALLDIR", Property="INSTALLDIR", Value="[NEPTUNE_PREVIOUS_INSTALLDIR]")
+    relocation_message = "Neptune upgrades keep the existing installation folder. To move Neptune, uninstall and reinstall; profiles and connections are preserved."
+    element(package, "CustomAction", Id="RejectUpgradeRelocation", Error=relocation_message)
+    relocation_condition = '(Installed OR WIX_UPGRADE_DETECTED) AND NEPTUNE_PREVIOUS_INSTALLDIR AND NOT (INSTALLDIR ~= NEPTUNE_PREVIOUS_INSTALLDIR)'
+    for sequence_name in ("InstallUISequence", "InstallExecuteSequence"):
+        sequence = element(package, sequence_name)
+        element(sequence, "Custom", Action="InitializeINSTALLDIR", Before="CostInitialize",
+                Condition="NEPTUNE_PREVIOUS_INSTALLDIR AND NOT INSTALLDIR")
+        element(sequence, "Custom", Action="RejectUpgradeRelocation", After="CostFinalize", Condition=relocation_condition)
     build = element(package, "Property", Id="WINDOWSBUILD")
     element(build, "RegistrySearch", Id="WindowsBuildSearch", Root="HKLM",
             Key=r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", Name="CurrentBuildNumber", Type="raw", Bitness="always64")

@@ -51,6 +51,8 @@ if (!$registration -or $runValues -ne 1) { throw 'MSI update guard or default-pr
 $allowedActions = @{
     InitializeAUTOSTART = @(51, 'NEPTUNE_AUTOSTART', '1')
     InitializeDESKTOP_SHORTCUT = @(51, 'NEPTUNE_DESKTOP_SHORTCUT', '1')
+    InitializeINSTALLDIR = @(51, 'INSTALLDIR', '[NEPTUNE_PREVIOUS_INSTALLDIR]')
+    RejectUpgradeRelocation = @(19, '', 'Neptune upgrades keep the existing installation folder. To move Neptune, uninstall and reinstall; profiles and connections are preserved.')
     SetAutostartCommand = @(51, 'NeptuneAutostartCommand', '')
     LaunchNeptune = @(210, '', '--profile default')
     WixUIValidatePath_X64 = @(65, 'WixUiCa_X64', 'ValidatePath')

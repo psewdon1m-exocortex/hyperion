@@ -50,7 +50,10 @@ shortcut, and **Start Neptune when I sign in to Windows**. Setup can also launch
 Neptune from an unchecked option on its final page. Unattended installation
 never launches the application. Reopening the MSI offers Change, Repair and
 Remove. Change edits shortcuts and autostart; moving an existing installation
-requires uninstall/reinstall or a major upgrade with an explicit `INSTALLDIR`.
+requires uninstall/reinstall; existing profiles are retained. During an MSI
+upgrade, the wizard displays the registered folder and locks its selection.
+An explicit different `INSTALLDIR` is refused before the installation transaction
+starts, rather than silently substituting another folder.
 
 Setup owns application files, installer registration, its shortcuts and only
 the default profile's HKCU Run value `Neptune`. It never owns profiles, SQLite

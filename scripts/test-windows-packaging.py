@@ -35,7 +35,7 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertEqual(package.attrib["Scope"], "perUser")
         self.assertEqual(package.attrib["UpgradeCode"], windows.UPGRADE_CODE)
         actions = {item.attrib["Id"]: item.attrib for item in tree.iter(f"{{{windows.WIX}}}CustomAction")}
-        self.assertEqual(set(actions), {"InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT", "SetAutostartCommand", "LaunchNeptune"})
+        self.assertEqual(set(actions), {"InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT", "SetAutostartCommand", "LaunchNeptune", "InitializeINSTALLDIR", "RejectUpgradeRelocation"})
         self.assertEqual(actions["LaunchNeptune"]["ExeCommand"], "--profile default")
         execute = list(tree.iter(f"{{{windows.WIX}}}InstallExecuteSequence"))
         self.assertFalse(any(item.attrib.get("Action") == "LaunchNeptune" for seq in execute for item in seq))
@@ -56,7 +56,7 @@ class WindowsPackagingTests(unittest.TestCase):
         windows.author_msi(self.payload, self.inventory, authoring)
         tree = ET.parse(authoring)
         customs = [item.attrib for item in tree.iter(f"{{{windows.WIX}}}Custom")]
-        initializers = [item for item in customs if item["Action"].startswith("Initialize")]
+        initializers = [item for item in customs if item["Action"] in ("InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT")]
         self.assertEqual(len(initializers), 4)
         self.assertTrue(all("NOT NEPTUNE_UI_CHOICES" in item["Condition"] for item in initializers))
         self.assertTrue(all("NOT NEPTUNE_" in item["Condition"] for item in initializers))
@@ -69,14 +69,14 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertEqual(len(launch), 1)
         self.assertEqual((launch[0]["Dialog"], launch[0]["Control"]), ("ExitDialog", "Finish"))
         self.assertEqual(launch[0]["Condition"], 'WIXUI_EXITDIALOGOPTIONALCHECKBOX = "1" AND NOT Installed AND NOT REMOVE')
-        self.assertTrue(any(item.get("Value") == "NeptuneOptionsDlg" and item.get("Dialog") == "InstallDirDlg" for item in publishes))
+        self.assertTrue(any(item.get("Value") == "NeptuneOptionsDlg" and item.get("Dialog") == "NeptuneInstallDirDlg" for item in publishes))
         self.assertTrue(any(item.get("Control") == "ChangeButton" and item.get("Value") == "NeptuneOptionsDlg" for item in publishes))
 
     def test_upgrade_recovers_registered_install_directory(self):
         authoring = self.directory / "Neptune.wxs"
         windows.author_msi(self.payload, self.inventory, authoring)
         tree = ET.parse(authoring)
-        location = tree.find(f".//{{{windows.WIX}}}Property[@Id='INSTALLDIR']")
+        location = tree.find(f".//{{{windows.WIX}}}Property[@Id='NEPTUNE_PREVIOUS_INSTALLDIR']")
         self.assertIsNotNone(location)
         self.assertEqual(location.attrib.get("Secure"), "yes")
         search = location.find(f"{{{windows.WIX}}}RegistrySearch")
@@ -88,6 +88,21 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertEqual(reinstall.attrib["Value"], "amus")
         upgrade = tree.find(f".//{{{windows.WIX}}}MajorUpgrade")
         self.assertEqual(upgrade.attrib["Schedule"], "afterInstallExecute")
+
+    def test_upgrade_directory_is_visible_locked_and_not_silently_replaced(self):
+        authoring = self.directory / "Neptune.wxs"
+        windows.author_msi(self.payload, self.inventory, authoring)
+        tree = ET.parse(authoring)
+        init = [item.attrib for item in tree.iter(f"{{{windows.WIX}}}Custom") if item.attrib.get("Action") == "InitializeINSTALLDIR"]
+        self.assertEqual(len(init), 2)
+        self.assertTrue(all(item["Condition"] == "NEPTUNE_PREVIOUS_INSTALLDIR AND NOT INSTALLDIR" for item in init))
+        guard = [item.attrib for item in tree.iter(f"{{{windows.WIX}}}Custom") if item.attrib.get("Action") == "RejectUpgradeRelocation"]
+        self.assertEqual(len(guard), 2)
+        self.assertTrue(all(item["After"] == "CostFinalize" and "INSTALLDIR ~= NEPTUNE_PREVIOUS_INSTALLDIR" in item["Condition"] for item in guard))
+        ui = ET.parse(ROOT / "packaging/windows/NeptuneSetup.wxs")
+        dialog = ui.find(f".//{{{windows.WIX}}}Dialog[@Id='NeptuneInstallDirDlg']")
+        for name in ("Folder", "ChangeFolder"):
+            self.assertEqual(dialog.find(f"{{{windows.WIX}}}Control[@Id='{name}']").attrib["DisableCondition"], "WIX_UPGRADE_DETECTED")
 
     def test_late_upgrade_keeps_component_guids_and_key_paths_stable(self):
         old_authoring = self.directory / "old.wxs"
