@@ -86,6 +86,23 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertEqual(search.attrib["Bitness"], "always64")
         reinstall = tree.find(f".//{{{windows.WIX}}}Property[@Id='REINSTALLMODE']")
         self.assertEqual(reinstall.attrib["Value"], "amus")
+        upgrade = tree.find(f".//{{{windows.WIX}}}MajorUpgrade")
+        self.assertEqual(upgrade.attrib["Schedule"], "afterInstallExecute")
+
+    def test_late_upgrade_keeps_component_guids_and_key_paths_stable(self):
+        old_authoring = self.directory / "old.wxs"
+        windows.author_msi(self.payload, self.inventory, old_authoring)
+        (self.payload / "Neptune.Windows.exe").write_bytes(b"a changed release executable")
+        current = windows.make_inventory(self.payload, "0.1.21", "b" * 40, 1)
+        new_authoring = self.directory / "new.wxs"
+        windows.author_msi(self.payload, current, new_authoring)
+        def identities(path):
+            tree = ET.parse(path)
+            return {c.attrib["Id"]: (c.attrib["Guid"], [r.attrib for r in c if r.attrib.get("KeyPath") == "yes"])
+                    for c in tree.iter(f"{{{windows.WIX}}}Component")}
+        self.assertEqual(identities(old_authoring), identities(new_authoring))
+        self.assertNotEqual(ET.parse(old_authoring).find(f"{{{windows.WIX}}}Package").attrib["ProductCode"],
+                            ET.parse(new_authoring).find(f"{{{windows.WIX}}}Package").attrib["ProductCode"])
 
     def test_payload_changes_cannot_keep_previous_identity(self):
         tampered = json.loads(json.dumps(self.inventory))

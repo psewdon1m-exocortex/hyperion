@@ -129,6 +129,14 @@ to no desktop shortcut and disabled autostart. The Start menu shortcut is always
 installed. Launching Neptune, manually or through the final-page option, can
 create its default profile; MSI installation itself does not open it.
 
+Major upgrades apply the new installation script before removing the previous
+product, while keeping removal inside the MSI transaction. This preserves the
+old product's registration when a file-copy or deferred-action failure aborts
+the new script. Component GUIDs and registry key paths remain stable across
+payload/version changes, as required for late removal. Native qualification
+must verify both the old executable and its installed registration after a
+controlled failure; restoring files alone is insufficient.
+
 For local review, publish once, add a disposable public trust key, and package
 that same directory. Keep the disposable private key outside the payload:
 

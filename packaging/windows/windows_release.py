@@ -123,7 +123,11 @@ def author_msi(payload, inventory, destination):
                       Version=inventory["version"], Language="1033", UpgradeCode=UPGRADE_CODE,
                       ProductCode=product_code, Scope="perUser", InstallerVersion="500", Compressed="yes")
     element(package, "MajorUpgrade", DowngradeErrorMessage="A newer Neptune version is already installed.",
-            AllowSameVersionUpgrades="yes", Schedule="afterInstallInitialize")
+            AllowSameVersionUpgrades="yes", Schedule="afterInstallExecute")
+    # Keep the old product registered until the new installation script has
+    # succeeded. Early removal can restore files yet fail to restore per-user
+    # installer registration during rollback. Late removal remains inside the
+    # transaction and relies on the stable component GUID/key-path contract.
     element(package, "MediaTemplate", EmbedCab="yes", CompressionLevel="high")
     ui = "http://wixtoolset.org/schemas/v4/wxs/ui"
     ET.register_namespace("ui", ui)

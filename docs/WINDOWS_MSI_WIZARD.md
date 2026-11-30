@@ -53,5 +53,21 @@ owner-approved self-signed Windows identity, inspection and affected native
 checks on those exact bytes, and anonymous verification after publication.
 Public CA trust and SmartScreen reputation are not claimed.
 
+## Upgrade rollback correction
+
+Qualification of the first signed 0.1.21 candidate reproduced a failure under
+a standard Windows user: after a deliberate deferred installation failure,
+the old 0.1.20 executable and profile were restored but its Windows Installer
+registration was left advertised instead of installed. This result remains a
+failure, and that candidate was not admitted to publication.
+
+The upgrade now schedules `RemoveExistingProducts` after `InstallExecute`,
+inside the transaction. A schedule-only trial confirmed that the old product
+stays fully installed when the new installation script fails. Stable component
+GUIDs and key paths are regression checked because late removal shares those
+components temporarily. The corrected source, final signed packages and full
+native install/update/rollback lifecycle still require their own final
+qualification; the trial does not qualify rebuilt release bytes.
+
 See [packaging and unattended options](../packaging/windows/README.md) for the
 property contract, profile isolation, startup ownership and WiX license.
