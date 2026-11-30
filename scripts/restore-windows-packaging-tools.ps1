@@ -34,4 +34,25 @@ try {
 } finally { $archive.Dispose() }
 $entrypoint = Join-Path $toolRoot $packagingLock.entrypoint
 if (!(Test-Path -LiteralPath $entrypoint)) { throw 'Pinned WiX entrypoint is absent.' }
+$uiRoot = Join-Path $toolRoot 'ui'
+$uiArchive = Join-Path $toolRoot 'wix-ui.nupkg'
+if (!(Test-Path -LiteralPath $uiArchive)) {
+    Invoke-WebRequest -Uri $packagingLock.ui_extension.package_url -OutFile $uiArchive
+}
+if ((Get-FileHash -LiteralPath $uiArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $packagingLock.ui_extension.package_sha256) {
+    throw 'WiX UI package checksum differs from the pinned package. No tools were executed.'
+}
+$archive = [IO.Compression.ZipFile]::OpenRead($uiArchive)
+try {
+    foreach ($entry in $archive.Entries) {
+        $target = [IO.Path]::GetFullPath((Join-Path $uiRoot $entry.FullName))
+        if (!$target.StartsWith($uiRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'WiX UI package contains an unsafe path.'
+        }
+        if (!$entry.Name) { continue }
+        New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($target)) -Force | Out-Null
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+    }
+} finally { $archive.Dispose() }
+if (!(Test-Path -LiteralPath (Join-Path $uiRoot $packagingLock.ui_extension.entrypoint))) { throw 'Pinned WiX UI entrypoint is absent.' }
 Write-Output $entrypoint

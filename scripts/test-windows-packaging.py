@@ -27,21 +27,50 @@ class WindowsPackagingTests(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
-    def test_per_user_package_owns_application_and_no_profile_or_autostart(self):
+    def test_per_user_package_owns_application_and_only_default_profile_autostart(self):
         authoring = self.directory / "Neptune.wxs"
         windows.author_msi(self.payload, self.inventory, authoring)
         tree = ET.parse(authoring)
         package = tree.find(f"{{{windows.WIX}}}Package")
         self.assertEqual(package.attrib["Scope"], "perUser")
         self.assertEqual(package.attrib["UpgradeCode"], windows.UPGRADE_CODE)
-        self.assertFalse(list(tree.iter(f"{{{windows.WIX}}}CustomAction")))
+        actions = {item.attrib["Id"]: item.attrib for item in tree.iter(f"{{{windows.WIX}}}CustomAction")}
+        self.assertEqual(set(actions), {"InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT", "SetAutostartCommand", "LaunchNeptune"})
+        self.assertEqual(actions["LaunchNeptune"]["ExeCommand"], "--profile default")
+        execute = list(tree.iter(f"{{{windows.WIX}}}InstallExecuteSequence"))
+        self.assertFalse(any(item.attrib.get("Action") == "LaunchNeptune" for seq in execute for item in seq))
         self.assertTrue(list(tree.iter(f"{{{windows.WIX}}}MajorUpgrade")))
         files = list(tree.iter(f"{{{windows.WIX}}}File"))
         self.assertEqual({item.attrib["Id"] for item in files}, {windows.file_id(item["path"]) for item in self.inventory["files"]})
         registrations = list(tree.iter(f"{{{windows.WIX}}}RegistryValue"))
         self.assertTrue(all(item.attrib["Root"] == "HKCU" for item in registrations))
         self.assertTrue(any(item.attrib.get("Name") == "InstallDirectory" for item in registrations))
-        self.assertFalse(any("Run" in item.attrib["Key"] or "profiles" in item.attrib["Key"].lower() for item in registrations))
+        self.assertFalse(any("profiles" in item.attrib["Key"].lower() for item in registrations))
+        startup = [item for item in registrations if item.attrib["Key"] == r"Software\Microsoft\Windows\CurrentVersion\Run"]
+        self.assertEqual(len(startup), 1)
+        self.assertEqual(startup[0].attrib["Name"], "Neptune")
+        self.assertEqual(startup[0].attrib["Value"], "[NeptuneAutostartCommand]")
+
+    def test_wizard_and_unattended_options_preserve_user_choices(self):
+        authoring = self.directory / "Neptune.wxs"
+        windows.author_msi(self.payload, self.inventory, authoring)
+        tree = ET.parse(authoring)
+        customs = [item.attrib for item in tree.iter(f"{{{windows.WIX}}}Custom")]
+        initializers = [item for item in customs if item["Action"].startswith("Initialize")]
+        self.assertEqual(len(initializers), 4)
+        self.assertTrue(all("NOT NEPTUNE_UI_CHOICES" in item["Condition"] for item in initializers))
+        self.assertTrue(all("NOT NEPTUNE_" in item["Condition"] for item in initializers))
+        desktop = tree.find(f".//{{{windows.WIX}}}Component[@Id='NeptuneDesktopShortcut']")
+        self.assertEqual(desktop.attrib["Transitive"], "yes")
+        self.assertEqual(desktop.attrib["Condition"], 'NEPTUNE_DESKTOP_SHORTCUT = "1"')
+        ui = ET.parse(ROOT / "packaging/windows/NeptuneSetup.wxs")
+        publishes = [item.attrib for item in ui.iter(f"{{{windows.WIX}}}Publish")]
+        launch = [item for item in publishes if item.get("Value") == "LaunchNeptune"]
+        self.assertEqual(len(launch), 1)
+        self.assertEqual((launch[0]["Dialog"], launch[0]["Control"]), ("ExitDialog", "Finish"))
+        self.assertEqual(launch[0]["Condition"], 'WIXUI_EXITDIALOGOPTIONALCHECKBOX = "1" AND NOT Installed AND NOT REMOVE')
+        self.assertTrue(any(item.get("Value") == "NeptuneOptionsDlg" and item.get("Dialog") == "InstallDirDlg" for item in publishes))
+        self.assertTrue(any(item.get("Control") == "ChangeButton" and item.get("Value") == "NeptuneOptionsDlg" for item in publishes))
 
     def test_upgrade_recovers_registered_install_directory(self):
         authoring = self.directory / "Neptune.wxs"

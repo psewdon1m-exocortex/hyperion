@@ -65,7 +65,6 @@ jobs:
           test -x artifacts/linux-arm64/Neptune.Linux
 
       - name: Preserve exact qualified Linux payloads
-        if: ${{ inputs.qualification_source_manifest != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -73,6 +72,14 @@ jobs:
             tar -C "artifacts/$runtime" -czf "artifacts/neptune-qualified-$runtime.tar.gz" .
             sha256sum "artifacts/neptune-qualified-$runtime.tar.gz" > "artifacts/neptune-qualified-$runtime.tar.gz.sha256"
           done
+      - name: Upload ordinary Linux review payloads
+        if: ${{ inputs.qualification_source_manifest == '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neptune-linux-review-${{ github.sha }}
+          path: artifacts/neptune-qualified-*
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload qualified Linux payloads
         if: ${{ inputs.qualification_source_manifest != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

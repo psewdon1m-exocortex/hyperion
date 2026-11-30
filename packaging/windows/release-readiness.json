@@ -4,8 +4,8 @@
   "profile_migration_accepted": false,
   "native_install_accepted": false,
   "production_signing_accepted": false,
-  "reason": "Neptune0.1.20 NEP01 runtime fix is under qualification. Previous N2 artifact-specific readiness does not transfer to new bytes.",
-  "scope": "Neptune0.1.20 package5 candidate; signing/native installed impact gates pending",
+  "reason": "Neptune0.1.21 MSI wizard review behavior is qualified; final CI-built, signed release bytes still require their own artifact-bound admission. Historical acceptance does not transfer to new bytes.",
+  "scope": "Neptune0.1.21 wizard candidate; final source CI, publisher/signing and signed native package gates pending",
   "source_revision": "PENDING_NEW_CANDIDATE_COMMIT",
   "accepted_artifacts": {},
   "evidence_ids": [

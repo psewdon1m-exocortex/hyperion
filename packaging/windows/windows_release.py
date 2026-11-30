@@ -125,7 +125,38 @@ def author_msi(payload, inventory, destination):
     element(package, "MajorUpgrade", DowngradeErrorMessage="A newer Neptune version is already installed.",
             AllowSameVersionUpgrades="yes", Schedule="afterInstallInitialize")
     element(package, "MediaTemplate", EmbedCab="yes", CompressionLevel="high")
-    element(package, "Property", Id="ARPNOMODIFY", Value="1")
+    ui = "http://wixtoolset.org/schemas/v4/wxs/ui"
+    ET.register_namespace("ui", ui)
+    ET.SubElement(package, f"{{{ui}}}WixUI", {"Id": "NeptuneSetup", "InstallDirectory": "INSTALLDIR"})
+    element(package, "Property", Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT", Value="Launch Neptune")
+    for option in ("NEPTUNE_AUTOSTART", "NEPTUNE_DESKTOP_SHORTCUT", "NEPTUNE_UI_CHOICES"):
+        element(package, "Property", Id=option, Secure="yes")
+    # Read the live app preference, not an installer snapshot. An explicit 0
+    # from unattended setup and an unchecked wizard choice must remain off.
+    for option, key, name in (
+        ("AUTOSTART", r"Software\Microsoft\Windows\CurrentVersion\Run", "Neptune"),
+        ("DESKTOP_SHORTCUT", r"Software\Exocortex\Neptune\Installer", "DesktopShortcut"),
+    ):
+        previous = element(package, "Property", Id="NEPTUNE_PREVIOUS_" + option, Hidden="yes")
+        element(previous, "RegistrySearch", Id="Previous" + option, Root="HKCU", Key=key,
+                Name=name, Type="raw", Bitness="always64")
+        action = "Initialize" + option
+        element(package, "CustomAction", Id=action, Property="NEPTUNE_" + option, Value="1")
+        for sequence_name in ("InstallUISequence", "InstallExecuteSequence"):
+            sequence = element(package, sequence_name)
+            element(sequence, "Custom", Action=action, Before="CostInitialize",
+                    Condition="NEPTUNE_PREVIOUS_" + option + " AND NOT NEPTUNE_" + option + " AND NOT NEPTUNE_UI_CHOICES")
+    # This private property is set only to a fixed, quoted installed-file path.
+    # An empty REG_SZ represents disabled startup and is ignored by Windows.
+    # Keeping ownership in the unconditional registration component lets MSI
+    # also remove the value if the user enabled it later inside Neptune.
+    element(package, "CustomAction", Id="SetAutostartCommand", Property="NeptuneAutostartCommand",
+            Value='"[#' + file_id("Neptune.Windows.exe") + ']" --profile "default" --minimized')
+    execute = element(package, "InstallExecuteSequence")
+    element(execute, "Custom", Action="SetAutostartCommand", After="CostFinalize",
+            Condition='NEPTUNE_AUTOSTART = "1" AND NOT REMOVE~="ALL"')
+    element(package, "CustomAction", Id="LaunchNeptune", FileRef=file_id("Neptune.Windows.exe"),
+            ExeCommand="--profile default", Execute="immediate", Return="asyncNoWait", Impersonate="yes")
     element(package, "Property", Id="MSIDISABLERMRESTART", Value="1")
     # Same-version upgrades are allowed and product identity includes payload
     # hashes. MSI's default 'omus' can retain an equal-version DLL with different
@@ -174,6 +205,8 @@ def author_msi(payload, inventory, destination):
                            Guid="{" + str(uuid.uuid5(NAMESPACE, "registration")).upper() + "}", Bitness="always64")
     element(registration, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Neptune\Installer",
             Name="InstallDirectory", Value="[INSTALLDIR]", Type="string", KeyPath="yes")
+    element(registration, "RegistryValue", Root="HKCU", Key=r"Software\Microsoft\Windows\CurrentVersion\Run",
+            Name="Neptune", Value="[NeptuneAutostartCommand]", Type="string")
     for directory in (programs, vendor, *directory_map.values()):
         element(registration, "RemoveFolder", Id="Remove" + directory.attrib["Id"], Directory=directory.attrib["Id"], On="uninstall")
     start_menu = element(package, "StandardDirectory", Id="ProgramMenuFolder")
@@ -183,9 +216,19 @@ def author_msi(payload, inventory, destination):
             WorkingDirectory="INSTALLDIR", Icon="NeptuneIcon", Arguments="--profile default")
     element(shortcuts, "RemoveFolder", Id="RemoveNeptuneStartMenu", On="uninstall")
     element(shortcuts, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Neptune\Installer", Name="Shortcut", Value="1", Type="integer", KeyPath="yes")
+    desktop = element(package, "StandardDirectory", Id="DesktopFolder")
+    desktop_component = element(desktop, "Component", Id="NeptuneDesktopShortcut",
+                                Guid="{" + str(uuid.uuid5(NAMESPACE, "desktop-shortcut")).upper() + "}",
+                                Transitive="yes", Condition='NEPTUNE_DESKTOP_SHORTCUT = "1"')
+    element(desktop_component, "Shortcut", Id="NeptuneDesktopLink", Name="Neptune",
+            Target="[#" + file_id("Neptune.Windows.exe") + "]", WorkingDirectory="INSTALLDIR",
+            Icon="NeptuneIcon", Arguments="--profile default")
+    element(desktop_component, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Neptune\Installer",
+            Name="DesktopShortcut", Value="1", Type="string", KeyPath="yes")
     feature = element(package, "Feature", Id="Application", Title="Neptune Windows", Level="1")
     element(feature, "ComponentGroupRef", Id="PayloadComponents")
     element(feature, "ComponentRef", Id="NeptuneShortcut")
+    element(feature, "ComponentRef", Id="NeptuneDesktopShortcut")
     ET.indent(root)
     ET.ElementTree(root).write(destination, encoding="utf-8", xml_declaration=True)
 

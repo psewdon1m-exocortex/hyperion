@@ -44,12 +44,23 @@ has exited.
 
 ## Common payload and installer
 
-The installer targets `%LOCALAPPDATA%\Programs\Exocortex\Neptune`, registers a
-Start menu shortcut and per-user Windows Installer product, and uses a stable
-UpgradeCode. Application files and installer registration are its only owned
-resources. It does not create, launch, delete or migrate a profile and does not
-change any profile's Run-key autostart setting. Existing profiles remain under
-the same Neptune state location used by portable clients. Clean install,
+The per-user installer defaults to `%LOCALAPPDATA%\Programs\Exocortex\Neptune`
+and offers a directory browser, a Start menu shortcut, an optional desktop
+shortcut, and **Start Neptune when I sign in to Windows**. Setup can also launch
+Neptune from an unchecked option on its final page. Unattended installation
+never launches the application. Reopening the MSI offers Change, Repair and
+Remove. Change edits shortcuts and autostart; moving an existing installation
+requires uninstall/reinstall or a major upgrade with an explicit `INSTALLDIR`.
+
+Setup owns application files, installer registration, its shortcuts and only
+the default profile's HKCU Run value `Neptune`. It never owns profiles, SQLite
+databases or connection credentials. It leaves other profiles' startup values
+and update recovery entries alone. A disabled installer startup preference is
+an empty Run string, which does not execute a command; disabling startup inside
+the application deletes that string. Repair and upgrade read the live preference
+and preserve either disabled state. Uninstall removes the owned startup value,
+including one enabled later inside the application. Existing profiles remain
+under the same Neptune state location used by portable clients. Clean install,
 uninstall/reinstall, profile selection, tray and actual update behavior still
 require the W02–W10 native acceptance tests; package inspection is not that
 acceptance.
@@ -89,7 +100,7 @@ Evidence and exact candidate manifests are retained under
 `.audit/release-acceptance-2026-10-22/solo01` in the workspace; the raw failing
 attempts remain alongside their targeted passing repeats.
 
-The build-only WiX Toolset 4.0.6 package is pinned by URL, SHA-256, source revision
+The WiX Toolset 4.0.6 builder and matching UI extension are pinned by URL, SHA-256, source revision
 and MS-RL license in [packaging-tools.lock.json](packaging-tools.lock.json).
 The restore script checks the archive before executing any tool, then extracts
 that verified archive into a local build directory. It uses the tool's official
@@ -97,8 +108,26 @@ Major runtime roll-forward with the pinned .NET SDK; WiX is not installed
 globally. The selected version's [official license](https://raw.githubusercontent.com/wixtoolset/wix/v4.0.6/LICENSE.TXT)
 and [release](https://github.com/wixtoolset/wix/releases/tag/v4.0.6) were checked.
 Changing this pin requires renewed security/runtime/license qualification;
-licenses of newer WiX versions must not be assumed identical. No Burn engine or
-WiX custom-action binaries are embedded in these installers.
+licenses of newer WiX versions must not be assumed identical. The installer embeds
+only the UI library's x64 path validator and native dialogs, with no Burn engine
+or elevated/deferred custom action. The adapted dialog source is
+[NeptuneSetup.wxs](NeptuneSetup.wxs); its [MS-RL license](WIX-LICENSE.TXT) is also
+included in the common application payload under `third-party/WiX-LICENSE.txt`.
+The remaining custom actions set installer properties or launch the installed
+file only from the optional Finish-page control. The read-only MSI inspector
+checks these exact actions and rejects broader registry or execution scope.
+
+Unattended examples (run as the intended Windows user, without elevation):
+
+```powershell
+msiexec /i neptune-windows-0.1.21-win-x64.msi /qn INSTALLDIR="C:\My Apps\Neptune" NEPTUNE_DESKTOP_SHORTCUT=1 NEPTUNE_AUTOSTART=1
+msiexec /i neptune-windows-0.1.21-win-x64.msi /qn REINSTALL=ALL NEPTUNE_AUTOSTART=0 NEPTUNE_DESKTOP_SHORTCUT=0
+```
+
+Omitting these options preserves existing choices; a new installation defaults
+to no desktop shortcut and disabled autostart. The Start menu shortcut is always
+installed. Launching Neptune, manually or through the final-page option, can
+create its default profile; MSI installation itself does not open it.
 
 For local review, publish once, add a disposable public trust key, and package
 that same directory. Keep the disposable private key outside the payload:

@@ -9,5 +9,10 @@
   "license_url": "https://raw.githubusercontent.com/wixtoolset/wix/v4.0.6/LICENSE.TXT",
   "source_revision": "73c897383236ddbbbc6ba257634013c1269ceec2",
   "runtime_policy": "Official WiX 4.0.6 runtimeconfig rollForward=Major; use the supported runtime supplied by the pinned .NET SDK.",
-  "scope": "Build-only dependency. No Burn bootstrapper or WiX custom action binaries are included. Requalify the builder and license before changing this lock."
+  "scope": "WiX build tools and native MSI dialog library. The x64 UI path-validation custom action is embedded; no Burn bootstrapper or elevated custom actions. Adapted dialog source and MS-RL license are shipped in the repository.",
+  "ui_extension": {
+    "package_url": "https://api.nuget.org/v3-flatcontainer/wixtoolset.ui.wixext/4.0.6/wixtoolset.ui.wixext.4.0.6.nupkg",
+    "package_sha256": "e92c4ddac5d17f5360291ab856c676e19fd92af14daffb5d5d4b8e1e9c716b47",
+    "entrypoint": "wixext4/WixToolset.UI.wixext.dll"
+  }
 }

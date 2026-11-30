@@ -16,5 +16,6 @@
     <ProjectReference Include="../Neptune.Core/Neptune.Core.csproj" />
     <Resource Include="../../assets/windows/neptune.ico" Link="neptune.ico" />
     <Resource Include="../../assets/windows/neptune-master.png" Link="neptune.png" />
+    <Content Include="../../packaging/windows/WIX-LICENSE.TXT" Link="third-party/WiX-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

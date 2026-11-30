@@ -28,7 +28,9 @@ if ($LASTEXITCODE -ne 0 -or $builderVersion -notmatch '^4\.0\.6\+73c89738$') { t
 & $PythonPath $packager prepare --payload $PayloadDirectory --output $output --version $Version --revision $SourceRevision
 if ($LASTEXITCODE -ne 0) { throw 'Shared payload preparation failed.' }
 $installer = Join-Path $output "neptune-windows-$Version-win-x64.msi"
-& $DotnetPath $wix build (Join-Path $output 'Neptune.wxs') -arch x64 -o $installer -intermediateFolder (Join-Path $output 'intermediate') -wx
+$uiExtension = Join-Path $output 'tools/ui/wixext4/WixToolset.UI.wixext.dll'
+$setupUI = Join-Path $PSScriptRoot '../packaging/windows/NeptuneSetup.wxs'
+& $DotnetPath $wix build (Join-Path $output 'Neptune.wxs') $setupUI -ext $uiExtension -culture en-us -arch x64 -o $installer -intermediateFolder (Join-Path $output 'intermediate') -wx
 if ($LASTEXITCODE -ne 0) { throw 'MSI compilation or validation failed.' }
 $decompiled = Join-Path $output 'verification/Neptune.wxs'
 New-Item -ItemType Directory -Path (Split-Path $decompiled) -Force | Out-Null
