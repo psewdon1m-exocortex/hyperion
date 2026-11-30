@@ -1,0 +1,175 @@
+{
+  "schema": "exocortex.neptune.windows-native-admission.v1",
+  "status": "PASS_EXACT_SIGNED_WINDOWS_NATIVE_ADMISSION",
+  "source_revision": "28153f4769abb77ef5a3249d909342e47e4d1795",
+  "version": "0.1.21",
+  "source_ci": "https://github.com/psewdon1m-exocortex/neptune/actions/runs/46519197616",
+  "installer_sha256": "5fd16f75b95a473e349fce9e24c7c8deeb1a857512e3a726ee58963842219c0e",
+  "executable_sha256": "a0601b5d75183163a5e8336cf0668e7a190ac03ff95a1f91f5d4eb768d7b79da",
+  "installed_update_accepted": true,
+  "profile_migration_accepted": true,
+  "native_install_accepted": true,
+  "authenticode_accepted": true,
+  "controlled_upgrade_rollback_accepted": true,
+  "public_ca_trust_claimed": false,
+  "signer_thumbprint": "ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B",
+  "pe_signature_status": "UnknownError",
+  "msi_signature_status": "UnknownError",
+  "timestamp_certificates": [
+    "51D9ABDA034973D84F4266ACA48248E6B369C439",
+    "51D9ABDA034973D84F4266ACA48248E6B369C439"
+  ],
+  "new_root_imports": 0,
+  "private_key_exported": false,
+  "native_account_scope": "dedicated standard Windows user; no production connection",
+  "profile_compatibility_scope": "Existing real SQLite database, mapping, preferences, identity and CurrentUser DPAPI fixture remain byte-exact; no new schema migration; both actual installed versions inspect it successfully.",
+  "checks": [
+    {
+      "check": "01-fresh-custom-off-desktop",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "fresh-placement-shortcuts-payload-profile-isolation",
+      "status": "PASS"
+    },
+    {
+      "check": "real-profile-after-fresh-install",
+      "status": "PASS"
+    },
+    {
+      "check": "02-uninstall-first",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "03-install-published-020",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "old-baseline-product-state",
+      "status": "PASS"
+    },
+    {
+      "check": "old-020-actual-profile-inspect",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "real-profile-before-upgrade",
+      "status": "PASS"
+    },
+    {
+      "check": "03b-controlled-upgrade-rollback",
+      "status": "PASS",
+      "actual_exit": 1603
+    },
+    {
+      "check": "real-profile-after-controlled-rollback",
+      "status": "PASS"
+    },
+    {
+      "check": "04-upgrade-preserve-on-custom-path",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "upgrade-old-product-removed-preferences-preserved",
+      "status": "PASS"
+    },
+    {
+      "check": "new-021-actual-profile-inspect",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "real-profile-after-upgrade",
+      "status": "PASS"
+    },
+    {
+      "check": "05-repair-after-app-disabled",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "06-change-both-on",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "07-change-both-off",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "08-repair-preserve-both-off",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "09-uninstall-after-app-enabled",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "real-profile-after-final-uninstall",
+      "status": "PASS"
+    },
+    {
+      "check": "10-reinstall-old-for-upgrade-options",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "11-upgrade-with-unchecked-startup",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "real-profile-after-upgrade-options",
+      "status": "PASS"
+    },
+    {
+      "check": "12-final-uninstall-after-upgrade-options",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "real-profile-after-all-operations",
+      "status": "PASS"
+    },
+    {
+      "check": "13-old-before-relocation-refusal",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "14-refuse-upgrade-relocation",
+      "status": "PASS",
+      "actual_exit": 1603
+    },
+    {
+      "check": "15-final-old-uninstall",
+      "status": "PASS",
+      "actual_exit": 0
+    },
+    {
+      "check": "real-profile-after-rejected-relocation",
+      "status": "PASS"
+    }
+  ],
+  "silent_install_launch": false,
+  "rollback_scope": "Deliberate deferred non-mutating failure after actual file-copy operations, through a test-only transform with the original standard execution sequence intact. Original signed MSI bytes unchanged; the previous runtime, installed registration, startup and profile remain intact.",
+  "initial_gui_review": "Owner completed the initial unsigned wizard and Finish launched it. The final folder page adds explicit upgrade-location locking; compiled dialog/control conditions are checked separately, and the earlier GUI report is not promoted to a new GUI test.",
+  "publisher_signatures": "Pending protected publisher workflow; not claimed by this native admission.",
+  "native_arm64": "NOT_RUN: external environment unavailable; previous owner nonblocking disposition retained.",
+  "live_sync": "NOT_RUN in this packaging-specific qualification",
+  "ci_windows_results": {
+    "Passed": 1736,
+    "NotExecuted": 9
+  },
+  "native_result_sha256": "35341275db17131fe7d7d0aee41baae5ef6ce68669f85fb0c4404ad6e164891d",
+  "native_steps_sha256": "57d2e8d824a7e5557e6cd18d5b0243d1577fbc0dcfb6f853010b87f158a086f9",
+  "pe_envelope_proof_sha256": "bf598ac3cce1677e39de1ac4983c9c5b073828b6a8d7cedce30a4d1e07b79505"
+}

@@ -1,0 +1,157 @@
+{
+  "schema": "exocortex.neptune.wizard-release-admission.v1",
+  "repository": "psewdon1m-exocortex/neptune",
+  "branch": "refs/heads/release-promotion/neptune021-wizard",
+  "version": "0.1.21",
+  "sourceRevision": "28153f4769abb77ef5a3249d909342e47e4d1795",
+  "requiredCI": {
+    "runId": 46519197616,
+    "attempt": 2
+  },
+  "expectedKeyId": "dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b",
+  "expectedPublicPEMSHA256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+  "metadataFiles": [
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 421,
+      "sha256": "57d043bb11387694a7b7dda3357fef4a582387233ef44d93fb3f2ec7eab9d657"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 427,
+      "sha256": "51a73f9e7d1ddfb79e7c5a238b3a82c965bb046ce2666d2d7650a92b0ab219c0"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 447,
+      "sha256": "fd91e937c1e009f4c0be0341442f10551f57b61a7e849779acbf5685fcca25b4"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1660,
+      "sha256": "5ac89db3907cd4650596acb7c4d2aaa80d0b64646f4e72239d6cb1b7c14059e4"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 875,
+      "sha256": "e2d74040d16d513f7a3cdf0709b729cc8d6a5e54288430e0ba34d9139015c713"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 8041,
+      "sha256": "576f5b0f27091320a8b35cb0ad73ddfa181da80ef493dd82c6d8fae49b9b1cb7"
+    },
+    {
+      "name": "native-admission.json",
+      "bytes": 5560,
+      "sha256": "45c1b323302318ff3fd431a8e17f4403b5540880ebdf7b0472b48232b2b49546"
+    },
+    {
+      "name": "windows-ci-accounting.json",
+      "bytes": 1689,
+      "sha256": "008e72c7134b223f60307731476413dc8b0d20e6ac4eae7df193c6a424b8e0a7"
+    }
+  ],
+  "allowedMetadataDelta": [
+    ".github/workflows/wizard021-publication.yml",
+    ".release/wizard-021/native-admission.json",
+    ".release/wizard-021/neptune-linux-release-linux-arm64.json",
+    ".release/wizard-021/neptune-linux-release-linux-x64.json",
+    ".release/wizard-021/neptune-windows-bundle.json",
+    ".release/wizard-021/neptune-windows-package-evidence.json",
+    ".release/wizard-021/neptune-windows-payload.json",
+    ".release/wizard-021/neptune-windows-release.json",
+    ".release/wizard-021/request.json",
+    ".release/wizard-021/windows-ci-accounting.json"
+  ],
+  "manifestsToSign": [
+    "neptune-linux-release-linux-x64.json",
+    "neptune-linux-release-linux-arm64.json",
+    "neptune-windows-release.json",
+    "neptune-windows-bundle.json"
+  ],
+  "assetPins": [
+    {
+      "name": "neptune.pem",
+      "bytes": 625,
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    },
+    {
+      "name": "bootstrap.sh",
+      "bytes": 5181,
+      "sha256": "2715501c9f99c5edde5600f500c6a58e1dec21277084973fbbf70d97128b216f"
+    },
+    {
+      "name": "neptune-linux-0.1.21-linux-x64.tar.gz",
+      "bytes": 46303409,
+      "sha256": "edbea607e080b5b875ee9f2bb142e967bf8a5999bf0ec2d4c5ff60a0d45a93a3"
+    },
+    {
+      "name": "neptune-linux-0.1.21-linux-x64.tar.gz.sha256",
+      "bytes": 105,
+      "sha256": "ff766e1de2df4b04845faf3d1beb279a49ebe4652f426239af09401d966a0490"
+    },
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 421,
+      "sha256": "57d043bb11387694a7b7dda3357fef4a582387233ef44d93fb3f2ec7eab9d657"
+    },
+    {
+      "name": "neptune-linux-0.1.21-linux-arm64.tar.gz",
+      "bytes": 44125767,
+      "sha256": "81fe4c57c13200430b87f996628cff56f593c6c28fda8cb261b924f1f322114c"
+    },
+    {
+      "name": "neptune-linux-0.1.21-linux-arm64.tar.gz.sha256",
+      "bytes": 107,
+      "sha256": "ffbd0d65f149a148aea6d1a106825bd5738ed17f2cefc8774e7cefdc0002e9b5"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 427,
+      "sha256": "51a73f9e7d1ddfb79e7c5a238b3a82c965bb046ce2666d2d7650a92b0ab219c0"
+    },
+    {
+      "name": "neptune-windows-0.1.21-win-x64.zip",
+      "bytes": 85320156,
+      "sha256": "2a464f42c9f61c92e7dc1cc47ff79b3de998df43580d72c9b182ed34936481eb"
+    },
+    {
+      "name": "neptune-windows-0.1.21-win-x64.zip.sha256",
+      "bytes": 102,
+      "sha256": "ead6981ab89fe5700dba3a3108fadc2ed000af0506f7fc53875a925c1be6db40"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 447,
+      "sha256": "fd91e937c1e009f4c0be0341442f10551f57b61a7e849779acbf5685fcca25b4"
+    },
+    {
+      "name": "neptune-windows-0.1.21-win-x64.msi",
+      "bytes": 68182016,
+      "sha256": "5fd16f75b95a473e349fce9e24c7c8deeb1a857512e3a726ee58963842219c0e"
+    },
+    {
+      "name": "neptune-windows-0.1.21-win-x64.msi.sha256",
+      "bytes": 102,
+      "sha256": "4b973410800544a9e310862d5620a0ff8aab4c8472031e95ce3d9881e2819f61"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1660,
+      "sha256": "5ac89db3907cd4650596acb7c4d2aaa80d0b64646f4e72239d6cb1b7c14059e4"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 875,
+      "sha256": "e2d74040d16d513f7a3cdf0709b729cc8d6a5e54288430e0ba34d9139015c713"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 8041,
+      "sha256": "576f5b0f27091320a8b35cb0ad73ddfa181da80ef493dd82c6d8fae49b9b1cb7"
+    }
+  ],
+  "marker": "neptune-msi-wizard-0.1.21-28153f4",
+  "releaseBody": "Windows MSI now includes a directory browser, a Start menu shortcut, optional desktop shortcut, default-profile autostart and an optional launch on Finish. Reopening the MSI supports Change, Repair and Remove. Upgrades keep the current installation folder; moving an installed copy requires uninstall/reinstall with profiles retained. The previous product is removed only after the new installation script succeeds, within the transaction. Existing profiles and connections are preserved; silent setup does not launch Neptune.\n\nSource: `28153f4769abb77ef5a3249d909342e47e4d1795`. Full source CI: https://github.com/psewdon1m-exocortex/neptune/actions/runs/46519197616 (Linux, Windows and final seven-area gate successful). Windows results: 1736 PASS, 0 FAIL, 9 explicit NotExecuted; unavailable historical/conditional tests receive no PASS credit.\n\nExact signed MSI native acceptance: fresh custom-path installation (spaces and Cyrillic), 0.1.20 upgrade, settings changes, repair, uninstall and controlled transactional rollback. A real SQLite/mapping/identity/preferences profile and CurrentUser DPAPI fixture were preserved. Publisher manifests use the existing DBD1 identity. Windows Authenticode uses the owner-approved self-signed certificate `ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B` with timestamps; public CA trust and SmartScreen reputation are not claimed. Run the per-user installer as the intended Windows user without elevation.\n\nLinux x64 and ARM64 packages were rebuilt from the same CI revision. This release focuses on Windows packaging; it changes no sync protocol or database schema. Native ARM64 execution remains unavailable and unverified under the existing owner-approved nonblocking disposition. No production deployment or live-sync acceptance is claimed by this release procedure.\n\nThe stable release is promoted only after all 20 admitted assets and the final policy report have been verified by anonymous download. Native evidence is bound into `neptune-windows-package-evidence.json` and the signed Windows bundle. Existing 0.1.20 assets remain unchanged.\n\nPublication marker: neptune-msi-wizard-0.1.21-28153f4.\n"
+}
