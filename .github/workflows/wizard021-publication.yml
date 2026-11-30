@@ -29,8 +29,8 @@ jobs:
           assert os.environ['GITHUB_REPOSITORY']==r['repository']=='psewdon1m-exocortex/neptune'
           assert os.environ['GITHUB_REF']==r['branch']=='refs/heads/release-promotion/neptune021-wizard'
           assert r['sourceRevision']=='28153f4769abb77ef5a3249d909342e47e4d1795' and r['version']=='0.1.21'
-          assert subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip()==r['sourceRevision']
-          assert sorted(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())==r['allowedMetadataDelta']
+          subprocess.run(['git','merge-base','--is-ancestor',r['sourceRevision'],'HEAD'],check=True)
+          assert sorted(subprocess.check_output(['git','diff','--name-only',r['sourceRevision'],'HEAD'],text=True).splitlines())==r['allowedMetadataDelta']
           base='https://api.github.com/repos/'+r['repository']
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*args,**kwargs):return None
@@ -125,8 +125,10 @@ jobs:
               except urllib.error.HTTPError as error:code=error.code;body=error.read()
               assert code in allowed,(route,code)
               return code,json.loads(body)
-          code,release=api('GET','/releases/tags/neptune-v0.1.21',allowed=(200,404))
-          if code==404:_,release=api('POST','/releases',{'tag_name':'neptune-v0.1.21','target_commitish':r['sourceRevision'],'name':'Neptune 0.1.21','body':r['releaseBody'],'draft':True,'prerelease':True,'make_latest':'false'},allowed=(201,))
+          _,releases=api('GET','/releases?per_page=100')
+          matches=[x for x in releases if x['tag_name']=='neptune-v0.1.21'];assert len(matches)<=1
+          if matches:release=matches[0]
+          else:_,release=api('POST','/releases',{'tag_name':'neptune-v0.1.21','target_commitish':r['sourceRevision'],'name':'Neptune 0.1.21','body':r['releaseBody'],'draft':True,'prerelease':True,'make_latest':'false'},allowed=(201,))
           assert release['draft']is True and release['prerelease']is True and r['marker']in release['body'] and not release['assets']
           (pathlib.Path(os.environ['RUNNER_TEMP'])/'wizard-021/draft-receipt.json').write_text(json.dumps({'status':'PASS_DRAFT_READY_NOT_PUBLIC','releaseId':release['id'],'source':r['sourceRevision'],'tag':'neptune-v0.1.21','public':False,'stablePromotion':False})+'\n')
           print('Reviewed empty draft ready; public upload, anonymous checks and stable promotion remain separate.')
@@ -170,7 +172,9 @@ jobs:
           r=json.loads(pathlib.Path('publisher/request.json').read_bytes())
           expected={x['name']for x in r['assetPins']}|{x+'.sig.json'for x in r['manifestsToSign']}
           assert len(expected)==20
-          url='https://api.github.com/repos/'+r['repository']+'/releases/tags/neptune-v0.1.21'
+          receipt=json.loads(pathlib.Path('publisher/draft-receipt.json').read_bytes())
+          assert receipt['status']=='PASS_DRAFT_READY_NOT_PUBLIC' and receipt['tag']=='neptune-v0.1.21' and receipt['source']==r['sourceRevision']
+          url='https://api.github.com/repos/'+r['repository']+'/releases/'+str(receipt['releaseId'])
           for attempt in range(40):
               q=urllib.request.Request(url,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+os.environ['GH_TOKEN']})
               with urllib.request.urlopen(q,timeout=30)as response:release=json.load(response)
