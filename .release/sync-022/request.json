@@ -1,0 +1,157 @@
+{
+  "schema": "exocortex.neptune.wizard-release-admission.v1",
+  "repository": "psewdon1m-exocortex/neptune",
+  "branch": "refs/heads/release-promotion/neptune022-sync",
+  "version": "0.1.22",
+  "sourceRevision": "654915c50584ac3336355e5cdf8715c3b82d9a37",
+  "requiredCI": {
+    "runId": 47165171370,
+    "attempt": 2
+  },
+  "expectedKeyId": "dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b",
+  "expectedPublicPEMSHA256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+  "metadataFiles": [
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 421,
+      "sha256": "9a9eee4628bb5fcc37ec72c59d1f3e3ce98d9edd88228fb6f15ab4a2d0b7d5ea"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 427,
+      "sha256": "e495703a77ae2916805eba68bc746f79b2a938dae1f4be47f7d3c4d603af20aa"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 447,
+      "sha256": "6a10297f6c60639ef2edaa583ff5f1e460e46c5d07870986b671acaa5828a5a0"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1660,
+      "sha256": "a2b76060102f41bc946429762174eeff48aacf3b2fe8855954337690c4383628"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 875,
+      "sha256": "402d931a5a2d4ef49c8ed06a4374bee3edb855b656e43a855bf8a75468d6e67a"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 8120,
+      "sha256": "da44b6a641cc59f84e60d47b26c870929dae7701f12baf73457e8ff7b9735a41"
+    },
+    {
+      "name": "native-admission.json",
+      "bytes": 5635,
+      "sha256": "26b033f949979d1c74e935ed4b45b9d971731d5856ba9d41780ca2a2fa2d45b3"
+    },
+    {
+      "name": "windows-ci-accounting.json",
+      "bytes": 1536,
+      "sha256": "3900d37f3fd1c9eb4e92736e20b2424791d991c6deb191ef2f1114946a49da1b"
+    }
+  ],
+  "allowedMetadataDelta": [
+    ".github/workflows/sync022-publication.yml",
+    ".release/sync-022/native-admission.json",
+    ".release/sync-022/neptune-linux-release-linux-arm64.json",
+    ".release/sync-022/neptune-linux-release-linux-x64.json",
+    ".release/sync-022/neptune-windows-bundle.json",
+    ".release/sync-022/neptune-windows-package-evidence.json",
+    ".release/sync-022/neptune-windows-payload.json",
+    ".release/sync-022/neptune-windows-release.json",
+    ".release/sync-022/request.json",
+    ".release/sync-022/windows-ci-accounting.json"
+  ],
+  "manifestsToSign": [
+    "neptune-linux-release-linux-x64.json",
+    "neptune-linux-release-linux-arm64.json",
+    "neptune-windows-release.json",
+    "neptune-windows-bundle.json"
+  ],
+  "assetPins": [
+    {
+      "name": "neptune.pem",
+      "bytes": 625,
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    },
+    {
+      "name": "bootstrap.sh",
+      "bytes": 5181,
+      "sha256": "2ddaab0e657e5e371a796048299d81841a6dd92f387f86c2e43feb8a67eb5dee"
+    },
+    {
+      "name": "neptune-linux-0.1.22-linux-x64.tar.gz",
+      "bytes": 46303638,
+      "sha256": "26ca5654ede7014ebc542fdb800880ad091f23ac776ee041756703db9b4990f5"
+    },
+    {
+      "name": "neptune-linux-0.1.22-linux-x64.tar.gz.sha256",
+      "bytes": 105,
+      "sha256": "1caa78ba348701f4ab154b3302a415fb9041af3093341357aa782dacfb376785"
+    },
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 421,
+      "sha256": "9a9eee4628bb5fcc37ec72c59d1f3e3ce98d9edd88228fb6f15ab4a2d0b7d5ea"
+    },
+    {
+      "name": "neptune-linux-0.1.22-linux-arm64.tar.gz",
+      "bytes": 44125977,
+      "sha256": "230392314636c3dcc765d745070603533e2443aeaf22e938e5dd892ef088fdf7"
+    },
+    {
+      "name": "neptune-linux-0.1.22-linux-arm64.tar.gz.sha256",
+      "bytes": 107,
+      "sha256": "d7f40253b5d03b910c6e723fe9bbd1564f465be59f2b182e0c0e8ae3c7ba199e"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 427,
+      "sha256": "e495703a77ae2916805eba68bc746f79b2a938dae1f4be47f7d3c4d603af20aa"
+    },
+    {
+      "name": "neptune-windows-0.1.22-win-x64.zip",
+      "bytes": 85323033,
+      "sha256": "ffb35e04bd500faed1c48aa10f10294365b309195d59a8edc37d8cc70de49fa7"
+    },
+    {
+      "name": "neptune-windows-0.1.22-win-x64.zip.sha256",
+      "bytes": 102,
+      "sha256": "7f015065a9771c3d1a9707b0152fcc4a613d8898e901fedac2bdea123c26cc2a"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 447,
+      "sha256": "6a10297f6c60639ef2edaa583ff5f1e460e46c5d07870986b671acaa5828a5a0"
+    },
+    {
+      "name": "neptune-windows-0.1.22-win-x64.msi",
+      "bytes": 68173824,
+      "sha256": "9707b276528f71eb4f40d42c798ab322053a18a1bec01fe816222f225b0c599d"
+    },
+    {
+      "name": "neptune-windows-0.1.22-win-x64.msi.sha256",
+      "bytes": 102,
+      "sha256": "7eac2b7c2271b4a9448f930c69cef6650138614bcf274e2abcc654a3cc10547a"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1660,
+      "sha256": "a2b76060102f41bc946429762174eeff48aacf3b2fe8855954337690c4383628"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 875,
+      "sha256": "402d931a5a2d4ef49c8ed06a4374bee3edb855b656e43a855bf8a75468d6e67a"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 8120,
+      "sha256": "da44b6a641cc59f84e60d47b26c870929dae7701f12baf73457e8ff7b9735a41"
+    }
+  ],
+  "marker": "neptune-sync-recovery-0.1.22-654915c",
+  "releaseBody": "Neptune 0.1.22 fixes legacy Windows mirror retry order and misleading recovery status. Unfinished or older confirmed mirrors run first after an interruption; unchanged files display verification. Actual pending originals control recovery text, including fast phase transitions. Legacy resumable completion allows a finite five minutes for stored-file verification/publication; other control requests retain 30 seconds. SHA/ETag checks, retained bytes, cancellation, exclusions and periodic reconciliation remain intact. There is no database or sync protocol migration, and no storage throughput improvement is claimed.\n\nSource: `654915c50584ac3336355e5cdf8715c3b82d9a37`. Full source CI: https://github.com/psewdon1m-exocortex/neptune/actions/runs/47165171370, accepted attempt 2. Windows: 1740 PASS / 9 existing NotExecuted; Linux: 1122 PASS / 627 existing skips, no new exclusions. The first attempt retained a failure in an unchanged native host hard-link control; it is not reclassified as PASS, and its cause remains unconfirmed. The unchanged complete required suite passed the accepted retry.\n\nExact signed MSI native acceptance covers fresh Unicode/custom-path installation, 0.1.21 upgrade, settings, repair, uninstall and controlled transactional rollback. Real SQLite/mapping/identity/preferences and CurrentUser DPAPI fixture bytes are preserved. Separate isolated standard-user portable update verification passed. Installer UI structure is unchanged; no new interactive installer wizard acceptance is claimed.\n\nPublisher manifests retain the genuine DBD1 identity. Windows Authenticode retains owner-approved self-signed `ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B` with timestamps; public CA trust and SmartScreen reputation are not claimed. Run the per-user MSI as the intended Windows account. Existing 0.1.21 assets remain immutable.\n\nLinux x64 and ARM64 packages come from the same CI source. Native ARM64 execution remains unverified under the existing owner-approved nonblocking disposition; this is not native execution PASS. Production deployment is separate from this artifact qualification.\n\nStable/latest promotion follows anonymous verification of all 20 admitted assets and the final same-run policy report.\nPublication marker: neptune-sync-recovery-0.1.22-654915c.\n"
+}

@@ -1,0 +1,224 @@
+{
+  "builder": "WiX 4.0.6",
+  "check": "ZIP and MSI extracted payloads match the same inventory",
+  "install_performed": true,
+  "installed_runtime_tests": "PASS_EXACT_SIGNED_MSI_LIFECYCLE_PROFILE_PRESERVATION_AND_CONTROLLED_ROLLBACK",
+  "msi_inspection": {
+    "custom_actions": 7,
+    "inspection_mode": "read-only database; no installation or application launch",
+    "installer_sha256": "9707b276528f71eb4f40d42c798ab322053a18a1bec01fe816222f225b0c599d",
+    "limited_privileges": true,
+    "per_user": true,
+    "product_code": "{53853E86-2D04-5BCE-BB6D-5C6DE79062C2}",
+    "registry_scope": "HKCU installer registration and only Run/Neptune; no profiles, credentials or other startup values",
+    "rollback_sequence": 6501,
+    "schema": "exocortex.neptune.windows-msi-inspection.v1",
+    "silent_launch": false,
+    "status": "PASS",
+    "upgrade_code": "{D75C847C-C5AA-5E77-BC1F-24495C372245}",
+    "version": "0.1.22",
+    "wizard": "directory, desktop shortcut, default-profile autostart, optional Finish launch, maintenance"
+  },
+  "payload_id": "5641694336b36be3f1789580847e75ced6e6107f61d2b0fd44ac5aee181c7666",
+  "profiles_accessed": true,
+  "schema": "exocortex.neptune.windows-package-evidence.v1",
+  "status": "PASS",
+  "variants": [
+    {
+      "artifact": "neptune-windows-0.1.22-win-x64.zip",
+      "packaging": "portable-zip",
+      "sha256": "ffb35e04bd500faed1c48aa10f10294365b309195d59a8edc37d8cc70de49fa7",
+      "size": 85323033,
+      "url": "https://github.com/psewdon1m-exocortex/neptune/releases/download/neptune-v0.1.22/neptune-windows-0.1.22-win-x64.zip"
+    },
+    {
+      "artifact": "neptune-windows-0.1.22-win-x64.msi",
+      "packaging": "per-user-msi",
+      "sha256": "9707b276528f71eb4f40d42c798ab322053a18a1bec01fe816222f225b0c599d",
+      "size": 68173824,
+      "url": "https://github.com/psewdon1m-exocortex/neptune/releases/download/neptune-v0.1.22/neptune-windows-0.1.22-win-x64.msi"
+    }
+  ],
+  "packaging_process": {
+    "install_performed": false,
+    "profiles_accessed": false,
+    "scope": "Original read-only package extraction/inspection phase"
+  },
+  "native_qualification": {
+    "schema": "exocortex.neptune.windows-native-admission.v1",
+    "status": "PASS_EXACT_SIGNED_WINDOWS_NATIVE_ADMISSION",
+    "source_revision": "654915c50584ac3336355e5cdf8715c3b82d9a37",
+    "version": "0.1.22",
+    "source_ci": "https://github.com/psewdon1m-exocortex/neptune/actions/runs/47165171370",
+    "installer_sha256": "9707b276528f71eb4f40d42c798ab322053a18a1bec01fe816222f225b0c599d",
+    "executable_sha256": "7ad3528c3ddd41fcea1afd5513e27739d8b83363d835c029e25d33f849db787e",
+    "installed_update_accepted": true,
+    "profile_migration_accepted": true,
+    "native_install_accepted": true,
+    "authenticode_accepted": true,
+    "controlled_upgrade_rollback_accepted": true,
+    "public_ca_trust_claimed": false,
+    "signer_thumbprint": "ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B",
+    "pe_signature_status": "UnknownError",
+    "msi_signature_status": "UnknownError",
+    "timestamp_certificates": [
+      "51D9ABDA034973D84F4266ACA48248E6B369C439",
+      "51D9ABDA034973D84F4266ACA48248E6B369C439"
+    ],
+    "new_root_imports": 0,
+    "private_key_exported": false,
+    "native_account_scope": "dedicated standard Windows user; no production connection",
+    "profile_compatibility_scope": "Existing real SQLite database, mapping, preferences, identity and CurrentUser DPAPI fixture remain byte-exact; no new schema migration; both actual installed versions inspect it successfully.",
+    "checks": [
+      {
+        "check": "01-fresh-custom-off-desktop",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "fresh-placement-shortcuts-payload-profile-isolation",
+        "status": "PASS"
+      },
+      {
+        "check": "real-profile-after-fresh-install",
+        "status": "PASS"
+      },
+      {
+        "check": "02-uninstall-first",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "03-install-published-021",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "old-baseline-product-state",
+        "status": "PASS"
+      },
+      {
+        "check": "old-021-actual-profile-inspect",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "real-profile-before-upgrade",
+        "status": "PASS"
+      },
+      {
+        "check": "03b-controlled-upgrade-rollback",
+        "status": "PASS",
+        "actual_exit": 1603
+      },
+      {
+        "check": "real-profile-after-controlled-rollback",
+        "status": "PASS"
+      },
+      {
+        "check": "04-upgrade-preserve-on-custom-path",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "upgrade-old-product-removed-preferences-preserved",
+        "status": "PASS"
+      },
+      {
+        "check": "new-022-actual-profile-inspect",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "real-profile-after-upgrade",
+        "status": "PASS"
+      },
+      {
+        "check": "05-repair-after-app-disabled",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "06-change-both-on",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "07-change-both-off",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "08-repair-preserve-both-off",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "09-uninstall-after-app-enabled",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "real-profile-after-final-uninstall",
+        "status": "PASS"
+      },
+      {
+        "check": "10-reinstall-old-for-upgrade-options",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "11-upgrade-with-unchecked-startup",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "real-profile-after-upgrade-options",
+        "status": "PASS"
+      },
+      {
+        "check": "12-final-uninstall-after-upgrade-options",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "real-profile-after-all-operations",
+        "status": "PASS"
+      },
+      {
+        "check": "13-old-before-relocation-refusal",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "14-refuse-upgrade-relocation",
+        "status": "PASS",
+        "actual_exit": 1603
+      },
+      {
+        "check": "15-final-old-uninstall",
+        "status": "PASS",
+        "actual_exit": 0
+      },
+      {
+        "check": "real-profile-after-rejected-relocation",
+        "status": "PASS"
+      }
+    ],
+    "silent_install_launch": false,
+    "rollback_scope": "Deliberate deferred non-mutating failure after actual file-copy operations, through a test-only transform with the original standard execution sequence intact. Original signed MSI bytes unchanged; the previous runtime, installed registration, startup and profile remain intact.",
+    "initial_gui_review": "Installer wizard structure is unchanged from accepted 0.1.21; compiled controls and exact signed 0.1.22 native lifecycle are qualified. No new interactive installer GUI run is claimed.",
+    "publisher_signatures": "Pending protected publisher workflow; not claimed by this native admission.",
+    "native_arm64": "NOT_RUN: external environment unavailable; previous owner nonblocking disposition retained.",
+    "live_sync": "NOT_RUN in this packaging-specific qualification",
+    "ci_windows_results": {
+      "Passed": 1740,
+      "NotExecuted": 9
+    },
+    "native_result_sha256": "56e53097e6f192386c64f67fec662ba4bb007875d774fdcc81b02f558fc92031",
+    "native_steps_sha256": "3621fa345d9e2c36b5e5754b7a802d0a6859fb7a27a9d3bdcf6854c7ac9e50fa",
+    "pe_envelope_proof_sha256": "13dbe9b00699a40d26cf4d5d442a99829a330914aa477d50838b693f0a894635",
+    "portable_update_accepted": true,
+    "portable_update_evidence_sha256": "73512e01a17050e0cf3308cc0d5139dca6920d3a1a4c281f79d95a29ccc7bd32"
+  }
+}
