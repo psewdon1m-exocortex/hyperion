@@ -112,6 +112,18 @@ public sealed class WindowsSyncProgressTests
         Assert.Equal("ETA estimating…",display.Update(new("second",2,2,Work(30))).Eta);
     }
     [Fact]
+    public void PhaseChangesReplaceRecoveryTextWithinTheFileProgressThrottle()
+    {
+        var text = new List<string>();
+        var reporter = new WindowsSyncProgressReporter(new SyncProgressCallback<string>(text.Add),
+            new SyncProgressCallback<WindowsSyncProgress>(_ => { }));
+        reporter.Report("Checking pending uploads…");
+        WindowsSyncProgressReporter.Status(reporter, "Recovering upload · video.mp4");
+        WindowsSyncProgressReporter.Status(reporter, "Checking server capabilities…");
+        Assert.Equal(new[] { "Checking pending uploads…", "Recovering upload · video.mp4", "Checking server capabilities…" }, text);
+    }
+
+    [Fact]
     public void ReporterKeepsMappingContextDeliversStageChangesAndContainsObserverFailures()
     {
         var received=new List<WindowsSyncProgress>();var root=new WindowsSyncProgressReporter(null,new SyncProgressCallback<WindowsSyncProgress>(received.Add));

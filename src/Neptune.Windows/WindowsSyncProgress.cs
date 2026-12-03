@@ -12,10 +12,18 @@ internal sealed class WindowsSyncProgressReporter(IProgress<string>? text,IProgr
     private readonly IProgress<WindowsSyncProgress> _target=target;
     private readonly object _gate=new();
     private long _lastWork,_lastText;private SyncProgressStage? _stage;
-    public void Report(string value)
+    public void Report(string value) => ReportText(value, false);
+    private void ReportText(string value, bool phaseChanged)
     {
-        lock(_gate){var now=Stopwatch.GetTimestamp();if(_lastText!=0&&Stopwatch.GetElapsedTime(_lastText,now)<TimeSpan.FromMilliseconds(250))return;_lastText=now;}
+        lock(_gate){var now=Stopwatch.GetTimestamp();if(!phaseChanged&&_lastText!=0&&Stopwatch.GetElapsedTime(_lastText,now)<TimeSpan.FromMilliseconds(250))return;_lastText=now;}
         try{_text?.Report(value);}catch{}
+    }
+    // Phase transitions must replace the previous footer even when they occur
+    // inside the per-file display throttle (for example empty-spool preflight).
+    internal static void Status(IProgress<string>? progress, string value)
+    {
+        if (progress is WindowsSyncProgressReporter reporter) reporter.ReportText(value, true);
+        else if (progress is not null) try { progress.Report(value); } catch { }
     }
     public void Report(SyncWorkProgressSnapshot value)
     {

@@ -7,6 +7,9 @@ namespace Neptune.Core;
 public static class SyncHttpPolicy
 {
     public static readonly TimeSpan ControlTimeout = TimeSpan.FromSeconds(30);
+    // Completing a legacy upload hashes the stored bytes before publishing.
+    // It can be silent longer than a metadata request, even after transport ACKs.
+    public static readonly TimeSpan UploadCompletionTimeout = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan LongPollTimeout = TimeSpan.FromSeconds(45);
     public static HttpClient CreateClient() => new(new SocketsHttpHandler

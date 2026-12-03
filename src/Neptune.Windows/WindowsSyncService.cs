@@ -135,7 +135,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         {
             var legacyState = new NeptuneStateStore(Path.Combine(profile.StateDirectory, "neptune.db"));
             await legacyState.InitializeAsync(cancellationToken);
-            progress?.Report("Recovering operations…");
+            WindowsSyncProgressReporter.Status(progress, "Checking pending uploads…");
             await new WebDavSyncClient(_http, legacyState) { RetainedOriginalsDirectory = legacyOriginals }
                 .RecoverRetainedUploadsAsync(prepared.NamespaceRoot, prepared.SaturnToken, cancellationToken, target =>
                 {
@@ -146,8 +146,9 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                         if (root.IsBaseOf(target) && exclusions[mapping.MappingId].Excludes(Uri.UnescapeDataString(root.MakeRelativeUri(target).OriginalString))) return false;
                     }
                     return true;
-                });
+                }, new SyncProgressCallback<Uri>(target => WindowsSyncProgressReporter.Status(progress, $"Recovering upload · {Uri.UnescapeDataString(target.Segments[^1])}")));
         }
+        WindowsSyncProgressReporter.Status(progress, "Checking server capabilities…");
         var capability = await WindowsGuardedCapabilities.NegotiateAsync(_capabilitiesHttp, prepared.SaturnOrigin,
             prepared.SaturnToken, prepared.DeviceId, prepared.RootId, profile.StateDirectory, cancellationToken);
         if (capability is not null)
@@ -159,7 +160,13 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             var uploaded = 0;
             var deferred = 0;
             var failures = 0;
-            var enabledMappings=mappings.Where(item=>item.Enabled).ToArray();var mappingIndex=0;
+            // An interrupted second mirror must not wait behind a full recheck
+            // of the first one on every retry or application restart. The last
+            // confirmed pass is persisted already; absent/older passes go first.
+            var confirmed = (await state.ListSyncMappingStatsAsync(clientInstanceId, cancellationToken))
+                .ToDictionary(item => item.MappingId, item => item.LastSuccessfulSyncAt, StringComparer.Ordinal);
+            var enabledMappings=mappings.Where(item=>item.Enabled)
+                .OrderBy(item => confirmed.TryGetValue(item.MappingId, out var last) ? last : DateTimeOffset.MinValue).ToArray();var mappingIndex=0;
             foreach (var mapping in enabledMappings)
             {
                 var mappingName = Path.GetFileName(mapping.LocalPath.TrimEnd(Path.DirectorySeparatorChar));
@@ -174,7 +181,8 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                 var policy = exclusions[mapping.MappingId];
                 var snapshot = await ReadLocalSnapshotAsync(mapping.LocalPath, cancellationToken, policy);
                 var entries = snapshot.Entries;
-                workProgress.Plan(entries.LongCount(e=>!e.IsDirectory));WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
+                workProgress.Plan(entries.LongCount(e=>!e.IsDirectory));
+                workProgress.Stage(SyncProgressStage.Verifying);WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
                 if (!snapshot.CanReconcileRemote)
                 {
                     deferred++;
@@ -184,6 +192,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                         progress?.Report($"{mappingName} · access denied: {deniedPath}; scan incomplete, remote deletion and upload cancellation deferred until a complete scan");
                 }
                 EnsureCanonicalPathsAreUnique(entries);
+                WindowsSyncProgressReporter.Status(mappingProgress, $"{mappingName} · checking remote folders…");
                 await client.EnsureDirectoryAsync(prepared.NamespaceRoot, prepared.SaturnToken, mappingName, cancellationToken);
                 var canonicalMapping = WebDavSyncClient.RelativeTargetUri(prepared.NamespaceRoot, mappingName);
                 var mappingRoot = new Uri(canonicalMapping.AbsoluteUri.TrimEnd('/') + "/");
@@ -200,7 +209,9 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     cancellationToken.ThrowIfCancellationRequested();
                     var file = entry.FullPath;
                     var relative = entry.RelativePath;
+                    workProgress.Stage(SyncProgressStage.Verifying);
                     var fileCompleted=false;workProgress.Start(relative,relative);
+                    WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
                     client.TransferProgress=workProgress.Enabled?new SyncProgressCallback<UploadTransferProgress>(value=>{
                         if(value.Initial)workProgress.TransferStart(relative,value.TotalBytes,value.ReceivedBytes);else workProgress.Acknowledge(relative,value.ReceivedBytes);
                         WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
@@ -216,7 +227,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                             var info = new FileInfo(file);
                             localSize = info.Length;
                             modifiedAt = new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero);
-                            progress?.Report($"{Path.GetFileName(mapping.LocalPath)} · {relative}");
+                            mappingProgress?.Report($"{mappingName} · {relative}");
                             await using (var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
                                 hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(source, cancellationToken));
                             var afterHash = new FileInfo(file);
@@ -235,6 +246,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                                     break;
                                 }
                             }
+                            workProgress.Stage(SyncProgressStage.Syncing);WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
                             var etag = await client.UploadAsync(mappingRoot, prepared.SaturnToken, relative, file, hash, cancellationToken);
                             if (!string.Equals(etag, $"\"sha256-{hash}\"", StringComparison.Ordinal))
                                 throw new SourceChangedDuringReadException();

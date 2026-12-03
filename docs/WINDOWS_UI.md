@@ -60,6 +60,26 @@ The synchronization window shows stage, mirror name and ordinal, completed/total
 
 Implementation: `MainWindow.Progress.cs`, `WindowsSyncProgressDisplay.cs`, Core `SyncProgressEstimator`. Display contracts are covered by tests; interactive UI and OS-trusted MSI upgrade are separate acceptance gates.
 
+### Legacy DAV verification and recovery (2026-12-03)
+
+Legacy mirrors still run periodic reconciliation and react to filesystem hints.
+Checking an already confirmed file reads its local SHA-256 and remote ETag; it
+does not upload the file body again when those values agree. Such work displays
+**Verifying changes**, with the checked operation count, rather than presenting
+it as a new upload. Remote folder preparation has its own status text. An empty
+retained-originals directory, including its permanent ownership lock, does not
+display **Recovering upload**; that status requires an actual pending original.
+
+After an interrupted pass, mirrors without a confirmed pass run before mirrors
+already confirmed. Otherwise the oldest confirmation goes first. This ordering
+survives application restart through existing per-mirror statistics; it does not
+skip content checks or turn an incomplete pass into a successful one.
+
+Completing a legacy resumable upload allows up to five minutes for the server's
+stored-file verification and publication response. Other control requests retain
+their 30-second deadline. Caller cancellation remains effective, and a lost or
+timed-out completion retains the original bytes and checkpoint for recovery.
+
 ## Excluded folders (2026-10-28)
 
 Each mirror has an **Exclude…** button. **Add folder…** selects one or more
