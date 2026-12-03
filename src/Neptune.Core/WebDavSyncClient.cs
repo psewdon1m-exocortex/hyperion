@@ -15,14 +15,19 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
     public IProgress<UploadTransferProgress>? TransferProgress { get; set; }
     private void ReportTransfer(long received,long total,bool initial=false)
     { if(TransferProgress is { } progress)try{progress.Report(new(received,total,initial));}catch{ /* Display observers cannot change publication semantics. */ } }
-    public async Task RecoverRetainedUploadsAsync(Uri namespaceRoot, string token, CancellationToken ct, Func<Uri, bool>? mayRecover = null)
+    public async Task RecoverRetainedUploadsAsync(Uri namespaceRoot, string token, CancellationToken ct, Func<Uri, bool>? mayRecover = null,
+        IProgress<Uri>? recoveryProgress = null)
     {
         if (RetainedOriginalsDirectory is not { } directory) return;
         var pending = RetainedLegacyUpload.Pending(directory, UploadScope(namespaceRoot, token), namespaceRoot).ToArray();
         if (mayRecover is not null && pending.Any(target => !mayRecover(target)))
             throw new InvalidOperationException("An excluded folder has an unfinished upload. Its original bytes and operation are retained. Restore the previous exclusions to recover it before changing this folder's policy.");
         foreach (var target in pending)
+        {
+            // Observing recovery must not change the retained operation's outcome.
+            if (recoveryProgress is not null) try { recoveryProgress.Report(target); } catch { }
             await UploadTargetAsync(target, token, "", ct);
+        }
     }
 
     private const string OwnerMarker = "_neptune-owner";
@@ -259,7 +264,8 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         {
             using var complete = new HttpRequestMessage(HttpMethod.Post, new Uri(uploadUri.AbsoluteUri + "/complete"));
             complete.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
-            using var completed = await SyncHttpPolicy.SendAsync(httpClient, complete, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var completed = await SyncHttpPolicy.SendAsync(httpClient, complete, HttpCompletionOption.ResponseHeadersRead, cancellationToken,
+                controlTimeout: SyncHttpPolicy.UploadCompletionTimeout, idleTimeout: SyncHttpPolicy.UploadCompletionTimeout);
             await NetworkFailure.EnsureLegacySuccessAsync(completed, cancellationToken);
             checkpoint = await ReadCheckpointAsync(completed, source.Length, cancellationToken);
         }
