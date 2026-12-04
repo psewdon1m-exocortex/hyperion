@@ -121,7 +121,7 @@ internal static class WindowsGuardedCapabilities
     }
 
     internal static async Task<WindowsGuardedCapability?> NegotiateAsync(HttpClient safeHttp, Uri origin,
-        string token, string deviceId, string rootId, string stateDirectory, CancellationToken ct)
+        string token, string deviceId, string rootId, string stateDirectory, CancellationToken ct, bool allowEnrollment = true)
     {
         if (!Uuid(deviceId) || !Uuid(rootId) || token.Length != 43)
             throw new InvalidDataException("Guarded negotiation requires the actual assigned device and root.");
@@ -135,6 +135,11 @@ internal static class WindowsGuardedCapabilities
         if (!enrolled && Directory.Exists(Path.Combine(root, key)))
             throw new InvalidDataException("Guarded state exists without its enrollment marker; legacy fallback is refused.");
         if (enrolled) RequireMarker(marker, origin, deviceId, rootId);
+        if (!allowEnrollment)
+        {
+            if (enrolled) throw new InvalidDataException("An enrolled namespace still has an unfinished legacy original; reconcile it before admitting guarded work.");
+            return null;
+        }
         var uri = new Uri(origin, "/sync/v1/roots/" + rootId + "/capabilities");
         using var response = await ReadWhilePublishingAsync(safeHttp, uri, token, ct);
         profileLease.RequireCurrent();

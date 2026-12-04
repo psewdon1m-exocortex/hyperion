@@ -509,6 +509,25 @@ public sealed partial class NeptuneStateStore(string databasePath, TimeProvider?
         return result;
     }
 
+    public async Task<IReadOnlyList<SyncFileRecord>> ReadSyncFilesBatchAsync(string mappingId, IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
+    {
+        if (paths.Count > 500) throw new ArgumentOutOfRangeException(nameof(paths));
+        if (paths.Count == 0) return [];
+        await using var connection = new SqliteConnection(ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        var names = Enumerable.Range(0, paths.Count).Select(index => "$path" + index).ToArray();
+        command.CommandText = "SELECT mapping_id,relative_path,local_size,local_mtime_utc,sha256,remote_etag,state,updated_at,error FROM sync_files WHERE mapping_id=$mapping AND relative_path IN (" + string.Join(',', names) + ")";
+        command.Parameters.AddWithValue("$mapping", mappingId);
+        for (var index = 0; index < paths.Count; index++) command.Parameters.AddWithValue(names[index], paths[index]);
+        var rows = new List<SyncFileRecord>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            rows.Add(new(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), DateTimeOffset.Parse(reader.GetString(3)),
+                reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5), reader.GetString(6), DateTimeOffset.Parse(reader.GetString(7)), reader.IsDBNull(8) ? null : reader.GetString(8)));
+        return rows;
+    }
+
     public async Task UpsertSyncFileAsync(SyncFileRecord record, CancellationToken cancellationToken = default)
     {
         await using var connection = new SqliteConnection(ConnectionString);

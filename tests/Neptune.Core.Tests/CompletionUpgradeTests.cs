@@ -16,15 +16,17 @@ public sealed class CompletionUpgradeTests
         var ct=TestContext.Current.CancellationToken;var directory=Path.Combine(Path.GetTempPath(),"completion-upgrade-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
         try
         {
-            var source=Path.Combine(directory,"original.bin");var bytes=new byte[1024*1024+17];RandomNumberGenerator.Fill(bytes);await File.WriteAllBytesAsync(source,bytes,ct);
+            var sourceRoot=Path.Combine(directory,"source");Directory.CreateDirectory(sourceRoot);
+            var source=Path.Combine(sourceRoot,"original.bin");var bytes=new byte[1024*1024+17];RandomNumberGenerator.Fill(bytes);await File.WriteAllBytesAsync(source,bytes,ct);
             var profile=new WindowsProfileContext("upgrade",directory,false);Directory.CreateDirectory(profile.StateDirectory);
             var spool=Path.Combine(profile.StateDirectory,"legacy-originals");var database=Path.Combine(profile.StateDirectory,"neptune.db");var store=new NeptuneStateStore(database);await store.InitializeAsync(ct);
             using var handler=new UpgradeHandler(bytes,spool);using var http=new HttpClient(handler);var token=new string('b',43);
-            var client=new WebDavSyncClient(http,store){RetainedOriginalsDirectory=spool};
-            await Assert.ThrowsAsync<HttpRequestException>(()=>client.UploadAsync(new Uri("https://saturn.test/webdav/sync/Assigned/"),token,"original.bin",source,ct));
-            File.Delete(source);Assert.Single(Directory.GetFiles(spool,"*.bin"));
+            var mapping=new SyncMapping("source-mapping","client",sourceRoot,true,DateTimeOffset.UtcNow);await store.AddMappingAsync(mapping,ct);
             await using var service=new WindowsSyncService(profile,http);
-            var error=await Assert.ThrowsAsync<InvalidDataException>(()=>service.SyncAsync("client",[],new WindowsConnection(new Uri("https://kernel.test"),"outdoor",token,"Assigned",WindowsKernelCredentialKind.NeptuneOutdoorToken),null,ct));
+            var client=new WebDavSyncClient(http,store){RetainedOriginalsDirectory=spool,RetainedOriginalOwner=service.OriginalOwner(mapping)};
+            await Assert.ThrowsAsync<HttpRequestException>(()=>client.UploadAsync(new Uri("https://saturn.test/webdav/sync/Assigned/source/"),token,"original.bin",source,ct));
+            File.Delete(source);Assert.Single(Directory.GetFiles(spool,"*.bin"));
+            var error=await Assert.ThrowsAsync<InvalidDataException>(()=>service.SyncAsync("client",[mapping],new WindowsConnection(new Uri("https://kernel.test"),"outdoor",token,"Assigned",WindowsKernelCredentialKind.NeptuneOutdoorToken),null,ct));
             Assert.Equal("qualified-capability-boundary",error.Message);Assert.True(handler.CapabilityReached);Assert.Equal(1,handler.Publications);Assert.Equal(bytes,handler.Accepted.ToArray());Assert.False(File.Exists(source));
         }
         finally{Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();Directory.Delete(directory,true);}

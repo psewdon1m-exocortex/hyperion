@@ -7,7 +7,7 @@ public sealed partial class WindowsSyncService
     private async Task<T> WithMapping<T>(string mapping,Func<WindowsGuardedMappingSession,Task<T>> action,CancellationToken ct)
     {
         await _syncGate.WaitAsync(ct);try
-        {ObjectDisposedException.ThrowIf(_disposed,this);if(!_guardedSessions.TryGetValue(mapping,out var session))throw new InvalidOperationException("Run guarded synchronization to obtain a current mapping observation first.");return await action(session);}
+        {await JoinSelectedDataAsync(ct);ObjectDisposedException.ThrowIf(_disposed,this);if(!_guardedSessions.TryGetValue(mapping,out var session))throw new InvalidOperationException("Run guarded synchronization to obtain a current mapping observation first.");return await action(session);}
         finally{_syncGate.Release();}
     }
     public Task<WindowsMappingReview> ReviewMappingAsync(string mapping,CancellationToken ct=default)=>WithMapping(mapping,async s=>new WindowsMappingReview(s.Diagnostics,await s.ReadPolicyAsync(ct),await s.PreviewDeletesAsync(ct),await s.ReadConflictsAsync(ct)),ct);

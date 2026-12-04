@@ -26,6 +26,9 @@ internal sealed class WindowsSyncProgressDisplay(TimeProvider? clock=null)
             SyncProgressStage.Waiting=>"Waiting to retry",SyncProgressStage.Completed=>"Synchronized",
             SyncProgressStage.Cancelled=>"Stopped",_=>"Needs attention"
         };
+        if (progress.Activity == "audit" && work.Stage is not (SyncProgressStage.Failed or SyncProgressStage.Cancelled or SyncProgressStage.Waiting)) stage = "Background verification";
+        else if (progress.Activity == "initial" && work.Stage is not (SyncProgressStage.Failed or SyncProgressStage.Cancelled or SyncProgressStage.Waiting)) stage = "Initial synchronization";
+        else if (progress.Activity == "changes" && work.Stage == SyncProgressStage.Syncing) stage = "Syncing changes";
         var title=progress.MappingName is { } name?$"{stage} · {name} ({progress.MappingIndex}/{progress.MappingCount})":stage;
         var detail=work.TotalItems is { } total?$"{Math.Min(work.CompletedItems,total):N0} / {total:N0} operations":string.Empty;
         if(work.Stage==SyncProgressStage.Completed&&progress.MappingName is null)detail="All enabled mirrors";

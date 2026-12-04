@@ -21,6 +21,14 @@
     <Compile Include="../../src/Neptune.Windows/WindowsProfileContext.cs" Link="Windows/WindowsProfileContext.cs" />
     <Compile Include="../../src/Neptune.Windows/WindowsPreferencesStore.cs" Link="Windows/WindowsPreferencesStore.cs" />
     <Compile Include="../../src/Neptune.Windows/WindowsSyncService.cs" Link="Windows/WindowsSyncService.cs" />
+    <Compile Include="../../src/Neptune.Windows/WindowsMappingWorkCoordinator.cs" Link="Windows/WindowsMappingWorkCoordinator.cs" />
+    <Compile Include="../../src/Neptune.Windows/WindowsSyncService.Mappings.cs" Link="Windows/WindowsSyncService.Mappings.cs" />
+    <Compile Include="../../src/Neptune.Windows/WindowsSyncMetadataClient.cs" Link="Windows/WindowsSyncMetadataClient.cs" />
+    <Compile Include="../../src/Neptune.Windows/WindowsSyncService.Metadata.cs" Link="Windows/WindowsSyncService.Metadata.cs" />
+    <Compile Include="../../src/Neptune.Windows/WindowsSyncSelection.cs" Link="Windows/WindowsSyncSelection.cs" />
+    <Compile Include="../../src/Neptune.Windows/WindowsIncrementalSyncScheduler.cs" Link="Windows/WindowsIncrementalSyncScheduler.cs" />
+    <Compile Include="../../src/Neptune.Windows/WindowsSyncService.Incremental.cs" Link="Windows/WindowsSyncService.Incremental.cs" />
+    <Compile Include="../../src/Neptune.Windows/WindowsSyncService.Admission.cs" Link="Windows/WindowsSyncService.Admission.cs" />
     <Compile Include="../../src/Neptune.Windows/WindowsSyncProgress.cs" Link="Windows/WindowsSyncProgress.cs" />
     <Compile Include="../../src/Neptune.Windows/WindowsSyncProgressDisplay.cs" Link="Windows/WindowsSyncProgressDisplay.cs" />
     <Compile Include="../../src/Neptune.Windows/WindowsSyncService.Exclusions.cs" Link="Windows/WindowsSyncService.Exclusions.cs" />
