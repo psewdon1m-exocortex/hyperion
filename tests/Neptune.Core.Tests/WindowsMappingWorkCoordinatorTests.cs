@@ -12,7 +12,12 @@ public sealed class WindowsMappingWorkCoordinatorTests
         using var neighbor = coordinator.TryEnter("neighbor", TestContext.Current.CancellationToken)!;
         var work = coordinator.TryEnter("removed", TestContext.Current.CancellationToken)!;
         var mutated = false;
+        var cancellation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = work.Token.Register(() => cancellation.TrySetResult());
         var remove = coordinator.ReconfigureAsync("removed", false, _ => { mutated = true; return Task.CompletedTask; }, TestContext.Current.CancellationToken);
+        // CancelAsync can propagate a linked token on a worker thread. Observe
+        // that boundary explicitly rather than depending on its scheduling.
+        await cancellation.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.True(work.Token.IsCancellationRequested);
         Assert.False(work.IsCurrent);
         Assert.Null(coordinator.TryEnter("removed", TestContext.Current.CancellationToken));
