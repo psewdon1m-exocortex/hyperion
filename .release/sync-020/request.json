@@ -1,0 +1,171 @@
+{
+  "schema": "exocortex.neptune.wizard-release-admission.v1",
+  "repository": "psewdon1m-exocortex/neptune",
+  "branch": "refs/heads/codex/neptune020-qualified-publication",
+  "version": "0.2.0",
+  "sourceRevision": "55079cc9af21b3a032865267c7d7b0f1861874ef",
+  "requiredCI": {
+    "runId": 47531807357,
+    "attempt": 1
+  },
+  "expectedKeyId": "dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b",
+  "expectedPublicPEMSHA256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+  "metadataFiles": [
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 417,
+      "sha256": "fb6806517abc8374cb4a2eb01057b037cf98c405c2f1d4c1b3f7cbe4e9574873"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 423,
+      "sha256": "497ac298ff9977411266bd4f3a0d95bc03d65b635d556d8f98e8ebe312db03c3"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 443,
+      "sha256": "9d36c838d56dcee654d96c8ffba9b00206689935fafd5096caaccac1a9989ae6"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1653,
+      "sha256": "277680a095a8ee5974c2b41fca6d446ccebd6f3bc391fca3cdf603cd13000cfb"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 1536,
+      "sha256": "69ca3c490351fe12e6e7d6ca04265e9df413ea50f7e172648c5be32cc07605b8"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 9895,
+      "sha256": "3a49892ec639d107764c1c2a0c466079d3dafcca7950059a32b2114c6ec1a557"
+    },
+    {
+      "name": "native-admission.json",
+      "bytes": 7354,
+      "sha256": "95351aae83635209a0637d4dab836a5cf3a7a4c072f4f0613ac7d53cbc1ee0a3"
+    },
+    {
+      "name": "windows-ci-accounting.json",
+      "bytes": 2606,
+      "sha256": "d13a5fc014b8510cacaf46fdabdecc0f6e990d7581256fdcd430d1b522053182"
+    },
+    {
+      "name": "linux-ci-inputs.json",
+      "bytes": 998,
+      "sha256": "5499ab074dc7713027c23702e28ba649493d74940dbdbfb034f299c0a556a460"
+    }
+  ],
+  "toolFiles": [
+    {
+      "name": "verify-linux-input.py",
+      "bytes": 5327,
+      "sha256": "a549b3bd577176db439348d5903cdb9f17d54f49777ba48456c3c596d1e1fe1d"
+    }
+  ],
+  "allowedMetadataDelta": [
+    ".github/workflows/sync020-publication.yml",
+    ".release/sync-020/linux-ci-inputs.json",
+    ".release/sync-020/native-admission.json",
+    ".release/sync-020/neptune-linux-release-linux-arm64.json",
+    ".release/sync-020/neptune-linux-release-linux-x64.json",
+    ".release/sync-020/neptune-windows-bundle.json",
+    ".release/sync-020/neptune-windows-package-evidence.json",
+    ".release/sync-020/neptune-windows-payload.json",
+    ".release/sync-020/neptune-windows-release.json",
+    ".release/sync-020/request.json",
+    ".release/sync-020/verify-linux-input.py",
+    ".release/sync-020/windows-ci-accounting.json"
+  ],
+  "manifestsToSign": [
+    "neptune-linux-release-linux-x64.json",
+    "neptune-linux-release-linux-arm64.json",
+    "neptune-windows-release.json",
+    "neptune-windows-bundle.json"
+  ],
+  "assetPins": [
+    {
+      "name": "neptune.pem",
+      "bytes": 625,
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    },
+    {
+      "name": "bootstrap.sh",
+      "bytes": 4380,
+      "sha256": "18581deecaceb11fe68d20ab745f2d64094288a13be1cc1f130435703bb16ea1"
+    },
+    {
+      "name": "neptune-linux-0.2.0-linux-x64.tar.gz",
+      "bytes": 46342702,
+      "sha256": "66a63e6d6797c1b3c8e6f071020db383500f6bdb7ae4d5242a7e0698f91b1fe4"
+    },
+    {
+      "name": "neptune-linux-0.2.0-linux-x64.tar.gz.sha256",
+      "bytes": 104,
+      "sha256": "3014d8e308043c6839b76ac8fc2ecd54a39b2430feb518a94afe25148c933e55"
+    },
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 417,
+      "sha256": "fb6806517abc8374cb4a2eb01057b037cf98c405c2f1d4c1b3f7cbe4e9574873"
+    },
+    {
+      "name": "neptune-linux-0.2.0-linux-arm64.tar.gz",
+      "bytes": 44163996,
+      "sha256": "5b13fea8f5cb658da04cb5f5e0aa26f2a923ec5b172072a9d7452b7552cde465"
+    },
+    {
+      "name": "neptune-linux-0.2.0-linux-arm64.tar.gz.sha256",
+      "bytes": 106,
+      "sha256": "7e7c5e9e9cc1830dc2afc78a7b6b91f28380b8f0821ba46c58bd793fff073fb2"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 423,
+      "sha256": "497ac298ff9977411266bd4f3a0d95bc03d65b635d556d8f98e8ebe312db03c3"
+    },
+    {
+      "name": "neptune-windows-0.2.0-win-x64.zip",
+      "bytes": 83499456,
+      "sha256": "930664d45b6e2a247f1197a6700bc061889b53e6ec25c750baa2a85446b3032b"
+    },
+    {
+      "name": "neptune-windows-0.2.0-win-x64.zip.sha256",
+      "bytes": 101,
+      "sha256": "aa3b3f439f28847ba66c5881373b2c8c54660e7b1fae8a002a1847fc79bb3849"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 443,
+      "sha256": "9d36c838d56dcee654d96c8ffba9b00206689935fafd5096caaccac1a9989ae6"
+    },
+    {
+      "name": "neptune-windows-0.2.0-win-x64.msi",
+      "bytes": 65929216,
+      "sha256": "52c15c4fd27cbdf16a07f762cb77f3b1ab56f235fb514ead83ae582c45679adc"
+    },
+    {
+      "name": "neptune-windows-0.2.0-win-x64.msi.sha256",
+      "bytes": 101,
+      "sha256": "d8abccd9da27a0687e55b80bab5cfc9accc72d7a69513979672f5e78ddb904ac"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1653,
+      "sha256": "277680a095a8ee5974c2b41fca6d446ccebd6f3bc391fca3cdf603cd13000cfb"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 1536,
+      "sha256": "69ca3c490351fe12e6e7d6ca04265e9df413ea50f7e172648c5be32cc07605b8"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 9895,
+      "sha256": "3a49892ec639d107764c1c2a0c466079d3dafcca7950059a32b2114c6ec1a557"
+    }
+  ],
+  "marker": "neptune-incremental-0.2.0-55079cc",
+  "releaseBody": "Neptune 0.2.0 adds prioritized incremental Windows synchronization and the approved new desktop. Supported NTFS journal hints and a durable bounded queue let new changes run alongside chunked, nonoverlapping verification. Per-folder pause/remove closes admission and joins active work; uncertain accepted originals retain their bytes and ownership evidence. Scoped Saturn metadata batches reduce per-file requests. Case/NFC renames revalidate actual namespace membership; genuine collisions still refuse writes.\n\nThe new interface uses real profiles, SQLite, DPAPI and synchronization APIs. The owner's Frame 1_м2 artwork supplies app/taskbar/tray/installer icons, and the square borderless tray panel shows actual working/stopped/retry/attention states. Verification counts are labelled processed, not uploaded.\n\nSource `55079cc9af21b3a032865267c7d7b0f1861874ef`, full source and main CI accepted: https://github.com/psewdon1m-exocortex/neptune/actions/runs/47531807357. Windows results:1779 PASS /9 unchanged archival NotExecuted, plus6 WPF PASS. No archival skip is promoted. Earlier failed attempts remain recorded. Physical100k qualification of the unchanged backend measured123699ms audit, clean0content reads/requests,141ms edit and4272ms added-folder latency during blocked audit HTTP;2PUT/0DELETE. These tiny-file synthetic fixture timings are not production throughput.\n\nExact signed Windows MSI acceptance:17 lifecycle checks,7 controlled transactional rollback checks and1 actual portable update/health check. Authentic0.1.22 MSI upgrade, custom Unicode path, startup/shortcut settings, repair/uninstall and retained real SQLite/preferences/identity/CurrentUser DPAPI passed. GUI interactions used an isolated synthetic transport; panel buttons were targetable through a disclosed fixture-only taskbar override. Native notification-icon entry and other-monitor DPI interactions are not claimed.\n\nPublisher identity remains DBD1. Windows PE/MSI retain owner-approved self-signed `ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B` with RFC3161 timestamps. Exact final files passed default Windows policy in the previously approved isolated account and tampering was refused; no new trust imports or production-user/public-CA/SmartScreen trust claim is made. Run the per-user MSI as the intended Windows account.\n\nFor the new metadata path deploy Saturn0.2.18 before Neptune0.2.0. Older or unsupported capabilities retain conservative reconciliation; noisy/uncertain journals may require a full verification. Native Linux ARM64 execution remains unverified under the existing owner-approved nonblocking disposition; cross-building is not native PASS. No arbitrary downgrade or production server deployment is claimed.\n\nStable/latest promotion follows anonymous verification of all20 admitted assets and the final same-run policy report. Exact native artifact admission is explicit; the stock source-rebuild readiness marker is not blanket approval of arbitrary rebuilt binaries.\nPublication marker: neptune-incremental-0.2.0-55079cc.\n"
+}

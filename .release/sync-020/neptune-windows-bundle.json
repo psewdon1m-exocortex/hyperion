@@ -1,0 +1,43 @@
+{
+  "compatibility": {
+    "client_evolution_max": 1,
+    "installed_update": "msi-transaction-health-v1",
+    "local_cycle_max": 7,
+    "local_source_max": 2,
+    "portable_update": "staged-swap-health-v1",
+    "profile_migration": "additive-preserve-originals",
+    "sync_protocol_max": 1,
+    "sync_protocol_min": 1
+  },
+  "package_evidence": {
+    "artifact": "neptune-windows-package-evidence.json",
+    "sha256": "3a49892ec639d107764c1c2a0c466079d3dafcca7950059a32b2114c6ec1a557"
+  },
+  "payload_id": "294fee563e6c7244417c49952d3d932ea31962a8f87a8a9307f6be34042b741e",
+  "payload_manifest": {
+    "artifact": "neptune-windows-payload.json",
+    "sha256": "69ca3c490351fe12e6e7d6ca04265e9df413ea50f7e172648c5be32cc07605b8"
+  },
+  "product": "neptune-windows",
+  "protocol_version": 1,
+  "runtime": "win-x64",
+  "schema": "exocortex.neptune.windows-bundle.v1",
+  "source_revision": "55079cc9af21b3a032865267c7d7b0f1861874ef",
+  "variants": [
+    {
+      "artifact": "neptune-windows-0.2.0-win-x64.zip",
+      "packaging": "portable-zip",
+      "sha256": "930664d45b6e2a247f1197a6700bc061889b53e6ec25c750baa2a85446b3032b",
+      "size": 83499456,
+      "url": "https://github.com/psewdon1m-exocortex/neptune/releases/download/neptune-v0.2.0/neptune-windows-0.2.0-win-x64.zip"
+    },
+    {
+      "artifact": "neptune-windows-0.2.0-win-x64.msi",
+      "packaging": "per-user-msi",
+      "sha256": "52c15c4fd27cbdf16a07f762cb77f3b1ab56f235fb514ead83ae582c45679adc",
+      "size": 65929216,
+      "url": "https://github.com/psewdon1m-exocortex/neptune/releases/download/neptune-v0.2.0/neptune-windows-0.2.0-win-x64.msi"
+    }
+  ],
+  "version": "0.2.0"
+}
