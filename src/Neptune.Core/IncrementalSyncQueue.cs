@@ -334,14 +334,22 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
         return await command.ExecuteScalarAsync(ct) is long due ? due : null;
     }, ct);
 
-    public Task<bool> CompleteAuditAsync(string id, long generation, long epoch, TimeSpan interval, CancellationToken ct = default) => Serial(async () =>
+    public Task<bool> SetPeriodicAuditDueAsync(string id, long generation, long due, CancellationToken ct = default) => Serial(async () =>
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(due);
+        using var command = Command(null, "UPDATE incremental_roots SET audit_due=$due WHERE mapping=$id AND generation=$generation AND enabled=1 AND audit_epoch<0 AND audit_building=0 AND audit_required=0 AND COALESCE(error,'')<>'RecoveryRequired'",
+            ("$id", id), ("$generation", generation), ("$due", due));
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }, ct);
+
+    public Task<bool> CompleteAuditAsync(string id, long generation, long epoch, TimeSpan? interval, CancellationToken ct = default) => Serial(async () =>
     {
         using var tx = _db.BeginTransaction();
         using var command = Command(tx, """
             UPDATE incremental_roots SET audit_epoch=-audit_epoch,audit_due=$due,error=NULL
             WHERE mapping=$id AND generation=$generation AND audit_epoch=$epoch AND audit_building=0
               AND audit_required=0 AND enabled=1 AND NOT EXISTS(SELECT 1 FROM incremental_paths WHERE mapping=$id)
-            """, ("$id", id), ("$generation", generation), ("$epoch", epoch), ("$due", checked(Now + (long)interval.TotalMilliseconds)));
+            """, ("$id", id), ("$generation", generation), ("$epoch", epoch), ("$due", interval is { } period ? checked(Now + (long)period.TotalMilliseconds) : long.MaxValue));
         var completed = await command.ExecuteNonQueryAsync(ct) == 1;
         if (completed)
         {

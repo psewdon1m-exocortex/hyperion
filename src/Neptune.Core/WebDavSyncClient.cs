@@ -362,10 +362,12 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         return value;
     }
 
-    public async Task<int> MirrorAsync(Uri mappingRoot, string token, IReadOnlySet<string> localFiles, IReadOnlySet<string> localDirectories, bool protectMassDeletion = true, CancellationToken cancellationToken = default, MappingSyncPolicy? policy = null)
+    public async Task<int> MirrorAsync(Uri mappingRoot, string token, IReadOnlySet<string> localFiles, IReadOnlySet<string> localDirectories, bool protectMassDeletion = true, CancellationToken cancellationToken = default, MappingSyncPolicy? policy = null,
+        Func<bool>? yieldToChanges = null, Func<CancellationToken, Task<IAsyncDisposable>>? enterMutation = null)
     {
         policy?.Validate();
-        var remote = await EnumerateAsync(mappingRoot, token, "", cancellationToken, policy);
+        if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
+        var remote = await EnumerateAsync(mappingRoot, token, "", cancellationToken, policy, yieldToChanges);
         var localFileKeys = localFiles.Select(CanonicalPathKey).ToHashSet(StringComparer.Ordinal);
         var localDirectoryKeys = localDirectories.Select(CanonicalPathKey).ToHashSet(StringComparer.Ordinal);
         var removedFiles = remote.Where(value => !value.IsCollection && !localFileKeys.Contains(CanonicalPathKey(value.RelativePath))).ToArray();
@@ -376,9 +378,17 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         if (protectMassDeletion && removed > 20 && removed * 4 > Math.Max(1, remote.Count))
             throw new InvalidOperationException($"Mirror deletion guard stopped removal of {removed} out of {remote.Count} remote entries.");
         foreach (var entry in removedFiles)
+        {
+            await using var mutation = enterMutation is null ? null : await enterMutation(cancellationToken);
+            if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
             await DeleteAsync(entry.Uri, token, cancellationToken);
+        }
         foreach (var entry in removedDirectories)
+        {
+            await using var mutation = enterMutation is null ? null : await enterMutation(cancellationToken);
+            if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
             await DeleteAsync(entry.Uri, token, cancellationToken);
+        }
         return removed;
     }
 
@@ -598,7 +608,7 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         return new UTF8Encoding(false, true).GetString(output.GetBuffer(), 0, checked((int)output.Length));
     }
 
-    private async Task<IReadOnlyList<RemoteEntry>> EnumerateAsync(Uri directory, string token, string prefix, CancellationToken cancellationToken, MappingSyncPolicy? policy = null)
+    private async Task<IReadOnlyList<RemoteEntry>> EnumerateAsync(Uri directory, string token, string prefix, CancellationToken cancellationToken, MappingSyncPolicy? policy = null, Func<bool>? yieldToChanges = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(15));
@@ -610,6 +620,7 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         XNamespace dav = "DAV:";
         while (pending.Count > 0)
         {
+            if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
             var next = pending.Dequeue();
             if (next.Depth >= 64) throw new InvalidDataException("WebDAV tree exceeds its depth limit.");
             using var requestDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
@@ -619,6 +630,7 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
             request.Headers.TryAddWithoutValidation("Depth", "1");
             using var response = await SyncHttpPolicy.SendAsync(httpClient, request, HttpCompletionOption.ResponseHeadersRead, requestDeadline.Token);
             await NetworkFailure.EnsureLegacySuccessAsync(response, requestDeadline.Token);
+            if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
             using var text = new StringReader(await ReadBoundedTextAsync(response.Content, 8 * 1024 * 1024, requestDeadline.Token));
             using var reader = XmlReader.Create(text, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 8 * 1024 * 1024 });
             var xml = XDocument.Load(reader);

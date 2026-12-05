@@ -12,6 +12,8 @@ public sealed record WindowsSyncResult(int UploadedFiles, int DeferredFiles, Sat
 {
     public IReadOnlyList<string> RecoveryRequiredMappings { get; init; } = [];
     public IReadOnlyList<string> Notices { get; init; } = [];
+    internal bool AuditRestartRequired { get; init; }
+    internal bool YieldedToChanges { get; init; }
 }
 public sealed record WindowsConnectionResult(SaturnPalette Palette, WindowsConnection Connection);
 
@@ -213,6 +215,8 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             var uploaded = 0;
             var deferred = selection is null ? blockedOriginals.Count : blockedOriginals.ContainsKey(selection.MappingId) ? 1 : 0;
             var failures = 0;
+            var auditRestartRequired = false;
+            var yieldedToChanges = false;
             // An interrupted second mirror must not wait behind a full recheck
             // of the first one on every retry or application restart. The last
             // confirmed pass is persisted already; absent/older passes go first.
@@ -224,7 +228,11 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             {
                 var profileCancellation = cancellationToken;
                 using var mappingWork = _mappingWork.TryEnter(mapping.MappingId, profileCancellation);
-                if (mappingWork is null) continue;
+                if (mappingWork is null)
+                {
+                    if (selection?.MappingId == mapping.MappingId) deferred++;
+                    continue;
+                }
                 cancellationToken = mappingWork.Token;
                 client.RetainedOriginalOwner = OriginalOwner(mapping);
                 try
@@ -412,16 +420,28 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                         || !localDirectories.SetEquals(finalSnapshot.Entries.Where(e => e.IsDirectory).Select(e => e.RelativePath)))
                     {
                         deferred++;
+                        auditRestartRequired = true;
                         progress?.Report($"{mappingName} · local tree changed before cleanup; retry deferred");
                         workProgress.Stage(SyncProgressStage.Waiting);WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
                         continue;
                     }
-                    await client.CancelMissingUploadsAsync(mappingRoot, prepared.SaturnToken, localFiles, cancellationToken, policy);
-                    await client.MirrorAsync(mappingRoot, prepared.SaturnToken, localFiles, localDirectories, protectMassDeletion: true, cancellationToken: cancellationToken, policy: policy);
+                    await using (var mutation = selection?.EnterMirrorMutation is { } enter ? await enter(cancellationToken) : null)
+                    {
+                        if (selection?.YieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
+                        await client.CancelMissingUploadsAsync(mappingRoot, prepared.SaturnToken, localFiles, cancellationToken, policy);
+                    }
+                    await client.MirrorAsync(mappingRoot, prepared.SaturnToken, localFiles, localDirectories, protectMassDeletion: true, cancellationToken: cancellationToken, policy: policy,
+                        yieldToChanges: selection?.YieldToChanges, enterMutation: selection?.EnterMirrorMutation);
                     foreach (var record in missing)
                         await state.UpsertSyncFileAsync(record with { State = "removed", UpdatedAt = DateTimeOffset.UtcNow, Error = null }, cancellationToken);
                     if (failures == failuresBeforeMapping && deferred == deferredBeforeMapping)
                         await state.UpsertSyncMappingStatsAsync(new SyncMappingMirrorState(mapping.MappingId, mirroredBytes, localFiles.Count, DateTimeOffset.UtcNow), cancellationToken);
+                }
+                catch (MirrorVerificationChangedException)
+                {
+                    yieldedToChanges = true;
+                    deferred++;
+                    workProgress.Stage(SyncProgressStage.Waiting); WindowsSyncProgressReporter.Send(mappingProgress, workProgress.Snapshot());
                 }
                 catch (Exception error) when (NetworkFailure.State(error) is not null) { throw; }
                 catch (Exception error) when (error is not OperationCanceledException)
@@ -429,7 +449,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     failures++;
                     progress?.Report($"{mappingName} · remote cleanup failed: {error.Message}");
                 }
-                workProgress.Stage(!snapshot.CanReconcileRemote||sourceWasUnstable||failures!=failuresBeforeMapping||deferred!=deferredBeforeMapping
+                workProgress.Stage(yieldedToChanges||!snapshot.CanReconcileRemote||sourceWasUnstable||failures!=failuresBeforeMapping||deferred!=deferredBeforeMapping
                     ?SyncProgressStage.Waiting:SyncProgressStage.Completed);
                 WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
                 }
@@ -442,7 +462,8 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             if (failures > 0) throw new IOException($"{failures} file(s) could not be synchronized and remain queued for retry.");
             Network.Recovered();
             return new WindowsSyncResult(uploaded, deferred, prepared.Palette, await state.ListSyncMappingStatsAsync(clientInstanceId, cancellationToken))
-            { RecoveryRequiredMappings = blockedOriginals.Keys.ToArray(), Notices = blockedOriginals.Values.ToArray() };
+            { RecoveryRequiredMappings = blockedOriginals.Keys.ToArray(), Notices = blockedOriginals.Values.ToArray(),
+                AuditRestartRequired = auditRestartRequired, YieldedToChanges = yieldedToChanges };
         }
         }
         catch (Exception error) when (!userCancellation.IsCancellationRequested && error is not NetworkUnavailableException && NetworkFailure.State(error) is { } state)

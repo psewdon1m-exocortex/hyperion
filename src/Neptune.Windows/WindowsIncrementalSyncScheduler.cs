@@ -36,6 +36,11 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         internal long AdmissionGeneration;
         internal string? RecoveryMessage;
         internal string? TrackingNotice;
+        internal long ObservationRevision;
+        internal int PendingObservations;
+        internal bool Finishing;
+        internal readonly SemaphoreSlim Data = new(2, 2);
+        internal readonly SemaphoreSlim DataAdmission = new(1, 1);
     }
     private readonly ConcurrentDictionary<string, Root> _roots = new(StringComparer.Ordinal);
     private readonly Channel<(string Id, long Generation, string Path)> _events = Channel.CreateBounded<(string, long, string)>(
@@ -47,6 +52,11 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
     private readonly SemaphoreSlim _buildSlots = new(1, 1);
     private readonly SemaphoreSlim _anchorSlots = new(1, 1);
     private IncrementalSyncQueue? _queue;
+    private int _periodicMinutes = 30;
+    private TimeSpan? PeriodicInterval
+    {
+        get { var minutes = Volatile.Read(ref _periodicMinutes); return minutes > 0 ? TimeSpan.FromMinutes(minutes) : null; }
+    }
     private Task? _pump;
     private long _urgent;
     private volatile bool _guarded;
@@ -97,7 +107,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                         { MappingId = state.MappingId, MappingGeneration = root.AdmissionGeneration, Activity = "audit" });
                         continue;
                     }
-                    if (root.Build is { IsCompleted: false }) continue;
+                    if (root.Finishing || root.Build is { IsCompleted: false }) continue;
                     if (state.AuditDueMilliseconds <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                         && (state.AuditBuilding || state.AuditRequired && state.Pending == 0 || state.AuditEpoch <= 0))
                         root.Build = Task.Run(() => BuildAuditAsync(root));
@@ -130,38 +140,13 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     && _roots.TryGetValue(value.MappingId, out var candidate) && candidate.NativeReady.Task.IsCompleted);
                 if (finished is not null && _roots.TryGetValue(finished.MappingId, out var finishedRoot) && !finishedRoot.Stop.IsCancellationRequested)
                 {
-                    var entries = new List<WindowsLocalEntry>(); string after = "";
-                    while (true)
-                    {
-                        var page = await _queue.ReadAuditMembersAsync(finished.MappingId, finished.AuditEpoch, after, ct);
-                        if (page.Count == 0) break;
-                        foreach (var (path, directory) in page) entries.Add(new(Path.Combine(finishedRoot.Mapping.LocalPath, path.Replace('/', Path.DirectorySeparatorChar)), path, directory));
-                        after = page[^1].Path;
-                    }
-                    _last = await service.SyncSelectedAsync(clientId, _roots.Values.Select(value => value.Mapping).ToArray(), connection,
-                        new(finished.MappingId, new(entries.ToArray(), []), true), progress, ct, detailed);
-                    await RecordRecoveryAsync(_last, ct);
-                    if (_last.DeferredFiles != 0)
-                    {
-                        await _queue.DeferAuditAsync(finished.MappingId, finished.Generation, finished.AuditEpoch, WindowsSyncService.LegacyMissingFileGrace, ct);
-                        break;
-                    }
-                    if (await _queue.CompleteAuditAsync(finished.MappingId, finished.Generation, finished.AuditEpoch, AuditInterval, ct))
-                    {
-                        finishedRoot.InitialWork = false;
-                        lock (finishedRoot.NamesLock) finishedRoot.Names = entries.ToDictionary(entry => WebDavSyncClient.CanonicalPathKey(entry.RelativePath), entry => entry.RelativePath, StringComparer.Ordinal);
-                        lock (finishedRoot.ProgressLock) { finishedRoot.AuditFiles.Clear(); finishedRoot.AuditDone.Clear(); finishedRoot.AuditRevision = 0; }
-                        if (finishedRoot.RearmNative && finishedRoot.Native is { IsCompleted: true })
-                        {
-                            finishedRoot.RearmNative = false;
-                            finishedRoot.SubscriptionReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                            finishedRoot.NativeReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                            finishedRoot.Native = Task.Run(() => NativeAsync(finishedRoot));
-                        }
-                        continue;
-                    }
+                    finishedRoot.Finishing = true;
+                    auditTask = FinishAuditAsync(clientId, connection, finishedRoot, finished.AuditEpoch,
+                        Volatile.Read(ref finishedRoot.ObservationRevision), progress, ct, detailed);
+                    continue;
                 }
-                if (_roots.Values.Any(value => value.Build is { IsCompleted: false } || !value.NativeReady.Task.IsCompleted)) { await Task.Delay(50, ct); continue; }
+                if (_roots.Values.Any(value => value.Build is { IsCompleted: false } || !value.NativeReady.Task.IsCompleted
+                    || Volatile.Read(ref value.PendingObservations) > 0 || _overflow.ContainsKey(value.Mapping.MappingId))) { await Task.Delay(50, ct); continue; }
                 break;
             }
             var currentRoots = await _queue!.RootsAsync(ct);
@@ -194,6 +179,15 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         using var workStop = CancellationTokenSource.CreateLinkedTokenSource(ct, root.Stop.Token);
         try
         {
+            if (!batch[0].Audit) Interlocked.Increment(ref root.ObservationRevision);
+            await using var data = await EnterDataAsync(root, exclusive: false, workStop.Token);
+            var newNamespace = false;
+            if (!batch[0].Audit)
+                lock (root.NamesLock)
+                    if (batch.Any(item => !root.Policy.Excludes(item.Path) && !root.Names.ContainsKey(WebDavSyncClient.CanonicalPathKey(item.Path)) ))
+                        newNamespace = true;
+            if (newNamespace)
+                await _queue!.RequireAuditAsync(root.Mapping.MappingId, workStop.Token);
             var snapshot = SelectPaths(root, batch);
             var selected = batch.ToDictionary(value => value.Path, StringComparer.Ordinal);
             foreach (var item in batch.Where(item => !snapshot.Entries.Any(entry => entry.RelativePath == item.Path)))
@@ -285,6 +279,80 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         }
     }
 
+    // Read-only remote traversal occupies the audit lane, not the dispatcher.
+    // Mutations obtain both root permits, so an old DELETE can never overlap a
+    // newly admitted upload. A newer observation invalidates the cleanup plan.
+    private async Task<WindowsSyncResult?> FinishAuditAsync(string clientId, WindowsConnection connection, Root root,
+        long epoch, long revision, IProgress<string>? progress, CancellationToken ct, IProgress<WindowsSyncProgress>? detailed)
+    {
+        using var workStop = CancellationTokenSource.CreateLinkedTokenSource(ct, root.Stop.Token);
+        var token = workStop.Token;
+        bool Changed() => Volatile.Read(ref root.ObservationRevision) != revision || Volatile.Read(ref root.PendingObservations) > 0
+            || _overflow.ContainsKey(root.Mapping.MappingId);
+        try
+        {
+            var entries = new List<WindowsLocalEntry>(); string after = "";
+            while (true)
+            {
+                var page = await _queue!.ReadAuditMembersAsync(root.Mapping.MappingId, epoch, after, token);
+                if (page.Count == 0) break;
+                foreach (var (path, directory) in page) entries.Add(new(Path.Combine(root.Mapping.LocalPath, path.Replace('/', Path.DirectorySeparatorChar)), path, directory));
+                after = page[^1].Path;
+            }
+            var scoped = detailed is null ? null : new SyncProgressCallback<WindowsSyncProgress>(value =>
+            {
+                if (root.Stop.IsCancellationRequested || Volatile.Read(ref _foregroundActive) > 0) return;
+                lock (root.ProgressLock)
+                    detailed.Report(value with { MappingId = root.Mapping.MappingId, MappingGeneration = root.AdmissionGeneration,
+                        Activity = "audit", Work = value.Work with { Stage = SyncProgressStage.Syncing,
+                            TotalItems = root.AuditFiles.Count, CompletedItems = root.AuditDone.Count,
+                            CompletedUnits = root.AuditDone.Count, Revision = root.AuditRevision } });
+            });
+            var result = await service.SyncSelectedAsync(clientId, _roots.Values.Select(value => value.Mapping).ToArray(), connection,
+                new(root.Mapping.MappingId, new(entries.ToArray(), []), true, YieldToChanges: Changed,
+                    EnterMirrorMutation: cancellation => EnterDataAsync(root, exclusive: true, cancellation)), progress, token, scoped);
+            await RecordRecoveryAsync(result, token);
+            if (result.AuditRestartRequired) await _queue!.RequireAuditAsync(root.Mapping.MappingId, token);
+            else if (result.YieldedToChanges || Changed()) { /* pending foreground work keeps the audit obligation */ }
+            else if (result.DeferredFiles != 0)
+                await _queue!.DeferAuditAsync(root.Mapping.MappingId, root.Generation, epoch, WindowsSyncService.LegacyMissingFileGrace, token);
+            else if (await _queue!.CompleteAuditAsync(root.Mapping.MappingId, root.Generation, epoch, PeriodicInterval, token))
+            {
+                root.InitialWork = false;
+                lock (root.NamesLock) root.Names = entries.ToDictionary(entry => WebDavSyncClient.CanonicalPathKey(entry.RelativePath), entry => entry.RelativePath, StringComparer.Ordinal);
+                lock (root.ProgressLock) { root.AuditFiles.Clear(); root.AuditDone.Clear(); root.AuditRevision = 0; }
+                if (root.RearmNative && root.Native is { IsCompleted: true })
+                {
+                    root.RearmNative = false;
+                    root.SubscriptionReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    root.NativeReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    root.Native = Task.Run(() => NativeAsync(root));
+                }
+            }
+            return result;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && root.Stop.IsCancellationRequested) { return null; }
+        finally { root.Finishing = false; }
+    }
+
+    private static async Task<IAsyncDisposable> EnterDataAsync(Root root, bool exclusive, CancellationToken ct)
+    {
+        var permits = exclusive ? 2 : 1;
+        await root.DataAdmission.WaitAsync(ct);
+        var acquired = 0;
+        try
+        {
+            for (; acquired < permits; acquired++) await root.Data.WaitAsync(ct);
+            return new DataLease(root.Data, permits);
+        }
+        catch { if (acquired != 0) root.Data.Release(acquired); throw; }
+        finally { root.DataAdmission.Release(); }
+    }
+    private sealed class DataLease(SemaphoreSlim data, int permits) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() { data.Release(permits); return ValueTask.CompletedTask; }
+    }
+
     private async Task RecordRecoveryAsync(WindowsSyncResult result, CancellationToken ct)
     {
         foreach (var id in result.RecoveryRequiredMappings)
@@ -303,7 +371,10 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             _queue ??= await IncrementalSyncQueue.OpenAsync(Path.Combine(profile.StateDirectory, "incremental-sync", "queue.db"), ct: ct);
             var state = new NeptuneStateStore(Path.Combine(profile.StateDirectory, "neptune.db")); await state.InitializeAsync(ct);
             var mappings = (await state.ListMappingsAsync(ct)).Where(value => value.ClientInstanceId == clientId).ToArray();
-            var confirmed = (await state.ListSyncMappingStatsAsync(clientId, ct)).Select(value => value.MappingId).ToHashSet(StringComparer.Ordinal);
+            var stats = (await state.ListSyncMappingStatsAsync(clientId, ct)).ToDictionary(value => value.MappingId, StringComparer.Ordinal);
+            var confirmed = stats.Keys.ToHashSet(StringComparer.Ordinal);
+            var preferences = new WindowsPreferencesStore(profile.StateDirectory).Read();
+            Volatile.Write(ref _periodicMinutes, preferences.AutomaticVerification ? preferences.VerificationIntervalMinutes : -1);
             var desired = new Dictionary<string, (string Fingerprint, bool Enabled)>(StringComparer.Ordinal);
             var policies = new Dictionary<string, MappingSyncPolicy>(StringComparer.Ordinal);
             foreach (var mapping in mappings)
@@ -314,12 +385,22 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     throw new InvalidOperationException("Synchronization state must remain outside a watched source tree.");
                 var paths = await service.ReadExcludedFoldersAsync(mapping, ct);
                 var policy = new MappingSyncPolicy("legacy", paths); policies.Add(mapping.MappingId, policy);
-                var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-                    clientId + "\n" + Path.GetFullPath(mapping.LocalPath) + "\n" + connection.KernelOrigin + "\n" + connection.RemoteFolder + "\n" + policy.Hash)));
+                // Credential rotation changes the remote scope even when its
+                // human-facing folder and Kernel URL remain the same. Only the
+                // digest is persisted; tokens never enter the queue database.
+                var fingerprint = Convert.ToHexStringLower(SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    clientId, source = Path.GetFullPath(mapping.LocalPath), origin = connection.KernelOrigin.AbsoluteUri,
+                    connection.RemoteFolder, connection.KernelCredentialKind, connection.KernelToken, connection.SaturnToken, policy.Hash
+                })));
                 desired.Add(mapping.MappingId, (fingerprint, mapping.Enabled));
             }
             await _queue.ConfigureAsync(desired, ct);
             var queueRoots = await _queue.RootsAsync(ct);
+            foreach (var root in queueRoots.Where(root => root.Enabled))
+                if (stats.TryGetValue(root.MappingId, out var prior))
+                    await _queue.SetPeriodicAuditDueAsync(root.MappingId, root.Generation,
+                        PeriodicInterval is { } interval ? (prior.LastSuccessfulSyncAt + interval).ToUnixTimeMilliseconds() : long.MaxValue, ct);
             foreach (var old in _roots.ToArray())
             {
                 var current = queueRoots.SingleOrDefault(value => value.MappingId == old.Key);
@@ -353,7 +434,10 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         if (root.Stop.IsCancellationRequested) return;
         var path = (name ?? "").Replace('\\', '/');
         if (root.Policy.Excludes(path)) return;
-        if (!_events.Writer.TryWrite((root.Mapping.MappingId, root.Generation, path))) _overflow[root.Mapping.MappingId] = 1;
+        Interlocked.Increment(ref root.ObservationRevision);
+        Interlocked.Increment(ref root.PendingObservations);
+        if (!_events.Writer.TryWrite((root.Mapping.MappingId, root.Generation, path)))
+        { _overflow[root.Mapping.MappingId] = 1; Interlocked.Decrement(ref root.PendingObservations); }
     }
     private void StartWatcher(Root root)
     {
@@ -376,15 +460,21 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             {
                 var changed = false;
                 var paths = new Dictionary<(string, long), HashSet<string>>();
+                var observations = new Dictionary<(string, long), int>();
                 for (var index = 0; index < 256 && _events.Reader.TryRead(out var item); index++)
                 {
                     if (!paths.TryGetValue((item.Id, item.Generation), out var set)) paths.Add((item.Id, item.Generation), set = new(StringComparer.Ordinal));
                     set.Add(item.Path);
+                    observations[(item.Id, item.Generation)] = observations.GetValueOrDefault((item.Id, item.Generation)) + 1;
                 }
                 foreach (var (key, set) in paths)
                 {
                     await _queue!.EnqueueAsync(key.Item1, key.Item2, set.ToArray(), ct: _stop.Token); changed = true;
-                    if (_roots.TryGetValue(key.Item1, out var root)) lock (root.ProgressLock) foreach (var path in set) root.AuditDone.Remove(path);
+                    if (_roots.TryGetValue(key.Item1, out var root) && root.Generation == key.Item2)
+                    {
+                        Interlocked.Add(ref root.PendingObservations, -observations[key]);
+                        lock (root.ProgressLock) foreach (var path in set) root.AuditDone.Remove(path);
+                    }
                 }
                 foreach (var id in _overflow.Keys)
                     if (_overflow.TryRemove(id, out _)) { await _queue!.RequireAuditAsync(id, _stop.Token); changed = true; }
@@ -423,10 +513,16 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             {
                 var clean = await journal.TransferAsync(async (paths, ct) =>
                 {
+                    var relevant = paths.Any(path => !root.Policy.Excludes(path));
+                    if (relevant) { Interlocked.Increment(ref root.PendingObservations); Interlocked.Increment(ref root.ObservationRevision); }
+                    try
+                    {
                     var saved = await _queue!.EnqueueAsync(root.Mapping.MappingId, root.Generation, paths.Where(path => !root.Policy.Excludes(path)).ToArray(), ct: ct);
                     if (saved) lock (root.ProgressLock) foreach (var path in paths) root.AuditDone.Remove(path);
                     if (saved && paths.Count > 0) { Interlocked.Increment(ref _urgent); service.NotifyIncrementalWork(); }
                     return saved;
+                    }
+                    finally { if (relevant) Interlocked.Decrement(ref root.PendingObservations); }
                 }, root.Stop.Token);
                 if (!clean)
                 {

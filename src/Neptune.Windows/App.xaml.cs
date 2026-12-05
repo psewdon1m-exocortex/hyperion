@@ -52,7 +52,17 @@ public partial class App : System.Windows.Application
             catch(Exception error){try{await WindowsProfileCommands.WriteJsonAsync(WindowsProfileCommands.Required(e.Args,"--output"),new{status="failed",code=error.GetType().Name,message=error.Message});}catch(Exception reportError){System.Diagnostics.Debug.WriteLine(reportError.GetType().Name);}finally{Shutdown(1);}}
             return;
         }
-        new MainWindow(profile).Show();
+        try
+        {
+            var controller = await Desktop.DesktopSyncController.OpenAsync(profile);
+            var window = new Desktop.DesktopWindow(controller);
+            MainWindow = window; window.Show();
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(error.Message, "Neptune profile needs attention", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

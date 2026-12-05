@@ -1,0 +1,128 @@
+{
+  "schema": "neptune.desktop-approved-inputs.v1",
+  "sourceThread": "01a241e6-1ea0-75e0-9ab0-5a08cb4eca87",
+  "sourceBuild": "release-log-actions/FileSync.exe",
+  "scope": "Approved visual shell and licensed fonts. DemoModel, simulated engine/store, prototype Program and Verification are not imported. Service binding and shipping acceptance remain required.",
+  "files": [
+    {
+      "source": "DemoWindow.cs",
+      "bytes": 18163,
+      "sha256": "b0d4f53c783d924174ab9b5f38e423aa2140206942b9513b2ee0ad9744320dde",
+      "destination": "src/Neptune.Windows/Desktop/DesktopWindow.cs"
+    },
+    {
+      "source": "Pages.cs",
+      "bytes": 20522,
+      "sha256": "0195b747627340d47257c086dc17f5b2d84c128df2caf7f7f38883cb395bbc9a",
+      "destination": "src/Neptune.Windows/Desktop/Pages.cs"
+    },
+    {
+      "source": "Dialogs.cs",
+      "bytes": 8647,
+      "sha256": "5e5f1bd79abc7e0a903bf3e504addd4250b17b8b7bc021d153922a771274e6ef",
+      "destination": "src/Neptune.Windows/Desktop/Dialogs.cs"
+    },
+    {
+      "source": "CardRail.cs",
+      "bytes": 3498,
+      "sha256": "69199a92d730e0745c0b5fd270f2f00876ced119139d4ef282afb40413b98890",
+      "destination": "src/Neptune.Windows/Desktop/CardRail.cs"
+    },
+    {
+      "source": "Editorial.cs",
+      "bytes": 6687,
+      "sha256": "37b78862108b6ed02a283fbf11afd9b231ae5b6ac2e4e3b9ed143f0ffc0c0164",
+      "destination": "src/Neptune.Windows/Desktop/Editorial.cs"
+    },
+    {
+      "source": "Palette.cs",
+      "bytes": 17393,
+      "sha256": "ab7b22f6e95d140244f5396328acef1aec368849388e0c307cb96e38ba4269ad",
+      "destination": "src/Neptune.Windows/Desktop/Palette.cs"
+    },
+    {
+      "source": "SolarSystem.cs",
+      "bytes": 4436,
+      "sha256": "dc83850fb9673d2e2c08c5ec7d8c317551deba910b84919fca74b30c8c1d3455",
+      "destination": "src/Neptune.Windows/Desktop/SolarSystem.cs"
+    },
+    {
+      "source": "Typography.cs",
+      "bytes": 635,
+      "sha256": "9b32b6d6cd4b79393a6029d6d5714f6b63cb1c6fc5a85166e6a74e50cc10ce72",
+      "destination": "src/Neptune.Windows/Desktop/Typography.cs"
+    },
+    {
+      "source": "Assets/Fonts/ArchivoBlack/ArchivoBlack-Regular.ttf",
+      "bytes": 90988,
+      "sha256": "dd9a89a019b4849f66ab75455fe7bdf931311042cbb0f0f97acc061539703180",
+      "destination": "src/Neptune.Windows/Assets/Fonts/ArchivoBlack/ArchivoBlack-Regular.ttf"
+    },
+    {
+      "source": "Assets/Fonts/ArchivoBlack/OFL.txt",
+      "bytes": 4492,
+      "sha256": "3173acd82f8c6159b5b1037b539fcbd4edff68e65c2ea8b9412b5a5ca97b08ff",
+      "destination": "src/Neptune.Windows/Assets/Fonts/ArchivoBlack/OFL.txt"
+    },
+    {
+      "source": "Assets/Fonts/FONT-LICENSES.txt",
+      "bytes": 18072,
+      "sha256": "8d849a50b436e10ecfbc335e8113764d254b298914f123f9995c2f6c988885cd",
+      "destination": "src/Neptune.Windows/Assets/Fonts/FONT-LICENSES.txt"
+    },
+    {
+      "source": "Assets/Fonts/IBMPlexMono/IBMPlexMono-Regular.ttf",
+      "bytes": 135580,
+      "sha256": "6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46",
+      "destination": "src/Neptune.Windows/Assets/Fonts/IBMPlexMono/IBMPlexMono-Regular.ttf"
+    },
+    {
+      "source": "Assets/Fonts/IBMPlexMono/IBMPlexMono-SemiBold.ttf",
+      "bytes": 140216,
+      "sha256": "d3c38e55c78f5b0f28009fddba4834ec503278936a5986032424c9bd2d23aa46",
+      "destination": "src/Neptune.Windows/Assets/Fonts/IBMPlexMono/IBMPlexMono-SemiBold.ttf"
+    },
+    {
+      "source": "Assets/Fonts/IBMPlexMono/OFL.txt",
+      "bytes": 4456,
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+      "destination": "src/Neptune.Windows/Assets/Fonts/IBMPlexMono/OFL.txt"
+    },
+    {
+      "source": "Assets/Fonts/InstrumentSerif/InstrumentSerif-Regular.ttf",
+      "bytes": 70012,
+      "sha256": "498efd461f6ddfcb7a111bf9a565709d2085d48201d501ead960d93e84ffbb88",
+      "destination": "src/Neptune.Windows/Assets/Fonts/InstrumentSerif/InstrumentSerif-Regular.ttf"
+    },
+    {
+      "source": "Assets/Fonts/InstrumentSerif/OFL.txt",
+      "bytes": 4405,
+      "sha256": "129ed7618959716959f2941fdd5b49e0ad6e6c1d78726761786a00253d865521",
+      "destination": "src/Neptune.Windows/Assets/Fonts/InstrumentSerif/OFL.txt"
+    },
+    {
+      "source": "Assets/Fonts/Inter/Inter-Bold.ttf",
+      "bytes": 420428,
+      "sha256": "288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f",
+      "destination": "src/Neptune.Windows/Assets/Fonts/Inter/Inter-Bold.ttf"
+    },
+    {
+      "source": "Assets/Fonts/Inter/Inter-Regular.ttf",
+      "bytes": 411640,
+      "sha256": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
+      "destination": "src/Neptune.Windows/Assets/Fonts/Inter/Inter-Regular.ttf"
+    },
+    {
+      "source": "Assets/Fonts/Inter/Inter-SemiBold.ttf",
+      "bytes": 419744,
+      "sha256": "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3",
+      "destination": "src/Neptune.Windows/Assets/Fonts/Inter/Inter-SemiBold.ttf"
+    },
+    {
+      "source": "Assets/Fonts/Inter/LICENSE.txt",
+      "bytes": 4380,
+      "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+      "destination": "src/Neptune.Windows/Assets/Fonts/Inter/LICENSE.txt"
+    }
+  ]
+}

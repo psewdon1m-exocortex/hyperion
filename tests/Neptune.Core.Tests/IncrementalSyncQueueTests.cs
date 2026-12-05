@@ -5,6 +5,30 @@ namespace Neptune.Core.Tests;
 public sealed class IncrementalSyncQueueTests
 {
     [Fact]
+    public async Task OptionalPeriodicAuditCannotSuppressMandatoryAuditOrDeferredPathDeadline()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Combine(Path.GetTempPath(), "neptune-inc-policy-" + Guid.NewGuid().ToString("N"), "queue.db");
+        await using var queue = await IncrementalSyncQueue.OpenAsync(path, ct: ct);
+        await queue.ConfigureAsync(new Dictionary<string, (string, bool)> { ["one"] = ("source", true) }, ct);
+        Assert.False(await queue.SetPeriodicAuditDueAsync("one", 1, long.MaxValue, ct));
+        var epoch = await queue.BeginAuditAsync("one", 1, ct);
+        await queue.FinishAuditBuildAsync("one", 1, epoch, ct);
+        Assert.True(await queue.CompleteAuditAsync("one", 1, epoch, null, ct));
+        Assert.Equal(long.MaxValue, await queue.NextDueAsync(ct));
+        var due = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeMilliseconds();
+        Assert.True(await queue.SetPeriodicAuditDueAsync("one", 1, due, ct));
+        Assert.Equal(due, await queue.NextDueAsync(ct));
+        await queue.RequireAuditAsync("one", ct);
+        Assert.False(await queue.SetPeriodicAuditDueAsync("one", 1, long.MaxValue, ct));
+        await queue.EnqueueAsync("one", 1, ["retry"], ct: ct);
+        var item = Assert.Single(await queue.PeekAsync(ct: ct));
+        await queue.DeferAsync(item, TimeSpan.FromSeconds(30), ct);
+        Assert.InRange((await queue.NextDueAsync(ct))!.Value, DateTimeOffset.UtcNow.AddSeconds(25).ToUnixTimeMilliseconds(), DateTimeOffset.UtcNow.AddSeconds(31).ToUnixTimeMilliseconds());
+        Assert.True(Assert.Single(await queue.RootsAsync(ct)).AuditRequired);
+    }
+
+    [Fact]
     public async Task RecoveryRequiredRootStaysDurableAndVisibleWhileNeighborCanRun()
     {
         var ct = TestContext.Current.CancellationToken;

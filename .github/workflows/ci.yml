@@ -132,6 +132,8 @@ jobs:
             ${{ runner.temp }}/package3-native-volume/*.log
           if-no-files-found: error
           retention-days: 14
+      - name: Check real desktop profile binding and in-memory WPF layout
+        run: dotnet test tests/Neptune.Windows.Tests/Neptune.Windows.Tests.csproj -c Release --logger trx --results-directory artifacts/test-results
       - name: Preserve qualification Windows test results
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
