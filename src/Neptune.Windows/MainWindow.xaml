@@ -72,7 +72,7 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" FontSize="16" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <CheckBox Grid.Column="1" Content="Mirror" Tag="{Binding}" IsChecked="{Binding IsEnabled, Mode=OneWay}" Checked="MappingEnabled_Changed" Unchecked="MappingEnabled_Changed" />
+                                        <CheckBox Grid.Column="1" Content="Mirror" Tag="{Binding}" IsEnabled="{Binding CanConfigure}" IsChecked="{Binding IsEnabled, Mode=OneWay}" Checked="MappingEnabled_Changed" Unchecked="MappingEnabled_Changed" />
                                     </Grid>
                                     <TextBlock Grid.Row="1" Margin="0,2,0,8" Text="{Binding LocalPath}" Foreground="{DynamicResource White80Brush}" FontSize="10" TextWrapping="Wrap" />
                                     <Grid Grid.Row="2" Margin="0,0,0,8">
@@ -85,7 +85,7 @@
                                         <TextBlock Text="{Binding FileCountLabel}" Foreground="{DynamicResource White80Brush}" VerticalAlignment="Center" />
                                         <Button Grid.Column="1" Content="Exclude…" ToolTip="Choose folders that will not be synchronized" Tag="{Binding}" Click="ExcludedFolders_Click" />
                                         <Button Grid.Column="2" Content="Review" Tag="{Binding}" Click="ReviewMapping_Click" />
-                                        <Button Grid.Column="3" Content="Remove" Tag="{Binding}" Click="Remove_Click" Style="{StaticResource DangerButtonStyle}" />
+                                        <Button Grid.Column="3" Content="Remove" Tag="{Binding}" IsEnabled="{Binding CanConfigure}" Click="Remove_Click" Style="{StaticResource DangerButtonStyle}" />
                                     </Grid>
                                 </Grid>
                             </DataTemplate>

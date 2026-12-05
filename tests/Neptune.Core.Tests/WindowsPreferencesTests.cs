@@ -6,6 +6,34 @@ namespace Neptune.Core.Tests;
 public sealed class WindowsPreferencesTests
 {
     [Fact]
+    public void ViewPreferenceChangesRetainUnrecognizedFieldsAndRejectDamagedOriginal()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "neptune-preferences-forward-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "preferences.json");
+        try
+        {
+            File.WriteAllText(path, """{"Theme":"light","SynchronizationEnabled":false,"MinimumFreeDiskBytes":123,"SmallBatchMappings":["retained"],"FuturePolicy":{"mode":42}}""");
+            var store = new WindowsPreferencesStore(directory);
+            var current = store.ReadForUpdate();
+            Assert.True(current.SynchronizeSaturnPalette);
+            store.Write(current with { AutomaticVerification = false, VerificationIntervalMinutes = 5 });
+            using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path));
+            Assert.Equal(42, saved.RootElement.GetProperty("FuturePolicy").GetProperty("mode").GetInt32());
+            Assert.Equal(123, store.Read().MinimumFreeDiskBytes);
+            Assert.Equal(new[] { "retained" }, store.Read().SmallBatchMappings);
+            Assert.False(store.Read().AutomaticVerification);
+            foreach (var invalid in new[] { "{bad-json", "{\"Theme\":\"future\"}", "{\"Theme\":\"dark\",\"VerificationIntervalMinutes\":0}" })
+            {
+                File.WriteAllText(path, invalid);
+                Assert.ThrowsAny<Exception>(() => store.ReadForUpdate());
+                Assert.Equal(invalid, File.ReadAllText(path));
+            }
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Fact]
     public void PreferencesPersistThemeAndGlobalSynchronizationState()
     {
         var directory = Path.Combine(Path.GetTempPath(), "neptune-preferences-" + Guid.NewGuid().ToString("N"));

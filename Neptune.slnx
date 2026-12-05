@@ -5,6 +5,7 @@
     <Project Path="src/Neptune.Windows/Neptune.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Neptune.Windows.Tests/Neptune.Windows.Tests.csproj" />
     <Project Path="tests/Neptune.Core.Tests/Neptune.Core.Tests.csproj" />
     <Project Path="tests/Neptune.Stage3.NativeHelper/Neptune.Stage3.NativeHelper.csproj" />
   </Folder>

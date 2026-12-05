@@ -27,7 +27,11 @@ public partial class MainWindow
     }
     private void RenderProgress(WindowsSyncProgress progress)
     {
+        if (progress.MappingId is { } mappingId && (!_mappings.Any(item => item.Mapping.MappingId == mappingId && item.IsEnabled && item.CanConfigure)
+            || progress.MappingGeneration != _ownedSyncService!.MappingGeneration(mappingId))) return;
         _currentProgress=progress;var display=_progressDisplay.Update(progress);
+        if (progress.MappingId is not null && _ownedSyncService?.HasIncrementalScheduler == true)
+            FooterStatus.Text = progress.Work.CurrentPath is { } path ? $"{display.Title} · {path}" : display.Title;
         SyncProgressPanel.Visibility=Visibility.Visible;
         SyncStageText.Text=display.Title;SyncStageText.ToolTip=display.Title;
         SyncPercentText.Text=display.PercentText;SyncCountText.Text=display.Detail;SyncEtaText.Text=display.Eta;

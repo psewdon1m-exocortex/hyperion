@@ -3,10 +3,15 @@ using Neptune.Core;
 
 namespace Neptune.Windows;
 
-public sealed record WindowsSyncProgress(string? MappingName,int MappingIndex,int MappingCount,SyncWorkProgressSnapshot Work);
+public sealed record WindowsSyncProgress(string? MappingName,int MappingIndex,int MappingCount,SyncWorkProgressSnapshot Work)
+{
+    public string? MappingId { get; init; }
+    public long MappingGeneration { get; init; }
+    public string? Activity { get; init; }
+}
 
 internal sealed class WindowsSyncProgressReporter(IProgress<string>? text,IProgress<WindowsSyncProgress> target,
-    string? mapping=null,int index=0,int count=0):IProgress<string>,IProgress<SyncWorkProgressSnapshot>
+    string? mapping=null,int index=0,int count=0,string? mappingId=null,long generation=0):IProgress<string>,IProgress<SyncWorkProgressSnapshot>
 {
     private readonly IProgress<string>? _text=text;
     private readonly IProgress<WindowsSyncProgress> _target=target;
@@ -28,10 +33,10 @@ internal sealed class WindowsSyncProgressReporter(IProgress<string>? text,IProgr
     public void Report(SyncWorkProgressSnapshot value)
     {
         lock(_gate){var now=Stopwatch.GetTimestamp();if(_stage==value.Stage&&_lastWork!=0&&Stopwatch.GetElapsedTime(_lastWork,now)<TimeSpan.FromMilliseconds(250))return;_lastWork=now;_stage=value.Stage;}
-        try{_target.Report(new(mapping,index,count,value));}catch{}
+        try{_target.Report(new(mapping,index,count,value){MappingId=mappingId,MappingGeneration=generation});}catch{}
     }
-    internal static IProgress<string>? ForMapping(IProgress<string>? progress,string name,int index,int count)
-        =>progress is WindowsSyncProgressReporter p?new WindowsSyncProgressReporter(p._text,p._target,name,index,count):progress;
+    internal static IProgress<string>? ForMapping(IProgress<string>? progress,string name,int index,int count,string? mappingId=null,long generation=0)
+        =>progress is WindowsSyncProgressReporter p?new WindowsSyncProgressReporter(p._text,p._target,name,index,count,mappingId,generation):progress;
     internal static void Send(IProgress<string>? progress,SyncWorkProgressSnapshot value)
     {if(progress is IProgress<SyncWorkProgressSnapshot> detailed)try{detailed.Report(value);}catch{}}
 }

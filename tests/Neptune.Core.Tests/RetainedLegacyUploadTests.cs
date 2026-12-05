@@ -10,6 +10,48 @@ namespace Neptune.Core.Tests;
 
 public sealed class RetainedLegacyUploadTests
 {
+    [Fact]
+    public async Task DifferentOriginalsUploadInParallelWhileSameTargetRemainsExclusive()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var directory = Path.Combine(Path.GetTempPath(), "neptune-retained-parallel-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+        var root = new Uri("https://saturn.test/dav/sync/fixture/");
+        var first = Path.Combine(directory, "first.md"); var second = Path.Combine(directory, "second.md");
+        await File.WriteAllTextAsync(first, "first", ct); await File.WriteAllTextAsync(second, "second", ct);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var http = new HttpClient(new Handler(async request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Head)
+            {
+                if (path.EndsWith("/first.md", StringComparison.Ordinal)) { entered.TrySetResult(); await release.Task.WaitAsync(ct); }
+                return new(HttpStatusCode.NotFound);
+            }
+            Assert.Equal(HttpMethod.Put, request.Method);
+            var bytes = await request.Content!.ReadAsByteArrayAsync(ct);
+            var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            var response = new HttpResponseMessage(HttpStatusCode.Created); response.Headers.ETag = new($"\"sha256-{digest}\""); return response;
+        }));
+        var state = new NeptuneStateStore(Path.Combine(directory, "state.db")); await state.InitializeAsync(ct);
+        WebDavSyncClient Client() => new(http, state) { RetainedOriginalsDirectory = Path.Combine(directory, "originals") };
+        var upload = Client().UploadAsync(root, "fixture", "first.md", first, ct);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            using var sameStop = CancellationTokenSource.CreateLinkedTokenSource(ct); sameStop.CancelAfter(TimeSpan.FromMilliseconds(100));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Client().UploadAsync(root, "fixture", "first.md", first, sameStop.Token));
+            await Client().UploadAsync(root, "fixture", "second.md", second, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
+            Assert.False(upload.IsCompleted);
+            Assert.Single(Directory.GetFiles(Path.Combine(directory, "originals"), "*.bin"));
+            await File.WriteAllTextAsync(first, "editor remains free", ct);
+        }
+        finally { release.TrySetResult(); await upload; }
+        Assert.Empty(Directory.GetFiles(Path.Combine(directory, "originals"), "*.bin"));
+        Assert.Single(Directory.GetFiles(Path.Combine(directory, "originals"), "*.lock"));
+        Assert.Equal("editor remains free", await File.ReadAllTextAsync(first, ct));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

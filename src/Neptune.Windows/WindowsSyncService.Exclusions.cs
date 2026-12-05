@@ -28,6 +28,7 @@ public sealed partial class WindowsSyncService
         await _syncGate.WaitAsync(ct);
         try
         {
+            await JoinSelectedDataAsync(ct);
             ObjectDisposedException.ThrowIf(_disposed, this);
             var previous = FolderExclusions.Read(mapping) ?? (_guardedSessions.TryGetValue(mapping.MappingId, out var current)
                 ? (await current.ReadPolicyAsync(ct)).ExcludedPrefixes.ToArray()

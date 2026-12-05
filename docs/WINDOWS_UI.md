@@ -1,3 +1,44 @@
+# Neptune Windows UI contract — 0.2.0
+
+The approved Dev File Sync design replaces the previous portrait interface.
+Its frozen source/font provenance is recorded in `desktop-ui-source.json`.
+The application starts `DesktopWindow` with `DesktopSyncController`; prototype
+DemoEngine, sample profiles, fake counters and timer-based transfers are absent.
+
+The main window is a frameless square-corner 900 × 675 (4:3) shell, bounded by
+the working area. It has English Overview, Folders, Activity and Settings pages,
+bottom navigation cards, a live synchronization action, embedded OFL fonts,
+dark grain/light themes, connection accent, visible keyboard focus and named
+icon controls. Connection dialogs use password masking and ordinary TLS checks.
+
+Every control calls the actual profile/service API. Folders can be added,
+paused and removed during background verification. Confirmed counts come from
+stored successful mapping statistics; no initial sample counts are displayed.
+A removed folder keeps local and server files. Exclusions retain their existing
+whole-segment policy and concurrent-edit guard. Review exposes guarded conflicts,
+quarantine recovery and the existing per-mapping negotiated-batch preference.
+
+Foreground changes and low-priority verification have distinct progress. Unknown
+totals stay indeterminate. Whole-audit counters do not restart at each batch;
+callbacks are fenced by run and mapping generation. Read-only final traversal
+also permits foreground work; cleanup mutations serialize against same-root
+uploads and yield their old plan when newer work arrives.
+
+Periodic verification is optional (5/15/30 minutes after completion); mandatory
+startup/recovery audits remain required. Stop joins work and keeps unresolved
+originals. Closing can keep the profile in the tray; Exit drains it. Sign-in
+startup is per profile. Signed update/checkpoint/backup paths remain in use.
+Existing SQLite, DPAPI connection, identity and exclusions remain authoritative.
+`desktop-view.json` stores only view options and bounded activity; unknown future
+fields are retained and invalid state is refused without resetting the profile.
+
+Acceptance requires real profile/lifecycle and in-memory WPF layout tests in
+Windows CI, then interactive inspection of the **new** shell and a signed
+isolated-account upgrade. In-memory tests do not replace desktop acceptance.
+The historical portrait assertions below are superseded, not new UI PASS.
+
+## Historical interface before 0.2.0
+
 # Neptune Windows UI contract
 
 The workspace-wide Part 00 and Part 01 documents remain normative. This file records the Neptune-specific composition requested by the operator on 2026-10-05.

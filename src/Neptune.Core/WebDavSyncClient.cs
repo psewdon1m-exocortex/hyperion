@@ -12,14 +12,18 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
 {
     public WebDavSyncClient(HttpClient httpClient, NeptuneStateStore? state = null) : this(httpClient, state, null) { }
     public string? RetainedOriginalsDirectory { get; init; }
+    public string? RetainedOriginalOwner { get; set; }
     public IProgress<UploadTransferProgress>? TransferProgress { get; set; }
     private void ReportTransfer(long received,long total,bool initial=false)
     { if(TransferProgress is { } progress)try{progress.Report(new(received,total,initial));}catch{ /* Display observers cannot change publication semantics. */ } }
     public async Task RecoverRetainedUploadsAsync(Uri namespaceRoot, string token, CancellationToken ct, Func<Uri, bool>? mayRecover = null,
-        IProgress<Uri>? recoveryProgress = null)
+        IProgress<Uri>? recoveryProgress = null, Func<Uri, bool>? includeTarget = null)
     {
         if (RetainedOriginalsDirectory is not { } directory) return;
-        var pending = RetainedLegacyUpload.Pending(directory, UploadScope(namespaceRoot, token), namespaceRoot).ToArray();
+        // Partition recovery by an admitted mapping lease. Originals outside
+        // that lease remain intact and continue to block a writer upgrade.
+        var pending = RetainedLegacyUpload.Pending(directory, UploadScope(namespaceRoot, token), namespaceRoot)
+            .Where(target => includeTarget is null || includeTarget(target)).ToArray();
         if (mayRecover is not null && pending.Any(target => !mayRecover(target)))
             throw new InvalidOperationException("An excluded folder has an unfinished upload. Its original bytes and operation are retained. Restore the previous exclusions to recover it before changing this folder's policy.");
         foreach (var target in pending)
@@ -27,6 +31,30 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
             // Observing recovery must not change the retained operation's outcome.
             if (recoveryProgress is not null) try { recoveryProgress.Report(target); } catch { }
             await UploadTargetAsync(target, token, "", ct);
+        }
+    }
+
+    public bool HasRetainedUploads(Uri namespaceRoot, string token)
+        => RetainedOriginalsDirectory is { } directory
+            && RetainedLegacyUpload.Pending(directory, UploadScope(namespaceRoot, token), namespaceRoot).Any();
+
+    public bool HasAnyRetainedOriginals() => RetainedOriginalsDirectory is { } directory && RetainedLegacyUpload.HasAny(directory);
+    public bool HasUnboundRetainedOriginals(Uri root, string token)
+        => RetainedOriginalsDirectory is { } directory && RetainedLegacyUpload.Inventory(directory)
+            .Any(record => record.Owner is null && record.Scope == UploadScope(root, token) && root.IsBaseOf(new Uri(record.Target)));
+    public bool HasForeignCredentialOriginals(Uri namespaceRoot, Uri mappingRoot, string token)
+        => RetainedOriginalsDirectory is { } directory && RetainedLegacyUpload.Inventory(directory)
+            .Any(record => record.Scope != UploadScope(namespaceRoot, token) && mappingRoot.IsBaseOf(new Uri(record.Target)));
+
+    public void RequireRetainedOriginalOwner(Uri mappingRoot, string token)
+    {
+        if (RetainedOriginalsDirectory is not { } directory) return;
+        foreach (var record in RetainedLegacyUpload.Inventory(directory).Where(record => mappingRoot.IsBaseOf(new Uri(record.Target))))
+        {
+            if (record.Scope != UploadScope(mappingRoot, token))
+                throw new LegacyOriginalOwnershipException("An original upload belongs to an earlier device credential; its operation must be reviewed before this folder can write again.");
+            if (record.Owner != RetainedOriginalOwner)
+                throw new LegacyOriginalOwnershipException("This Saturn folder retains an original from a retired or different mapping. Its bytes and operation are preserved; review the original before reusing the folder.");
         }
     }
 
@@ -154,7 +182,7 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         if (RetainedOriginalsDirectory is { } directory)
         {
             if (state is null) throw new InvalidOperationException("Retained legacy uploads require durable checkpoint storage.");
-            await using var original = await RetainedLegacyUpload.OpenAsync(directory, UploadScope(target, token), target, localPath, expectedSha256, cancellationToken);
+            await using var original = await RetainedLegacyUpload.OpenAsync(directory, UploadScope(target, token), target, localPath, expectedSha256, cancellationToken, RetainedOriginalOwner);
             var confirmed = await UploadSealedAsync(target, token, original.Content, original.Sha256, original, cancellationToken);
             await original.ConfirmAsync();
             return confirmed;
@@ -334,10 +362,12 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         return value;
     }
 
-    public async Task<int> MirrorAsync(Uri mappingRoot, string token, IReadOnlySet<string> localFiles, IReadOnlySet<string> localDirectories, bool protectMassDeletion = true, CancellationToken cancellationToken = default, MappingSyncPolicy? policy = null)
+    public async Task<int> MirrorAsync(Uri mappingRoot, string token, IReadOnlySet<string> localFiles, IReadOnlySet<string> localDirectories, bool protectMassDeletion = true, CancellationToken cancellationToken = default, MappingSyncPolicy? policy = null,
+        Func<bool>? yieldToChanges = null, Func<CancellationToken, Task<IAsyncDisposable>>? enterMutation = null)
     {
         policy?.Validate();
-        var remote = await EnumerateAsync(mappingRoot, token, "", cancellationToken, policy);
+        if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
+        var remote = await EnumerateAsync(mappingRoot, token, "", cancellationToken, policy, yieldToChanges);
         var localFileKeys = localFiles.Select(CanonicalPathKey).ToHashSet(StringComparer.Ordinal);
         var localDirectoryKeys = localDirectories.Select(CanonicalPathKey).ToHashSet(StringComparer.Ordinal);
         var removedFiles = remote.Where(value => !value.IsCollection && !localFileKeys.Contains(CanonicalPathKey(value.RelativePath))).ToArray();
@@ -348,9 +378,17 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         if (protectMassDeletion && removed > 20 && removed * 4 > Math.Max(1, remote.Count))
             throw new InvalidOperationException($"Mirror deletion guard stopped removal of {removed} out of {remote.Count} remote entries.");
         foreach (var entry in removedFiles)
+        {
+            await using var mutation = enterMutation is null ? null : await enterMutation(cancellationToken);
+            if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
             await DeleteAsync(entry.Uri, token, cancellationToken);
+        }
         foreach (var entry in removedDirectories)
+        {
+            await using var mutation = enterMutation is null ? null : await enterMutation(cancellationToken);
+            if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
             await DeleteAsync(entry.Uri, token, cancellationToken);
+        }
         return removed;
     }
 
@@ -389,6 +427,16 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
                 // once, starting below the caller's root; never recreate a root.
             }
         }
+    }
+
+    // Same short-lived, credential/root-scoped cache as a successful MKCOL or
+    // PROPFIND. A read observation never grants upload authority or CAS rights.
+    public void ObserveExistingDirectory(Uri root, string token, string relativePath)
+    {
+        var target = EnsureSlash(RelativeTargetUri(root, relativePath));
+        long generation;
+        lock (_collectionCacheLock) generation = _collectionCacheGeneration;
+        CacheCollection(CollectionScope(root, token) + target.AbsoluteUri, generation);
     }
 
     private async Task EnsureCollectionAsync(Uri target, string scope, string token, CancellationToken cancellationToken)
@@ -560,7 +608,7 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         return new UTF8Encoding(false, true).GetString(output.GetBuffer(), 0, checked((int)output.Length));
     }
 
-    private async Task<IReadOnlyList<RemoteEntry>> EnumerateAsync(Uri directory, string token, string prefix, CancellationToken cancellationToken, MappingSyncPolicy? policy = null)
+    private async Task<IReadOnlyList<RemoteEntry>> EnumerateAsync(Uri directory, string token, string prefix, CancellationToken cancellationToken, MappingSyncPolicy? policy = null, Func<bool>? yieldToChanges = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(15));
@@ -572,6 +620,7 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
         XNamespace dav = "DAV:";
         while (pending.Count > 0)
         {
+            if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
             var next = pending.Dequeue();
             if (next.Depth >= 64) throw new InvalidDataException("WebDAV tree exceeds its depth limit.");
             using var requestDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
@@ -581,6 +630,7 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, NeptuneState
             request.Headers.TryAddWithoutValidation("Depth", "1");
             using var response = await SyncHttpPolicy.SendAsync(httpClient, request, HttpCompletionOption.ResponseHeadersRead, requestDeadline.Token);
             await NetworkFailure.EnsureLegacySuccessAsync(response, requestDeadline.Token);
+            if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
             using var text = new StringReader(await ReadBoundedTextAsync(response.Content, 8 * 1024 * 1024, requestDeadline.Token));
             using var reader = XmlReader.Create(text, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 8 * 1024 * 1024 });
             var xml = XDocument.Load(reader);

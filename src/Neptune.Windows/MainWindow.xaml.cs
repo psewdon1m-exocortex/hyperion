@@ -17,6 +17,7 @@ public sealed class MappingViewModel(SyncMapping mapping) : INotifyPropertyChang
     public string DisplayName => Path.GetFileName(Mapping.LocalPath.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } name ? name : Mapping.LocalPath;
     public string LocalPath => Mapping.LocalPath;
     public bool IsEnabled => Mapping.Enabled;
+    public bool CanConfigure { get; private set; } = true;
     public long MirroredBytes { get; private set; }
     public int MirroredFiles { get; private set; }
     public DateTimeOffset? LastSuccessfulSyncAt { get; private set; }
@@ -25,6 +26,12 @@ public sealed class MappingViewModel(SyncMapping mapping) : INotifyPropertyChang
     public string LastSyncLabel => LastSuccessfulSyncAt is { } value ? $"confirmed {value.LocalDateTime:g}" : "not synchronized";
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void SetConfiguring(bool changing)
+    {
+        CanConfigure = !changing;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanConfigure)));
+    }
 
     public void SetEnabled(bool enabled)
     {
@@ -270,7 +277,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void GlobalSync_Changed(object sender, RoutedEventArgs e)
+    private async void GlobalSync_Changed(object sender, RoutedEventArgs e)
     {
         if (_changingPreferences) return;
         var enabled = GlobalSyncToggle.IsChecked == true;
@@ -279,7 +286,14 @@ public partial class MainWindow : Window
         {
             _preferences = _preferences with { SynchronizationEnabled = enabled };
             _preferencesStore.Write(_preferences);
-            if (!enabled) _syncCancellation?.Cancel();
+            if (!enabled)
+            {
+                _syncCancellation?.Cancel();
+                GlobalSyncToggle.IsEnabled = false;
+                try { await _ownedSyncService!.PauseAndCheckpointAsync(); }
+                finally { GlobalSyncToggle.IsEnabled = true; }
+            }
+            else _ownedSyncService?.ResumeAdmission();
             RefreshWatchers();
             UpdateSummary();
             FooterStatus.Text = enabled ? "Synchronization enabled" : "Synchronization paused for this profile";
@@ -302,10 +316,14 @@ public partial class MainWindow : Window
         if (sender is not System.Windows.Controls.CheckBox { Tag: MappingViewModel item } toggle) return;
         var enabled = toggle.IsChecked == true;
         if (item.IsEnabled == enabled) return;
+        if (!item.CanConfigure) return;
+        item.SetConfiguring(true);
         try
         {
-            await _state.SetMappingEnabledAsync(item.Mapping.MappingId, _clientInstanceId, enabled);
+            FooterStatus.Text = enabled ? $"Resuming mirror · {item.DisplayName}" : $"Stopping mirror · {item.DisplayName}";
+            await _syncServiceFactory().SetMappingEnabledAsync(item.Mapping.MappingId, _clientInstanceId, enabled);
             item.SetEnabled(enabled);
+            if (!enabled) RenderProgress(new(null, 0, 0, new(SyncProgressStage.Waiting)));
             RefreshWatchers();
             UpdateSummary();
             FooterStatus.Text = enabled ? $"Mirror enabled · {item.DisplayName}" : $"Mirror paused · {item.DisplayName}";
@@ -316,6 +334,7 @@ public partial class MainWindow : Window
             item.SetEnabled(!enabled);
             MessageBox.Show(this, error.Message, "Neptune mirror", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { item.SetConfiguring(false); }
     }
 
     private void Autostart_Changed(object sender, RoutedEventArgs e)
@@ -442,17 +461,32 @@ public partial class MainWindow : Window
         var mapping = new SyncMapping($"mapping-{Guid.NewGuid():N}", _clientInstanceId, fullPath, true, DateTimeOffset.UtcNow);
         await _state.AddMappingAsync(mapping);
         _mappings.Add(new MappingViewModel(mapping));
+        await _ownedSyncService!.NotifyMappingsChangedAsync();
         RefreshWatchers();
         UpdateSummary();
+        if (_preferences.SynchronizationEnabled) ScheduleHintSync();
     }
 
     private async void Remove_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: MappingViewModel item }) return;
-        await _state.RemoveMappingAsync(item.Mapping.MappingId, _clientInstanceId);
-        _mappings.Remove(item);
-        RefreshWatchers();
-        UpdateSummary();
+        if (!item.CanConfigure) return;
+        item.SetConfiguring(true);
+        try
+        {
+            FooterStatus.Text = $"Stopping mirror · {item.DisplayName}";
+            await _syncServiceFactory().RemoveMappingAsync(item.Mapping.MappingId, _clientInstanceId);
+            RenderProgress(new(null, 0, 0, new(SyncProgressStage.Waiting)));
+            _mappings.Remove(item);
+            RefreshWatchers();
+            UpdateSummary();
+            FooterStatus.Text = $"Mirror removed · {item.DisplayName}";
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "Neptune mirror", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { item.SetConfiguring(false); }
     }
 
     private async void Sync_Click(object sender, RoutedEventArgs e)
@@ -487,6 +521,7 @@ public partial class MainWindow : Window
             if (connection is null) return;
         }
         _syncCancellation = new CancellationTokenSource();
+        _reconciliationTimer.Stop();
         _hintPending=false;
         SyncButton.Content = "Cancel";
         DashboardSyncButton.Content = "Cancel  →";
@@ -494,9 +529,9 @@ public partial class MainWindow : Window
         var progressGeneration=BeginProgress();
         try
         {
-            var progress = new Progress<string>(value => {if(progressGeneration==_progressGeneration)FooterStatus.Text = value;});
+            var progress = new Progress<string>(value => {if(progressGeneration==_progressGeneration && _ownedSyncService?.HasIncrementalScheduler != true)FooterStatus.Text = value;});
             var detailed = new Progress<WindowsSyncProgress>(value => {if(progressGeneration==_progressGeneration)RenderProgress(value);});
-            var result = await _syncServiceFactory().SyncAsync(_clientInstanceId, _mappings.Select(item => item.Mapping).ToArray(), connection, progress, _syncCancellation.Token,detailed);
+            var result = await _syncServiceFactory().SyncIncrementalAsync(_clientInstanceId, _mappings.Select(item => item.Mapping).ToArray(), connection, progress, _syncCancellation.Token,detailed, forceAudit: interactive);
             _syncCancellation.Token.ThrowIfCancellationRequested();
             EndProgress(result.DeferredFiles==0?SyncProgressStage.Completed:SyncProgressStage.Waiting);
             _saturnPalette = result.Palette;
@@ -505,8 +540,10 @@ public partial class MainWindow : Window
             RefreshWatchers();
             _lastRunAt = DateTimeOffset.Now;
             FooterStatus.Text = result.DeferredFiles == 0
-                ? $"{(result.Guarded ? "Verified at observed changes" : "Up to date")} · {result.UploadedFiles} file(s) uploaded · {DateTime.Now:t}"
+                ? $"{(result.Guarded ? "Verified at observed changes" : "Changes processed")} · {result.UploadedFiles} file(s) uploaded · {DateTime.Now:t}"
                 : $"Retry scheduled · {result.DeferredFiles} file(s) or folder(s) deferred · {DateTime.Now:t}";
+            if (result.RecoveryRequiredMappings.Count > 0) FooterStatus.Text = "A folder's retained upload needs review";
+            FooterStatus.ToolTip = result.Notices.Count == 0 ? null : string.Join(Environment.NewLine, result.Notices);
         }
         catch (OperationCanceledException) when (_syncCancellation.IsCancellationRequested) { EndProgress(SyncProgressStage.Cancelled);FooterStatus.Text = "Synchronization cancelled"; }
         catch (Exception error) when (NetworkFailure.State(error) is { } state)
@@ -523,6 +560,7 @@ public partial class MainWindow : Window
             await RefreshMirrorStatsAsync();
             _syncCancellation.Dispose();
             _syncCancellation = null;
+            if (_preferences.SynchronizationEnabled) _reconciliationTimer.Start();
             if (_hintPending && _preferences.SynchronizationEnabled) { _watchDebounce.Interval=TimeSpan.FromMilliseconds(750); _watchDebounce.Start(); }
             SyncButton.Content = "Sync now";
             DashboardSyncButton.Content = "Sync now  →";
@@ -534,6 +572,7 @@ public partial class MainWindow : Window
     {
         DisposeWatchers();
         if (!_preferences.SynchronizationEnabled) return;
+        if (_ownedSyncService?.HasIncrementalScheduler == true) return;
         foreach (var mapping in _mappings.Where(item => item.IsEnabled && Directory.Exists(item.LocalPath)))
         {
             if (_ownedSyncService?.HasGuardedMapping(mapping.Mapping.MappingId)==true) continue;

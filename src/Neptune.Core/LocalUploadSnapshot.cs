@@ -20,6 +20,7 @@ internal sealed class LocalUploadSnapshot(FileStream content, string sha256) : I
     internal static async Task<LocalUploadSnapshot> CaptureAsync(string path, string? expectedSha256, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        using var ancestry = SourceDirectoryLease.HoldForFile(path);
         var before = new FileInfo(path);
         var size = before.Length;
         var modified = before.LastWriteTimeUtc;
@@ -32,6 +33,7 @@ internal sealed class LocalUploadSnapshot(FileStream content, string sha256) : I
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using (var source = OpenSource(path))
             {
+                SourceDirectoryLease.RequireFilePath(source, path);
                 if (source.Length != size) throw new LocalSourceChangedException();
                 var buffer = new byte[128 * 1024];
                 long copied = 0;

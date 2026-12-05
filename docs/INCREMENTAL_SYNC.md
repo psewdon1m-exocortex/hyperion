@@ -1,0 +1,68 @@
+# Windows incremental synchronization
+
+The profile owns a durable path queue and two bounded legacy data lanes: one
+background verification batch and one foreground change batch. The foreground
+lane remains available while a background HTTP request is pending. Audit turns
+also receive service under continuous foreground input.
+
+The NTFS adapter reuses the existing native subscription and namespace reader.
+It transfers path hints only after their durable queue commit. Rejected queue
+commits replay; a future cursor, journal gap, ambiguous hard link or changed
+root never proves that a tree is clean. Watcher overflow requires verification.
+The native cursor proves namespace continuity, not unchanged content: startup
+and resume always require a byte audit, including same-size/same-mtime edits.
+
+Verification builds are serialized and persisted in pages of 500. Data batches
+contain at most 128 audit paths or 32 foreground paths while an audit is active.
+The queue admits at most 200,000 paths and 64 MiB of path bytes. Audit inventory
+has the same global bounds; completed inventory is retired transactionally.
+Capacity/source failures retain a verification obligation and delay retries.
+Default periodic verification is due 30 minutes after successful completion.
+An explicit verification overrides that deadline; timer ticks do not overlap.
+Populated directories moved into a source enqueue files and empty leaves as
+foreground work. Partial selections never authorize remote deletion.
+
+Pause/remove closes a mapping's admission, cancels and joins its leases, then
+changes its durable configuration. Removal detaches the mapping; it preserves
+local files and remote files. Neighboring mappings continue. Generations fence
+old acknowledgements and progress callbacks. Accepted requests with a lost
+response retain their original bytes and operation; cancelling HTTP is not a
+remote rollback.
+
+New retained Windows uploads use a v2 manifest bound to the profile, client,
+mapping and canonical source path. An original from a different mapping or
+credential, or an old v1 original without ownership evidence, requires review.
+Its bytes/checkpoint are preserved and only that mapping stops dispatching.
+Do not delete these originals or attribute them by a reused folder name. Review
+and resolve the original operation with its actual owner before re-enabling the
+mapping. Older clients refuse v2 manifests; downgrade with pending originals
+requires review. Guarded writer enrollment cannot bypass any retained original.
+
+With Saturn's optional `batchResolve` metadata feature, unchanged local hashes
+are checked in bounded read-only path batches. A missing optional capability
+uses the existing DAV path; authentication errors remain errors. Metadata
+observations do not supply ABSENT/version/CAS authority. Upload checksum,
+precondition, retained-byte and receipt verification remain mandatory.
+
+## Validation lanes
+
+Ordinary CI runs `Lane!=Live` on Windows and Linux. Native Windows tests require
+the existing private NTFS CI fixture, with sufficient free space and an actual
+retired journal prefix. Do not substitute the shared host journal.
+
+Case/NFC-only renames require a fresh complete namespace observation before
+either spelling is published. Historical spellings are replaced by the current
+inventory, with concurrently admitted names retained for collision detection.
+The current spelling is then queued as urgent work. A real pair of local names
+with the same Saturn canonical identity still blocks writes; this does not grant
+rename or deletion authority. Catalog metadata may retain its original spelling
+when its canonical leaf identity matches. The existing 30-second disappearance
+grace remains in force before retiring an old local record.
+
+Explicit `Lane=Live` tests additionally exercise physical 100k files, production
+metadata reads over HTTPS, and real Windows update health. Their required
+`INCREMENTAL_*`, `NEPTUNE_FRESH_CYCLE_*` and `ENDURANCE_WINDOWS_PAYLOAD` inputs are
+owned isolated fixtures. Missing inputs are NOT_RUN, never acceptance PASS.
+Full acceptance also requires the new desktop shell/service integration,
+interactive checks and the signed release/upgrade cycle recorded in the main
+release execution plan. A local build does not satisfy those gates.

@@ -13,9 +13,12 @@
     <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(PublishReadyToRun)' == 'true'">--parallelism=2</PublishReadyToRunCrossgen2ExtraArgs>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Neptune.Windows.Tests" />
     <ProjectReference Include="../Neptune.Core/Neptune.Core.csproj" />
     <Resource Include="../../assets/windows/neptune.ico" Link="neptune.ico" />
     <Resource Include="../../assets/windows/neptune-master.png" Link="neptune.png" />
+    <Resource Include="Assets/Fonts/**/*.ttf" />
+    <Content Include="Assets/Fonts/**/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../packaging/windows/WIX-LICENSE.TXT" Link="third-party/WiX-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
