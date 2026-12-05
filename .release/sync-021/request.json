@@ -1,0 +1,171 @@
+{
+  "schema": "exocortex.neptune.wizard-release-admission.v1",
+  "repository": "psewdon1m-exocortex/neptune",
+  "branch": "refs/heads/codex/neptune021-qualified-publication",
+  "version": "0.2.1",
+  "sourceRevision": "ab1b5dbdfc554ce900ac4247bc44a7f0ad53b712",
+  "requiredCI": {
+    "runId": 47546917580,
+    "attempt": 1
+  },
+  "expectedKeyId": "dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b",
+  "expectedPublicPEMSHA256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+  "metadataFiles": [
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 417,
+      "sha256": "efc8fbef0f5b0ebd9b5e87fdfc8f415b00a2b620170368b51d2de2222e9257fb"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 423,
+      "sha256": "87f5df394e45535635c28f76b65174741ab45d01e86f03659e3d712556da63fe"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 443,
+      "sha256": "6909c6a9e611de980b10df29dd47725baf7859a9b39d7800d807f20ff4ed9dbe"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1653,
+      "sha256": "79f6202ef0a269db983cbaac61aa956d7ef1aeeeba85a06d76c19ab56b434ae8"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 1536,
+      "sha256": "d775fad545b100b42aef8776673045efa1eaef7e9085b5b83c77071cbf031c28"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 10145,
+      "sha256": "818837778ae432c2b60a3d21553daa8cc95460720fdcb9b38dfe8fa555fab1ae"
+    },
+    {
+      "name": "native-admission.json",
+      "bytes": 7602,
+      "sha256": "793c015d603a8cc8d681e6090caf7a35fd3ce5032ebcaa66199a82f5347eed64"
+    },
+    {
+      "name": "windows-ci-accounting.json",
+      "bytes": 2606,
+      "sha256": "a7a27f1601dae42cf8d8d2105916bf466024ca0f395c16c86e0db6396ab34574"
+    },
+    {
+      "name": "linux-ci-inputs.json",
+      "bytes": 998,
+      "sha256": "65765ac8a77f73c088b80ce991a5c05b125a56c5706dbb7ee7cd1a0b7786e922"
+    }
+  ],
+  "toolFiles": [
+    {
+      "name": "verify-linux-input.py",
+      "bytes": 5327,
+      "sha256": "6090696bc2cfde4d4d46c4bf3dc391ddd1b751242a12b1c2f294d9ca8822a52a"
+    }
+  ],
+  "allowedMetadataDelta": [
+    ".github/workflows/sync021-publication.yml",
+    ".release/sync-021/linux-ci-inputs.json",
+    ".release/sync-021/native-admission.json",
+    ".release/sync-021/neptune-linux-release-linux-arm64.json",
+    ".release/sync-021/neptune-linux-release-linux-x64.json",
+    ".release/sync-021/neptune-windows-bundle.json",
+    ".release/sync-021/neptune-windows-package-evidence.json",
+    ".release/sync-021/neptune-windows-payload.json",
+    ".release/sync-021/neptune-windows-release.json",
+    ".release/sync-021/request.json",
+    ".release/sync-021/verify-linux-input.py",
+    ".release/sync-021/windows-ci-accounting.json"
+  ],
+  "manifestsToSign": [
+    "neptune-linux-release-linux-x64.json",
+    "neptune-linux-release-linux-arm64.json",
+    "neptune-windows-release.json",
+    "neptune-windows-bundle.json"
+  ],
+  "assetPins": [
+    {
+      "name": "neptune.pem",
+      "bytes": 625,
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    },
+    {
+      "name": "bootstrap.sh",
+      "bytes": 4380,
+      "sha256": "18581deecaceb11fe68d20ab745f2d64094288a13be1cc1f130435703bb16ea1"
+    },
+    {
+      "name": "neptune-linux-0.2.1-linux-x64.tar.gz",
+      "bytes": 46342715,
+      "sha256": "bf85a431da0996a7d5e69ba9d94a1768001e5524e55e08031d97d15c0711b784"
+    },
+    {
+      "name": "neptune-linux-0.2.1-linux-x64.tar.gz.sha256",
+      "bytes": 104,
+      "sha256": "bc339973fde3d2bc5c38e6c65b5cb85e1cde7b0fcd787e7cb64672aa5dbc8203"
+    },
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 417,
+      "sha256": "efc8fbef0f5b0ebd9b5e87fdfc8f415b00a2b620170368b51d2de2222e9257fb"
+    },
+    {
+      "name": "neptune-linux-0.2.1-linux-arm64.tar.gz",
+      "bytes": 44164041,
+      "sha256": "7b8d9c2657f6e7cd6a1b7f24231eac9b1b88ef7a9ac7655fc040aa046ba2ab20"
+    },
+    {
+      "name": "neptune-linux-0.2.1-linux-arm64.tar.gz.sha256",
+      "bytes": 106,
+      "sha256": "88a7902db57495a91560ddcfea5124bfcb9df5b399ce1c523716ff97c8ae4101"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 423,
+      "sha256": "87f5df394e45535635c28f76b65174741ab45d01e86f03659e3d712556da63fe"
+    },
+    {
+      "name": "neptune-windows-0.2.1-win-x64.zip",
+      "bytes": 83499250,
+      "sha256": "7c1653eb6b4d043e21f46065c2ffa81d4356dc46855e6f6dd419918d6acd8b02"
+    },
+    {
+      "name": "neptune-windows-0.2.1-win-x64.zip.sha256",
+      "bytes": 101,
+      "sha256": "b035c3c938adce9449aa4dc41695bf30aa5f6ebd5b498d2e7156b0c169ae8301"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 443,
+      "sha256": "6909c6a9e611de980b10df29dd47725baf7859a9b39d7800d807f20ff4ed9dbe"
+    },
+    {
+      "name": "neptune-windows-0.2.1-win-x64.msi",
+      "bytes": 65904640,
+      "sha256": "825a2f5eb1b39a91d309c2c39ea7d841f5e406cf9783318e880adf74cc5fe05e"
+    },
+    {
+      "name": "neptune-windows-0.2.1-win-x64.msi.sha256",
+      "bytes": 101,
+      "sha256": "ccd1dd8955543a075a48f8bf91e4bf4870062260f8aaa6a4e79d199b2e357a55"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1653,
+      "sha256": "79f6202ef0a269db983cbaac61aa956d7ef1aeeeba85a06d76c19ab56b434ae8"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 1536,
+      "sha256": "d775fad545b100b42aef8776673045efa1eaef7e9085b5b83c77071cbf031c28"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 10145,
+      "sha256": "818837778ae432c2b60a3d21553daa8cc95460720fdcb9b38dfe8fa555fab1ae"
+    }
+  ],
+  "marker": "neptune-incremental-0.2.1-ab1b5db",
+  "releaseBody": "Neptune 0.2.1 fixes the Windows titlebar Minimize button: the window now remains minimized in the taskbar even when the tray icon is available. Close-to-tray and explicit minimized startup remain separate paths.\n\nRuntime source `ab1b5dbdfc554ce900ac4247bc44a7f0ad53b712`; exact main CI: https://github.com/psewdon1m-exocortex/neptune/actions/runs/47546917580. All three source/main jobs must pass. Windows reports retain the same nine archival NotExecuted cases without promotion to PASS; six existing WPF tests pass. The shipping DesktopWindow was observed with its real NotifyIcon in an isolated profile: actual Minimize, native visible/iconic/taskbar eligibility, restore and Close-to-tray. No actual taskbar-button click, final signed-bit interactive GUI, product Quit-button or additional-monitor DPI acceptance is claimed.\n\nThe exact signed MSI passed 17 native lifecycle checks, seven transactional rollback checks with an actual deferred failure after file copies, and one actual portable update/health check. Authentic published 0.2.0 upgrade, custom Unicode path, startup/shortcuts, repair/uninstall and four retained real SQLite/preferences/identity/CurrentUser DPAPI files were verified. Native ARM64 remains NOT_RUN under the existing owner-approved nonblocking external-environment disposition.\n\nPublisher key DBD1 is unchanged. PE/MSI use the existing owner-approved self-signed certificate `ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B` and RFC3161 timestamps. Exact files pass default Windows policy in the previously approved isolated account; tampered code is refused. No new trust imports, public-CA, production-user trust or SmartScreen approval are claimed. Run the per-user MSI as the intended Windows user.\n\nBackground verification phase/ETA and Activity observability followups remain open. This hotfix does not change synchronization scheduling, production Saturn capabilities or file contents. Stable/latest promotion requires all 20 anonymous public payloads and the same-run final policy report. Conservative stock source-rebuild readiness is retained; only the exact admitted artifacts are qualified.\n\nPublication marker: neptune-incremental-0.2.1-ab1b5db.\n"
+}
