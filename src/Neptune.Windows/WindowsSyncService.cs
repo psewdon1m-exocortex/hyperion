@@ -256,9 +256,9 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                 {
                     deferred++;
                     if (snapshot.WasUnstable)
-                        progress?.Report($"{mappingName} · local tree changed during scan; deletion reconciliation deferred");
+                        mappingProgress?.Report($"{mappingName} · local tree changed during scan; deletion reconciliation deferred");
                     foreach (var deniedPath in snapshot.AccessDeniedPaths)
-                        progress?.Report($"{mappingName} · access denied: {deniedPath}; scan incomplete, remote deletion and upload cancellation deferred until a complete scan");
+                        mappingProgress?.Report($"{mappingName} · access denied: {deniedPath}; scan incomplete, remote deletion and upload cancellation deferred until a complete scan");
                 }
                 EnsureCanonicalPathsAreUnique(entries);
                 WindowsSyncProgressReporter.Status(mappingProgress, $"{mappingName} · checking remote folders…");
@@ -270,6 +270,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     ? (await state.ListSyncFilesAsync(mapping.MappingId, cancellationToken)).Where(record => localFiles.Contains(record.RelativePath) && record.State == "synced").Sum(record => record.LocalSize) : 0L;
                 var failuresBeforeMapping = failures;
                 var deferredBeforeMapping = deferred;
+                var uploadedBeforeMapping = uploaded;
                 var sourceWasUnstable = false;
                 await PrepareLegacyDirectoriesAsync(client, metadata, metadataCapability, prepared, mappingName, mappingRoot, localDirectories, cancellationToken);
                 foreach (var batch in entries.Where(value => !value.IsDirectory && selection is not { CompleteAudit: true }).Chunk(Math.Min(128, metadataCapability?.MaximumItems ?? 128)))
@@ -302,7 +303,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                         string? hash = null;
                         try
                         {
-                            mappingProgress?.Report($"{mappingName} · {relative}");
+                            WindowsSyncProgressReporter.Sample(mappingProgress,$"{mappingName} · {relative}");
                             LegacyFileObservation observed;
                             if (attempt == 0 && hashes is not null)
                             {
@@ -353,7 +354,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                         {
                             sourceWasUnstable = true;
                             deferred++;
-                            progress?.Report($"{mappingName} · {relative} changed during scan; retry deferred");
+                            mappingProgress?.Report($"{mappingName} · {relative} changed during scan; retry deferred");
                             if (hash is not null)
                                 await state.UpsertSyncFileAsync(new SyncFileRecord(mapping.MappingId, relative, localSize, modifiedAt, hash, previous?.RemoteEtag, "retry-wait", DateTimeOffset.UtcNow, "Source changed while synchronization was reading it."), cancellationToken);
                             break;
@@ -367,7 +368,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                         catch (Exception error) when (error is not OperationCanceledException)
                         {
                             failures++;
-                            progress?.Report($"{mappingName} · {relative} failed: {error.Message}");
+                            mappingProgress?.Report($"{mappingName} · {relative} failed: {error.Message}");
                             if (hash is not null)
                                 await state.UpsertSyncFileAsync(new SyncFileRecord(mapping.MappingId, relative, localSize, modifiedAt, hash, previous?.RemoteEtag, "retry-wait", DateTimeOffset.UtcNow, error.Message), cancellationToken);
                             break;
@@ -385,7 +386,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                 if (selection?.YieldToChanges?.Invoke() == true) break;
                 }
                 if (selection is { CompleteAudit: false }) continue;
-                workProgress.Stage(SyncProgressStage.Verifying);WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
+                workProgress.Stage(SyncProgressStage.CheckingRemoteFolders);WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
                 // An atomic save can disappear for the entire scan without
                 // throwing a read error. Persist the first missing observation,
                 // including across restart, before admitting remote deletion.
@@ -409,7 +410,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     else if (observedAt - record.UpdatedAt < LegacyMissingFileGrace) deferred++;
                 }
                 if (missing.Length > 0 && deferred > deferredBeforeMapping)
-                    progress?.Report($"{mappingName} · local disappearance pending; remote deletion deferred");
+                    mappingProgress?.Report($"{mappingName} · local disappearance pending; remote deletion deferred");
                 if (snapshot.CanReconcileRemote && !sourceWasUnstable
                     && failures == failuresBeforeMapping && deferred == deferredBeforeMapping) try
                 {
@@ -422,7 +423,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     {
                         deferred++;
                         auditRestartRequired = true;
-                        progress?.Report($"{mappingName} · local tree changed before cleanup; retry deferred");
+                        mappingProgress?.Report($"{mappingName} · local tree changed before cleanup; retry deferred");
                         workProgress.Stage(SyncProgressStage.Waiting);WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
                         continue;
                     }
@@ -448,11 +449,13 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
                     failures++;
-                    progress?.Report($"{mappingName} · remote cleanup failed: {error.Message}");
+                    mappingProgress?.Report($"{mappingName} · remote cleanup failed: {error.Message}");
                 }
                 workProgress.Stage(yieldedToChanges||!snapshot.CanReconcileRemote||sourceWasUnstable||failures!=failuresBeforeMapping||deferred!=deferredBeforeMapping
                     ?SyncProgressStage.Waiting:SyncProgressStage.Completed);
                 WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
+                if (selection is null) WindowsSyncProgressReporter.Complete(mappingProgress,workProgress.Snapshot(),
+                    uploaded-uploadedBeforeMapping,deferred-deferredBeforeMapping);
                 }
                 catch (OperationCanceledException) when (!profileCancellation.IsCancellationRequested && mappingWork.Token.IsCancellationRequested)
                 {
@@ -540,10 +543,12 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     throw new NetworkUnavailableException(NetworkState);
                 }
                 var wait=cycle.Result.RetryState switch{"AUTH_REQUIRED"=>"Access needs attention; resume after restoring access","SOURCE_BUSY"=>"Waiting for source","WAIT_CONNECTIVITY"=>"Waiting for connection","DEGRADED"=>"Retrying less often","RETRY_WAIT"=>"Retry scheduled",_=>null};
-                progress?.Report($"{Path.GetFileName(mapping.LocalPath)} · "+(wait??(cycle.Result.Conflicts>0?$"Needs attention · {cycle.Result.Conflicts} conflicts":cycle.Result.Deferred>0?$"Waiting for source · {cycle.Result.Deferred} deferred":cycle.Result.PendingEntries>0?$"Pending · {cycle.Result.PendingEntries} objects":"No work at the applied event boundary")));
+                mappingProgress?.Report($"{Path.GetFileName(mapping.LocalPath)} · "+(wait??(cycle.Result.Conflicts>0?$"Needs attention · {cycle.Result.Conflicts} conflicts":cycle.Result.Deferred>0?$"Waiting for source · {cycle.Result.Deferred} deferred":cycle.Result.PendingEntries>0?$"Pending · {cycle.Result.PendingEntries} objects":"No work at the applied event boundary")));
                 uploaded = checked(uploaded + cycle.Result.PublishedFiles);
                 deferred = checked(deferred + cycle.Result.PendingEntries);
                 if (cycle.Stats is not null) await state.UpsertSyncMappingStatsAsync(cycle.Stats, ct);
+                WindowsSyncProgressReporter.Complete(mappingProgress,new(cycle.Result.PendingEntries>0||cycle.Result.Deferred>0||cycle.Result.Conflicts>0
+                    ?SyncProgressStage.Waiting:SyncProgressStage.Completed),checked((int)cycle.Result.PublishedFiles),checked((int)cycle.Result.PendingEntries),"protected");
             }
             catch
             {

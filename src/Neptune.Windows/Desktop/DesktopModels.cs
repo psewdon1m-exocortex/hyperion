@@ -55,10 +55,12 @@ internal sealed class DesktopState
     internal DateTimeOffset? LastRun { get; set; }
     internal List<Mirror> Mirrors { get; } = [];
     internal List<Entry> Log { get; set; } = [];
+    internal long LogRevision { get; private set; }
     internal void AddLog(string action, string detail, DateTimeOffset? at = null, LogLevel level = LogLevel.Info)
     {
         Log.Insert(0, new(at ?? DateTimeOffset.Now, action[..Math.Min(action.Length, 120)], detail[..Math.Min(detail.Length, 2048)], level));
         if (Log.Count > 100) Log.RemoveRange(100, Log.Count - 100);
+        LogRevision++;
     }
 }
 
