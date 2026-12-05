@@ -113,6 +113,33 @@ public sealed class DesktopTests
     }
 
     [Fact]
+    public Task DamagedPreferencesRefuseAutomaticStartupWithoutResettingTheOriginal() => Sta.Run(async () =>
+    {
+        var profile = Profile(); Directory.CreateDirectory(profile.StateDirectory);
+        var file = Path.Combine(profile.StateDirectory, "preferences.json");
+        const string invalid = "{\"Theme\":\"future-policy\",\"SynchronizationEnabled\":false}";
+        await File.WriteAllTextAsync(file, invalid);
+        await Assert.ThrowsAsync<InvalidDataException>(() => DesktopSyncController.OpenAsync(profile));
+        Assert.Equal(invalid, await File.ReadAllTextAsync(file));
+    });
+
+    [Fact]
+    public Task ExternallyDamagedViewSettingsDoNotPreventSafeStopAndDispose() => Sta.Run(async () =>
+    {
+        var profile = Profile();
+        await using var controller = await DesktopSyncController.OpenAsync(profile);
+        using var window = new DesktopWindow(controller, withTray: false, startAutomatically: false);
+        var file = Path.Combine(profile.StateDirectory, "desktop-view.json");
+        const string invalid = "{damaged externally";
+        await File.WriteAllTextAsync(file, invalid);
+        Assert.False(window.Persist());
+        Assert.Equal(Outcome.Failed, controller.Status);
+        await controller.StopAsync();
+        Assert.False(controller.Active);
+        Assert.Equal(invalid, await File.ReadAllTextAsync(file));
+    });
+
+    [Fact]
     public Task InvalidViewStateIsRetainedAndNeverReplacedWithDemoState() => Sta.Run(async () =>
     {
         var profile = Profile(); Directory.CreateDirectory(profile.StateDirectory);

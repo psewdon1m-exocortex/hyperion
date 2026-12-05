@@ -58,7 +58,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         {
             await controller._store.InitializeAsync();
             controller.ClientId = await new ClientIdentityStore(profile.StateDirectory).GetOrCreateAsync();
-            controller._preferences = controller._preferencesStore.Read();
+            controller._preferences = controller._preferencesStore.ReadForUpdate();
             var state = controller.State; var preferences = controller._preferences;
             state.Theme = preferences.Theme == "light" ? Look.Light : Look.Dark;
             state.Enabled = preferences.SynchronizationEnabled; state.LinkedPalette = preferences.SynchronizeSaturnPalette;
@@ -172,7 +172,10 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             if (_runStop is not null) await _runStop.CancelAsync();
             if (_runTask is not null) await _runTask;
             await Service.PauseAndCheckpointAsync(); _admissionHold = true;
-            Status = Outcome.Stopped; _progress = null; _views.Write(State);
+            Status = Outcome.Stopped; _progress = null;
+            try { _views.Write(State); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+            { RecordFailure(error); }
         }
         finally { _stopping = false; Announce(); }
     }

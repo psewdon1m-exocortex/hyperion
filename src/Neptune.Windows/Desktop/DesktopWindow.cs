@@ -418,16 +418,17 @@ internal sealed partial class DesktopWindow : Window, IDisposable
         ownedTrayIcon?.Dispose(); ownedTrayIcon = null;
     }
 
-    private bool Persist()
+    internal bool Persist()
     {
         try
         {
             save(state);
             return true;
         }
-        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or System.IO.InvalidDataException or System.Text.Json.JsonException)
         {
-            notice = "Could not save settings.";
+            notice = "Could not save settings; the original file was retained.";
+            engine.RecordFailure(e);
             return false;
         }
     }

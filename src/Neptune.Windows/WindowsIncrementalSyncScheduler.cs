@@ -304,7 +304,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 if (root.Stop.IsCancellationRequested || Volatile.Read(ref _foregroundActive) > 0) return;
                 lock (root.ProgressLock)
                     detailed.Report(value with { MappingId = root.Mapping.MappingId, MappingGeneration = root.AdmissionGeneration,
-                        Activity = "audit", Work = value.Work with { Stage = SyncProgressStage.Syncing,
+                        Activity = "audit", Work = value.Work with { Stage = value.Work.Stage is SyncProgressStage.Waiting or SyncProgressStage.Failed or SyncProgressStage.Cancelled ? value.Work.Stage : SyncProgressStage.Syncing,
                             TotalItems = root.AuditFiles.Count, CompletedItems = root.AuditDone.Count,
                             CompletedUnits = root.AuditDone.Count, Revision = root.AuditRevision } });
             });
@@ -526,7 +526,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 }, root.Stop.Token);
                 if (!clean)
                 {
-                    root.TrackingNotice = MappingLabel(root) + ": change tracking needs verification; folder events and periodic verification remain enabled.";
+                    root.TrackingNotice = MappingLabel(root) + ": change tracking needs verification; folder events remain enabled. Periodic verification follows the profile setting.";
                     root.RearmNative = ++root.NativeUncertainties < 3;
                     await _queue!.RequireAuditAsync(root.Mapping.MappingId, root.Stop.Token); service.NotifyIncrementalWork(); return;
                 }
@@ -542,7 +542,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             // stay live; a complete audit is mandatory before reporting clean.
             if (!root.Stop.IsCancellationRequested)
             {
-                root.TrackingNotice = MappingLabel(root) + ": native change tracking is unavailable; folder events and periodic verification remain enabled.";
+                root.TrackingNotice = MappingLabel(root) + ": native change tracking is unavailable; folder events remain enabled. Periodic verification follows the profile setting.";
                 await _queue!.RequireAuditAsync(root.Mapping.MappingId, root.Stop.Token); service.NotifyIncrementalWork();
             }
         }
