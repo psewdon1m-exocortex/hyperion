@@ -50,6 +50,15 @@ Ordinary CI runs `Lane!=Live` on Windows and Linux. Native Windows tests require
 the existing private NTFS CI fixture, with sufficient free space and an actual
 retired journal prefix. Do not substitute the shared host journal.
 
+Case/NFC-only renames require a fresh complete namespace observation before
+either spelling is published. Historical spellings are replaced by the current
+inventory, with concurrently admitted names retained for collision detection.
+The current spelling is then queued as urgent work. A real pair of local names
+with the same Saturn canonical identity still blocks writes; this does not grant
+rename or deletion authority. Catalog metadata may retain its original spelling
+when its canonical leaf identity matches. The existing 30-second disappearance
+grace remains in force before retiring an old local record.
+
 Explicit `Lane=Live` tests additionally exercise physical 100k files, production
 metadata reads over HTTPS, and real Windows update health. Their required
 `INCREMENTAL_*`, `NEPTUNE_FRESH_CYCLE_*` and `ENDURANCE_WINDOWS_PAYLOAD` inputs are

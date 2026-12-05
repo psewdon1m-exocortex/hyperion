@@ -100,7 +100,8 @@ internal sealed class WindowsSyncMetadataClient(HttpClient http)
         var type = Text(value, "type"); var size = Decimal(Text(value, "sizeBytes")); var etag = Text(value, "legacyETag");
         if (!Guid.TryParseExact(node, "D", out var nodeIdentity) || !Guid.TryParseExact(parent, "D", out var parentIdentity)
             || nodeIdentity == Guid.Parse(rootId) || nodeIdentity == parentIdentity
-            || name != path.Split('/')[^1] || type is not ("file" or "folder")
+            || !ValidPath(name) || name.Contains('/')
+            || WebDavSyncClient.CanonicalPathKey(name) != WebDavSyncClient.CanonicalPathKey(path.Split('/')[^1]) || type is not ("file" or "folder")
             || !EntityTagHeaderValue.TryParse(etag, out var parsedEtag) || parsedEtag.IsWeak)
             throw new InvalidDataException("Metadata identity/name/type/ETag is invalid.");
         var rawHash = value.GetProperty("sha256");

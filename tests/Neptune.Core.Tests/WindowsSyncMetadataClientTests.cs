@@ -35,6 +35,7 @@ public sealed class WindowsSyncMetadataClientTests
     [InlineData("root")]
     [InlineData("path")]
     [InlineData("name")]
+    [InlineData("name-separator")]
     [InlineData("count")]
     [InlineData("digest")]
     [InlineData("weak-etag")]
@@ -64,6 +65,19 @@ public sealed class WindowsSyncMetadataClientTests
             if (status == HttpStatusCode.NotFound) Assert.Null(await reader.NegotiateAsync(Origin, Root, Token, TestContext.Current.CancellationToken));
             else Assert.NotNull(await Record.ExceptionAsync(() => reader.NegotiateAsync(Origin, Root, Token, TestContext.Current.CancellationToken)));
         }
+    }
+
+    [Fact]
+    public async Task CatalogSpellingMayDifferWhenTheCanonicalLeafIdentityMatches()
+    {
+        var paths = new[] { "folder/note.md", "missing", "folder/note.md" };
+        using var http = new HttpClient(new FixtureHandler(paths, "canonical-name"));
+        var reader = new WindowsSyncMetadataClient(http);
+        var capability = await reader.NegotiateAsync(Origin, Root, Token, TestContext.Current.CancellationToken);
+        var observed = await reader.ResolveAsync(capability!, Token, paths, TestContext.Current.CancellationToken);
+        Assert.Equal("NOTE.md", observed[paths[0]]!.Name);
+        Assert.Equal(Node, observed[paths[0]]!.NodeId);
+        Assert.Null(observed["missing"]);
     }
 
     [Fact]
@@ -114,6 +128,11 @@ public sealed class WindowsSyncMetadataClientTests
                     case "root": json["rootId"] = Node; break;
                     case "path": results[0]!["path"] = "outside/note.md"; break;
                     case "name": results[0]!["metadata"]!["name"] = "different.md"; break;
+                    case "name-separator": results[0]!["metadata"]!["name"] = "note.md/"; break;
+                    case "canonical-name":
+                        foreach (var result in results.Where(item => item!["status"]!.GetValue<string>() == "found"))
+                            result!["metadata"]!["name"] = "NOTE.md";
+                        break;
                     case "count": results.RemoveAt(2); break;
                     case "digest": results[0]!["metadata"]!["sha256"] = new string('b', 64); break;
                     case "weak-etag": results[0]!["metadata"]!["legacyETag"] = "W/\"weak\""; break;

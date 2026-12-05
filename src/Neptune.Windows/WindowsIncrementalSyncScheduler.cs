@@ -29,6 +29,9 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         internal int NativeUncertainties;
         internal readonly object NamesLock = new();
         internal Dictionary<string, string> Names = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, long> NameTouches = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, long> AliasKeys = new(StringComparer.Ordinal);
+        internal long NameSequence;
         internal readonly object ProgressLock = new();
         internal readonly HashSet<string> AuditFiles = new(StringComparer.Ordinal);
         internal readonly HashSet<string> AuditDone = new(StringComparer.Ordinal);
@@ -174,15 +177,40 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             foreach (var item in batch) _auditInFlight.TryRemove((item.MappingId, item.Path), out _);
             return null;
         }
-        if (!batch[0].Audit) Interlocked.Increment(ref _foregroundActive);
+        var isAudit = batch[0].Audit;
+        if (!isAudit) Interlocked.Increment(ref _foregroundActive);
         var confirmedAudit = new List<IncrementalPathWork>(batch.Count);
         using var workStop = CancellationTokenSource.CreateLinkedTokenSource(ct, root.Stop.Token);
         try
         {
-            if (!batch[0].Audit) Interlocked.Increment(ref root.ObservationRevision);
+            if (!isAudit) Interlocked.Increment(ref root.ObservationRevision);
             await using var data = await EnterDataAsync(root, exclusive: false, workStop.Token);
+            if (!isAudit)
+            {
+                HashSet<string> aliases;
+                lock (root.NamesLock)
+                {
+                    aliases = batch.Where(item => !root.Policy.Excludes(item.Path))
+                        .Select(item => (item.Path, Key: WebDavSyncClient.CanonicalPathKey(item.Path)))
+                        .Where(item => root.AliasKeys.ContainsKey(item.Key) || root.Names.TryGetValue(item.Key, out var prior) && prior != item.Path)
+                        .Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
+                    foreach (var key in aliases) root.AliasKeys[key] = ++root.NameSequence;
+                }
+                if (aliases.Count != 0)
+                {
+                    // A watcher also reports the old spelling of a case/NFC
+                    // rename. On NTFS that old path can still open the new name.
+                    // Revalidate the current namespace before publishing either
+                    // spelling; an actual two-name collision still fails closed.
+                    await _queue!.RequireAuditAsync(root.Mapping.MappingId, workStop.Token);
+                    foreach (var item in batch.Where(item => aliases.Contains(WebDavSyncClient.CanonicalPathKey(item.Path))))
+                        await _queue.AcknowledgeAsync(item, workStop.Token);
+                    batch = batch.Where(item => !aliases.Contains(WebDavSyncClient.CanonicalPathKey(item.Path))).ToArray();
+                    if (batch.Count == 0) return null;
+                }
+            }
             var newNamespace = false;
-            if (!batch[0].Audit)
+            if (!isAudit)
                 lock (root.NamesLock)
                     if (batch.Any(item => !root.Policy.Excludes(item.Path) && !root.Names.ContainsKey(WebDavSyncClient.CanonicalPathKey(item.Path)) ))
                         newNamespace = true;
@@ -235,10 +263,10 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             var scopedDetailed = detailed is null ? null : new SyncProgressCallback<WindowsSyncProgress>(value =>
             {
                 if (_guarded) { detailed.Report(value); return; }
-                if (root.Stop.IsCancellationRequested || batch[0].Audit && Volatile.Read(ref _foregroundActive) > 0) return;
+                if (root.Stop.IsCancellationRequested || isAudit && Volatile.Read(ref _foregroundActive) > 0) return;
                 var ordered = _roots.Values.Where(item => !item.Stop.IsCancellationRequested).OrderBy(item => item.Mapping.CreatedAt).ThenBy(item => item.Mapping.MappingId, StringComparer.Ordinal).ToArray();
                 var work = value.Work;
-                if (batch[0].Audit || root.InitialWork)
+                if (isAudit || root.InitialWork)
                     lock (root.ProgressLock)
                         work = work with { Stage = work.Stage is SyncProgressStage.Waiting or SyncProgressStage.Failed or SyncProgressStage.Cancelled ? work.Stage : SyncProgressStage.Syncing,
                             TotalItems = root.AuditFiles.Count == 0 ? null : root.AuditFiles.Count, CompletedItems = root.AuditDone.Count,
@@ -246,7 +274,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 detailed.Report(value with { MappingId = root.Mapping.MappingId, MappingGeneration = root.AdmissionGeneration,
                     MappingName = Path.GetFileName(Path.TrimEndingDirectorySeparator(root.Mapping.LocalPath)),
                     MappingIndex = Array.IndexOf(ordered, root) + 1, MappingCount = ordered.Length,
-                    Activity = root.InitialWork ? "initial" : batch[0].Audit ? "audit" : "changes", Work = work });
+                    Activity = root.InitialWork ? "initial" : isAudit ? "audit" : "changes", Work = work });
             });
             var result = await service.SyncSelectedAsync(clientId, active, connection, selection, progress, workStop.Token, scopedDetailed);
             await RecordRecoveryAsync(result, ct);
@@ -273,7 +301,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             }
             finally
             {
-                if (!batch[0].Audit) Interlocked.Decrement(ref _foregroundActive);
+                if (!isAudit) Interlocked.Decrement(ref _foregroundActive);
                 foreach (var item in batch) _auditInFlight.TryRemove((item.MappingId, item.Path), out _);
             }
         }
@@ -536,7 +564,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             }
         }
         catch (OperationCanceledException) when (root.Stop.IsCancellationRequested) { }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException)
         {
             // Optional native acceleration fails conservatively. Watcher paths
             // stay live; a complete audit is mandatory before reporting clean.
@@ -558,12 +586,28 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             await root.SubscriptionReady.Task.WaitAsync(ct);
             await _buildSlots.WaitAsync(ct); admitted = true;
             var epoch = await _queue!.BeginAuditAsync(root.Mapping.MappingId, root.Generation, ct);
+            long namesAtStart;
+            lock (root.NamesLock) namesAtStart = root.NameSequence;
             var snapshot = await Task.Run(() => WindowsLocalSnapshot.Read(root.Mapping.LocalPath, ct, root.Policy, IncrementalSyncQueue.MaximumPaths), ct);
             if (!snapshot.CanReconcileRemote) throw new IOException("Source namespace was incomplete; audit cannot authorize cleanup.");
             if (snapshot.Entries.Length > IncrementalSyncQueue.MaximumPaths) throw new IOException("Audit exceeds bounded incremental inventory capacity.");
             WindowsSyncService.EnsureCanonicalPathsAreUnique(snapshot.Entries);
+            string[] urgentAliases;
             lock (root.NamesLock)
-                foreach (var entry in snapshot.Entries) BindPath(root, entry.RelativePath);
+            {
+                var current = snapshot.Entries.ToDictionary(entry => WebDavSyncClient.CanonicalPathKey(entry.RelativePath), entry => entry.RelativePath, StringComparer.Ordinal);
+                // Keep names admitted while enumeration was in flight. Dropping
+                // this overlay could hide a newly created canonical collision.
+                foreach (var (key, sequence) in root.NameTouches)
+                    if (sequence > namesAtStart && root.Names.TryGetValue(key, out var path)) RegisterName(current, path);
+                urgentAliases = root.AliasKeys.Keys.Where(current.ContainsKey).Select(key => current[key]).ToArray();
+                foreach (var (key, sequence) in root.AliasKeys.ToArray())
+                    if (current.ContainsKey(key) || sequence <= namesAtStart) root.AliasKeys.Remove(key);
+                root.Names = current;
+                foreach (var key in root.NameTouches.Keys.Where(key => !current.ContainsKey(key)).ToArray()) root.NameTouches.Remove(key);
+            }
+            if (urgentAliases.Length != 0 && !await _queue.EnqueueAsync(root.Mapping.MappingId, root.Generation, urgentAliases, ct: ct))
+                throw new IOException("Renamed paths exceed durable queue capacity; full verification remains required.");
             lock (root.ProgressLock)
             {
                 root.AuditFiles.Clear(); root.AuditDone.Clear(); root.AuditRevision = epoch;
@@ -609,12 +653,18 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
 
     private static void BindPath(Root root, string relative)
     {
+        RegisterName(root.Names, relative);
+        root.NameTouches[WebDavSyncClient.CanonicalPathKey(relative)] = ++root.NameSequence;
+    }
+
+    private static void RegisterName(Dictionary<string, string> names, string relative)
+    {
         var canonical = WebDavSyncClient.CanonicalPathKey(relative);
-        if (root.Names.TryGetValue(canonical, out var prior) && prior != relative)
+        if (names.TryGetValue(canonical, out var prior) && prior != relative)
             throw new InvalidDataException($"Local paths '{prior}' and '{relative}' collide in the Saturn namespace; explicit reconciliation is required.");
-        if (!root.Names.ContainsKey(canonical) && root.Names.Count >= IncrementalSyncQueue.MaximumPaths * 2)
+        if (!names.ContainsKey(canonical) && names.Count >= IncrementalSyncQueue.MaximumPaths * 2)
             throw new IOException("Incremental name registry capacity reached; reconcile before admitting another source path.");
-        root.Names[canonical] = relative;
+        names[canonical] = relative;
     }
 
     internal async Task StopMappingAsync(string id)
