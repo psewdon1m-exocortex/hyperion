@@ -1,6 +1,6 @@
 namespace Neptune.Core;
 
-public enum SyncProgressStage { Preparing, Scanning, Syncing, Verifying, Waiting, Completed, Cancelled, Failed }
+public enum SyncProgressStage { Preparing, Scanning, Syncing, Verifying, Waiting, Completed, Cancelled, Failed, CheckingRemoteFolders }
 
 // A current-mirror estimate, never a server durability or whole-profile claim.
 public sealed record SyncWorkProgressSnapshot(SyncProgressStage Stage, long CompletedItems = 0,

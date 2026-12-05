@@ -43,6 +43,21 @@ downgrade. Re-enabling resumes admission; the configured reserve is preserved.
 `desktop-view.json` stores only view options and bounded activity; unknown future
 fields are retained and invalid state is refused without resetting the profile.
 
+Final remote-folder traversal has its own **Checking remote folders** phase.
+File totals do not measure this work: its bar is indeterminate, the detail says
+the folder total is unknown and ETA is explicitly unavailable. **Session elapsed**
+includes all folders and waiting in the profile session; it is not a phase timer.
+An audit reports completion only after its final queue obligation is committed.
+
+Activity persists folder starts, phases, waits/resumes, diagnostics, completion
+counts (including zero uploads), stops and failures while work is running.
+File-name/hash samples stay transient; repeated phases and diagnostic messages
+are coalesced. The existing last-100-events limit and atomic view-file storage
+remain in effect. Known credentials, bearer values, URLs and control characters
+are removed from saved service messages. Activity refreshes on new entries without
+rebuilding other pages for every progress sample. Historical logs and unknown
+view settings are preserved across restart.
+
 Acceptance requires real profile/lifecycle and in-memory WPF layout tests in
 Windows CI, then interactive inspection of the **new** shell and a signed
 isolated-account upgrade. In-memory tests do not replace desktop acceptance.

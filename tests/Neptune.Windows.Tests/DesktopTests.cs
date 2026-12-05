@@ -16,7 +16,7 @@ namespace Neptune.Windows.Tests;
 
 // In-memory WPF and real profile/service contracts. These tests never show a
 // window, send input, or claim interactive desktop/installer acceptance.
-public sealed class DesktopTests
+public sealed partial class DesktopTests
 {
     [Fact]
     public Task ApprovedShellLoadsEveryPageAndEmbeddedFontsWithoutStartingSync() => Sta.Run(async () =>

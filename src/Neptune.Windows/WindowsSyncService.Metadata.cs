@@ -34,7 +34,7 @@ public sealed partial class WindowsSyncService
         var result = new Dictionary<string, LegacyHashAttempt>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {
-            progress?.Report($"{mappingName} · hashing {entry.RelativePath}");
+            WindowsSyncProgressReporter.Sample(progress,$"{mappingName} · hashing {entry.RelativePath}");
             try { result.Add(entry.RelativePath, new(await ReadLegacyFileAsync(entry.FullPath, ct), null)); }
             catch (Exception error) when (error is not OperationCanceledException) { result.Add(entry.RelativePath, new(null, error)); }
         }

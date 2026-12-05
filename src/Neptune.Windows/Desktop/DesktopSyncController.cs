@@ -36,6 +36,8 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     private readonly WindowsMappingWorkCoordinator _commands = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly WindowsSyncProgressDisplay _display = new();
+    private readonly DesktopActivityJournal _activity;
+    private bool _activitySaveFailed;
     private readonly Dictionary<string, SyncMapping> _mappings = new(StringComparer.Ordinal);
     private WindowsPreferences _preferences = WindowsPreferences.Default;
     private Action<Action> _dispatch = action => action();
@@ -51,6 +53,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         _store = new(Path.Combine(profile.StateDirectory, "neptune.db"));
         _preferencesStore = new(profile.StateDirectory); _connections = new(profile.StateDirectory);
         _views = new(profile.StateDirectory); _autostart = new(profile);
+        _activity = new(AppendActivity);
     }
     internal static async Task<DesktopSyncController> OpenAsync(WindowsProfileContext profile, Func<WindowsSyncService>? factory = null)
     {
@@ -120,6 +123,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         var ct = _runStop.Token;
         var epoch = ++_epoch;
         _display.Begin(); Status = Outcome.Running; Notice = null; Announce();
+        AppendActivity("Sync started","Profile session",LogLevel.Info);
         try
         {
             while (_pending && CanRun && !_stopping)
@@ -130,7 +134,9 @@ internal sealed class DesktopSyncController : IAsyncDisposable
                     if (_disposed || epoch != _epoch || !_running) return;
                     if (value.MappingId is { } id && (!State.Mirrors.Any(mirror => mirror.Id == id && mirror.Enabled && !mirror.Configuring)
                         || value.MappingGeneration != Service.MappingGeneration(id))) return;
-                    _progress = value; Status = value.Work.Stage == SyncProgressStage.Waiting ? Outcome.Waiting : Outcome.Running;
+                    _activity.Observe(value);
+                    if(value.Event!=WindowsSyncEvent.Diagnostic && !value.ActivityOnly)
+                    { _progress = value; Status = value.Work.Stage == SyncProgressStage.Waiting ? Outcome.Waiting : Outcome.Running; }
                     Announce(false);
                 }));
                 var result = await Service.SyncIncrementalAsync(ClientId, _mappings.Values.ToArray(), Connection!, ct: ct, detailed: progress, forceAudit: force);
@@ -139,8 +145,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
                 Status = result.RecoveryRequiredMappings.Count > 0 ? Outcome.Failed : result.DeferredFiles == 0 ? Outcome.Completed : Outcome.Waiting;
                 Notice = result.Notices.Count > 0 ? Sanitize(string.Join(Environment.NewLine, result.Notices))
                     : result.DeferredFiles > 0 ? $"{result.DeferredFiles} file(s) or folder(s) await retry." : null;
-                if (force || result.UploadedFiles > 0 || result.DeferredFiles > 0 || Status == Outcome.Failed)
-                    State.AddLog(Status == Outcome.Failed ? "Needs attention" : Status == Outcome.Completed ? "Changes processed" : "Waiting to retry",
+                State.AddLog(Status == Outcome.Failed ? "Needs attention" : Status == Outcome.Completed ? "Verification completed" : "Waiting to retry",
                         $"{result.UploadedFiles} processed · {result.DeferredFiles} deferred" + (Status == Outcome.Failed ? " · " + Notice : ""),
                         level: Status == Outcome.Failed ? LogLevel.Error : result.DeferredFiles > 0 ? LogLevel.Warning : LogLevel.Info);
                 _views.Write(State);
@@ -150,9 +155,16 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         {
             Status = Outcome.Stopped; State.AddLog("Sync stopped", "Confirmed results and unresolved original uploads were kept.");
         }
+        catch(Exception error) when(NetworkFailure.State(error) is { } state && state.StartsWith("Waiting for network",StringComparison.Ordinal))
+        {
+            Status=Outcome.Waiting;Notice=Sanitize(NetworkFailure.State(error)!);
+            AppendActivity("Waiting to retry",Notice+" · pending work retained; retry follows service backoff.",LogLevel.Warning);
+        }
         catch (Exception error) { RecordFailure(error); }
         finally
         {
+            _activity.End(null,Status,Notice);
+            PersistActivity();
             try { State.RetainedProtectedState = _preferencesStore.HasRetainedProtectedState(); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             { State.RetainedProtectedState = true; _admissionHold = true; RecordFailure(error); }
@@ -165,11 +177,25 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         Notice = Sanitize(error.Message); Status = Outcome.Failed;
         State.AddLog("Needs attention", Notice, level: LogLevel.Error); Announce();
     }
+    private void AppendActivity(string action,string detail,LogLevel level)
+    {
+        State.AddLog(Sanitize(action),Sanitize(detail),level:level);
+        PersistActivity();
+    }
+    private void PersistActivity()
+    {
+        try { _views.Write(State); _activitySaveFailed=false; }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        { if(!_activitySaveFailed){_activitySaveFailed=true;RecordFailure(new IOException("Activity could not be saved: "+error.Message));} }
+    }
     private string Sanitize(string value)
     {
         foreach (var secret in new[] { Connection?.KernelToken, Connection?.SaturnToken })
             if (secret is { Length: > 8 }) value = value.Replace(secret, "[redacted]", StringComparison.Ordinal);
-        return value[..Math.Min(value.Length, 4096)];
+        value=System.Text.RegularExpressions.Regex.Replace(value,@"https?://\S+","[URL]",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        value=System.Text.RegularExpressions.Regex.Replace(value,@"\bBearer\s+\S+","Bearer [redacted]",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        value=System.Text.RegularExpressions.Regex.Replace(value,@"[\p{Cc}\p{Cf}]"," ");
+        return value[..Math.Min(value.Length, 1024)];
     }
     internal async Task StopAsync()
     {
@@ -238,6 +264,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         try
         {
             await Service.SetMappingEnabledAsync(mirror.Id, ClientId, enabled, command.Token);
+            if(!enabled)_activity.End(mirror.Id,Outcome.Stopped,"Folder paused; original files retained.");
             if (_mappings.TryGetValue(mirror.Id, out var mapping)) _mappings[mirror.Id] = mapping with { Enabled = enabled };
             mirror.Enabled = enabled; _progress = null;
             State.AddLog(enabled ? "Folder enabled" : "Folder paused", mirror.Path); _views.Write(State);
@@ -253,6 +280,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         try
         {
             await Service.RemoveMappingAsync(mirror.Id, ClientId, command.Token);
+            _activity.End(mirror.Id,Outcome.Stopped,"Folder removed from synchronization; files retained.");
             _mappings.Remove(mirror.Id); State.Mirrors.Remove(mirror); _progress = null;
             State.AddLog("Folder removed", mirror.Path); _views.Write(State);
         }

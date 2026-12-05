@@ -75,6 +75,7 @@ public sealed class WindowsSyncProgressTests
     [InlineData(SyncProgressStage.Waiting)]
     [InlineData(SyncProgressStage.Failed)]
     [InlineData(SyncProgressStage.Cancelled)]
+    [InlineData(SyncProgressStage.CheckingRemoteFolders)]
     public void NonTransferStagesNeverShowNumericEtaOrOneHundredPercent(SyncProgressStage stage)
     {
         var eta=new SyncProgressEstimator();var result=eta.Update(Work(100) with{Stage=stage});Assert.Null(result.Percent);Assert.Null(result.Remaining);
@@ -92,13 +93,13 @@ public sealed class WindowsSyncProgressTests
     public void ElapsedIncludesWaitingFreezesAtEndAndResetsForNewRun()
     {
         var clock=new Clock();var display=new WindowsSyncProgressDisplay(clock);display.Begin();clock.Advance(125);
-        var value=display.Update(new("vault",1,2,Work()));Assert.Equal("Elapsed 02:05",value.Elapsed);
+        var value=display.Update(new("vault",1,2,Work()));Assert.Equal("Session elapsed 02:05",value.Elapsed);
         clock.Advance(10);value=display.Update(new("vault",1,2,new(SyncProgressStage.Waiting)));
-        Assert.Equal("Elapsed 02:15",value.Elapsed);Assert.Equal("ETA ∞",value.Eta);Assert.False(value.Indeterminate);Assert.Empty(value.PercentText);
-        display.Stop();clock.Advance(60);Assert.Equal("Elapsed 02:15",display.Update(new(null,0,0,new(SyncProgressStage.Cancelled))).Elapsed);
+        Assert.Equal("Session elapsed 02:15",value.Elapsed);Assert.Equal("ETA ∞",value.Eta);Assert.False(value.Indeterminate);Assert.Empty(value.PercentText);
+        display.Stop();clock.Advance(60);Assert.Equal("Session elapsed 02:15",display.Update(new(null,0,0,new(SyncProgressStage.Cancelled))).Elapsed);
         Assert.Empty(display.Update(new(null,0,0,new(SyncProgressStage.Cancelled))).Eta);
-        display.Begin();Assert.Equal("Elapsed 00:00",display.Update(new(null,0,0,new(SyncProgressStage.Preparing))).Elapsed);
-        clock.Advance(3661);Assert.Equal("Elapsed 1:01:01",display.Update(new(null,0,0,Work())).Elapsed);
+        display.Begin();Assert.Equal("Session elapsed 00:00",display.Update(new(null,0,0,new(SyncProgressStage.Preparing))).Elapsed);
+        clock.Advance(3661);Assert.Equal("Session elapsed 1:01:01",display.Update(new(null,0,0,Work())).Elapsed);
     }
     [Fact]
     public void MappingChangeAndNetworkRecoveryNeverReuseOldEta()
@@ -134,5 +135,36 @@ public sealed class WindowsSyncProgressTests
         Assert.Equal(3,received.Count);Assert.All(received,p=>{Assert.Equal("notes",p.MappingName);Assert.Equal(2,p.MappingIndex);Assert.Equal(3,p.MappingCount);});
         var throwing=new WindowsSyncProgressReporter(null,new SyncProgressCallback<WindowsSyncProgress>(_=>throw new IOException("UI observer")));
         WindowsSyncProgressReporter.Send(throwing,new(SyncProgressStage.Completed));
+    }
+
+    [Fact]
+    public void FileSamplesDoNotFloodActivityOrThrottleAwayServiceFailures()
+    {
+        var received=new List<WindowsSyncProgress>();
+        var reporter=new WindowsSyncProgressReporter(null,new SyncProgressCallback<WindowsSyncProgress>(received.Add));
+        var mapping=WindowsSyncProgressReporter.ForMapping(reporter,"notes",1,1,"mapping");
+        for(var n=0;n<10000;n++)WindowsSyncProgressReporter.Sample(mapping,"notes · file"+n);
+        Assert.Empty(received);
+        mapping!.Report("notes · remote cleanup failed: offline");
+        var failure=Assert.Single(received);Assert.Equal(WindowsSyncEvent.Diagnostic,failure.Event);
+        Assert.Equal("mapping",failure.MappingId);Assert.Contains("failed: offline",failure.Message);
+    }
+
+    [Theory]
+    [InlineData("audit")]
+    [InlineData("initial")]
+    [InlineData(null)]
+    public void RemoteTraversalNeverReusesFinishedFileCountOrEstimatesUnknownRemainder(string? activity)
+    {
+        var clock=new Clock();var display=new WindowsSyncProgressDisplay(clock);display.Begin();
+        display.Update(new("first",1,2,Work(4834,4834)) { Activity=activity });clock.Advance(1696);
+        var value=display.Update(new("first",1,2,Work(4834,4834) with { Stage=SyncProgressStage.CheckingRemoteFolders }) { Activity=activity });
+        Assert.Contains("Checking remote folders",value.Title);Assert.DoesNotContain("4,834",value.Detail);
+        Assert.Contains("total unknown",value.Detail);Assert.Contains("unavailable",value.Eta);Assert.DoesNotContain("estimating",value.Eta);
+        Assert.Null(value.Percent);Assert.Empty(value.PercentText);Assert.True(value.Indeterminate);
+        Assert.Equal("Session elapsed 28:16",value.Elapsed);
+        var second=display.Update(new("second",2,2,Work()));Assert.Equal("Session elapsed 28:16",second.Elapsed);
+        var done=display.Update(new("first",1,2,new(SyncProgressStage.Completed)) { Activity=activity });
+        Assert.Equal(100,done.Percent);Assert.DoesNotContain("Background verification",done.Title);Assert.Empty(done.Eta);
     }
 }

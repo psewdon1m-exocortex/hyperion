@@ -60,6 +60,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
     private readonly TextBlock sectionTitle = Text("", 12, "Muted", mono: true);
     private readonly Border footerBand;
     private View view;
+    private long renderedLogRevision;
     private View? chromeView;
     private DateTimeOffset nextAutomatic;
     private string? notice;
@@ -158,7 +159,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
     private void ControllerChanged(bool rebuild)
     {
         notice = engine.Notice;
-        if (rebuild) { ApplyTheme(); Render(); } else RefreshFooter();
+        if (rebuild || view==View.Activity && renderedLogRevision!=state.LogRevision) { ApplyTheme(); Render(); } else RefreshFooter();
         RefreshTray();
     }
     private async Task CommandAsync(Func<Task> action)
@@ -213,6 +214,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
             _ => OverviewPage()
         };
         viewport.ScrollToVerticalOffset(scroll);
+        renderedLogRevision=state.LogRevision;
         RefreshFooter();
     }
 

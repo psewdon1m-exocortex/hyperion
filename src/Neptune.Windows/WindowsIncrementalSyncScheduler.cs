@@ -42,6 +42,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         internal long ObservationRevision;
         internal int PendingObservations;
         internal bool Finishing;
+        internal int Uploaded;
         internal readonly SemaphoreSlim Data = new(2, 2);
         internal readonly SemaphoreSlim DataAdmission = new(1, 1);
     }
@@ -105,15 +106,13 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                         if (error is not (IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException))
                             throw new IOException("Background audit state failed for " + root.Mapping.LocalPath, error);
                         await _queue.FailAuditBuildAsync(state.MappingId, state.Generation, TimeSpan.FromSeconds(30), ct);
-                        detailed?.Report(new(Path.GetFileName(root.Mapping.LocalPath), 0, _roots.Count,
-                            new(SyncProgressStage.Waiting, CurrentPath: error.Message))
-                        { MappingId = state.MappingId, MappingGeneration = root.AdmissionGeneration, Activity = "audit" });
+                        detailed?.Report(RootProgress(root,new(SyncProgressStage.Waiting, CurrentPath: error.Message)));
                         continue;
                     }
                     if (root.Finishing || root.Build is { IsCompleted: false }) continue;
                     if (state.AuditDueMilliseconds <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                         && (state.AuditBuilding || state.AuditRequired && state.Pending == 0 || state.AuditEpoch <= 0))
-                        root.Build = Task.Run(() => BuildAuditAsync(root));
+                        root.Build = Task.Run(() => BuildAuditAsync(root,detailed));
                 }
                 var batch = await _queue.PeekAsync(auditTurn: ++turns % 8 == 0 && auditTask is null,
                     limit: auditTask is null ? 128 : 32, ct: ct,
@@ -262,8 +261,8 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             var active = _roots.Values.Where(value => !value.Stop.IsCancellationRequested).Select(value => value.Mapping).ToArray();
             var scopedDetailed = detailed is null ? null : new SyncProgressCallback<WindowsSyncProgress>(value =>
             {
-                if (_guarded) { detailed.Report(value); return; }
-                if (root.Stop.IsCancellationRequested || isAudit && Volatile.Read(ref _foregroundActive) > 0) return;
+                if (_guarded || value.Activity=="protected") { detailed.Report(value); return; }
+                if (root.Stop.IsCancellationRequested) return;
                 var ordered = _roots.Values.Where(item => !item.Stop.IsCancellationRequested).OrderBy(item => item.Mapping.CreatedAt).ThenBy(item => item.Mapping.MappingId, StringComparer.Ordinal).ToArray();
                 var work = value.Work;
                 if (isAudit || root.InitialWork)
@@ -274,13 +273,18 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 detailed.Report(value with { MappingId = root.Mapping.MappingId, MappingGeneration = root.AdmissionGeneration,
                     MappingName = Path.GetFileName(Path.TrimEndingDirectorySeparator(root.Mapping.LocalPath)),
                     MappingIndex = Array.IndexOf(ordered, root) + 1, MappingCount = ordered.Length,
-                    Activity = root.InitialWork ? "initial" : isAudit ? "audit" : "changes", Work = work });
+                    Activity = root.InitialWork ? "initial" : isAudit ? "audit" : "changes", Work = work,
+                    ActivityOnly = isAudit && Volatile.Read(ref _foregroundActive)>0 });
             });
             var result = await service.SyncSelectedAsync(clientId, active, connection, selection, progress, workStop.Token, scopedDetailed);
+            Interlocked.Add(ref root.Uploaded,result.UploadedFiles);
             await RecordRecoveryAsync(result, ct);
             foreach (var item in batch.Where(item => snapshot.Entries.Any(entry => entry.IsDirectory && entry.RelativePath == item.Path)))
                 await _queue!.AcknowledgeAsync(item, ct);
             if (result.DeferredFiles > 0) foreach (var item in batch) await _queue!.DeferAsync(item, TimeSpan.FromSeconds(30), ct);
+            if (!result.Guarded && !isAudit && !root.InitialWork) detailed?.Report(RootProgress(root,
+                new(result.DeferredFiles>0?SyncProgressStage.Waiting:SyncProgressStage.Completed)) with
+                { Activity="changes", Event=WindowsSyncEvent.FolderCompleted, UploadedFiles=result.UploadedFiles, DeferredFiles=result.DeferredFiles });
             return result;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && root.Stop.IsCancellationRequested) { return null; }
@@ -319,6 +323,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             || _overflow.ContainsKey(root.Mapping.MappingId);
         try
         {
+            detailed?.Report(RootProgress(root,new(SyncProgressStage.CheckingRemoteFolders)));
             var entries = new List<WindowsLocalEntry>(); string after = "";
             while (true)
             {
@@ -329,23 +334,31 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             }
             var scoped = detailed is null ? null : new SyncProgressCallback<WindowsSyncProgress>(value =>
             {
-                if (root.Stop.IsCancellationRequested || Volatile.Read(ref _foregroundActive) > 0) return;
-                lock (root.ProgressLock)
-                    detailed.Report(value with { MappingId = root.Mapping.MappingId, MappingGeneration = root.AdmissionGeneration,
-                        Activity = "audit", Work = value.Work with { Stage = value.Work.Stage is SyncProgressStage.Waiting or SyncProgressStage.Failed or SyncProgressStage.Cancelled ? value.Work.Stage : SyncProgressStage.Syncing,
-                            TotalItems = root.AuditFiles.Count, CompletedItems = root.AuditDone.Count,
-                            CompletedUnits = root.AuditDone.Count, Revision = root.AuditRevision } });
+                if (root.Stop.IsCancellationRequested) return;
+                detailed.Report(RootProgress(root,value.Work with
+                    { Stage=value.Work.Stage is SyncProgressStage.Waiting or SyncProgressStage.Failed or SyncProgressStage.Cancelled
+                        ?value.Work.Stage:SyncProgressStage.CheckingRemoteFolders,
+                      TotalItems=null,CompletedItems=0,CompletedUnits=0,CurrentPath=null }) with
+                    { Event=value.Event,Message=value.Message });
             });
             var result = await service.SyncSelectedAsync(clientId, _roots.Values.Select(value => value.Mapping).ToArray(), connection,
                 new(root.Mapping.MappingId, new(entries.ToArray(), []), true, YieldToChanges: Changed,
                     EnterMirrorMutation: cancellation => EnterDataAsync(root, exclusive: true, cancellation)), progress, token, scoped);
             await RecordRecoveryAsync(result, token);
-            if (result.AuditRestartRequired) await _queue!.RequireAuditAsync(root.Mapping.MappingId, token);
-            else if (result.YieldedToChanges || Changed()) { /* pending foreground work keeps the audit obligation */ }
+            if (result.AuditRestartRequired) { await _queue!.RequireAuditAsync(root.Mapping.MappingId, token);
+                detailed?.Report(RootProgress(root,new(SyncProgressStage.Waiting,CurrentPath:"Local tree changed; verification will retry."))); }
+            else if (result.YieldedToChanges || Changed()) {
+                detailed?.Report(RootProgress(root,new(SyncProgressStage.Waiting,CurrentPath:"New changes take priority; verification will resume."))); }
             else if (result.DeferredFiles != 0)
+            {
                 await _queue!.DeferAuditAsync(root.Mapping.MappingId, root.Generation, epoch, WindowsSyncService.LegacyMissingFileGrace, token);
+                detailed?.Report(RootProgress(root,new(SyncProgressStage.Waiting,CurrentPath:"Deferred work retained; retry scheduled.")) with
+                    { Event=WindowsSyncEvent.FolderCompleted, UploadedFiles=Volatile.Read(ref root.Uploaded),DeferredFiles=result.DeferredFiles });
+            }
             else if (await _queue!.CompleteAuditAsync(root.Mapping.MappingId, root.Generation, epoch, PeriodicInterval, token))
             {
+                detailed?.Report(RootProgress(root,new(SyncProgressStage.Completed)) with
+                    { Event=WindowsSyncEvent.FolderCompleted,UploadedFiles=Volatile.Read(ref root.Uploaded),DeferredFiles=0 });
                 root.InitialWork = false;
                 lock (root.NamesLock) root.Names = entries.ToDictionary(entry => WebDavSyncClient.CanonicalPathKey(entry.RelativePath), entry => entry.RelativePath, StringComparer.Ordinal);
                 lock (root.ProgressLock) { root.AuditFiles.Clear(); root.AuditDone.Clear(); root.AuditRevision = 0; }
@@ -577,7 +590,16 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         finally { root.SubscriptionReady.TrySetResult(); root.NativeReady.TrySetResult(); }
     }
     private static string MappingLabel(Root root) => Path.GetFileName(Path.TrimEndingDirectorySeparator(root.Mapping.LocalPath));
-    private async Task BuildAuditAsync(Root root)
+    private WindowsSyncProgress RootProgress(Root root,SyncWorkProgressSnapshot work)
+    {
+        var ordered=_roots.Values.Where(item=>!item.Stop.IsCancellationRequested).OrderBy(item=>item.Mapping.CreatedAt)
+            .ThenBy(item=>item.Mapping.MappingId,StringComparer.Ordinal).ToArray();
+        return new(Path.GetFileName(Path.TrimEndingDirectorySeparator(root.Mapping.LocalPath)),Array.IndexOf(ordered,root)+1,ordered.Length,work)
+        { MappingId=root.Mapping.MappingId,MappingGeneration=root.AdmissionGeneration,Activity=root.InitialWork?"initial":"audit",
+            ActivityOnly=Volatile.Read(ref _foregroundActive)>0 };
+    }
+
+    private async Task BuildAuditAsync(Root root,IProgress<WindowsSyncProgress>? detailed)
     {
         var admitted = false;
         try
@@ -586,6 +608,8 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             await root.SubscriptionReady.Task.WaitAsync(ct);
             await _buildSlots.WaitAsync(ct); admitted = true;
             var epoch = await _queue!.BeginAuditAsync(root.Mapping.MappingId, root.Generation, ct);
+            Interlocked.Exchange(ref root.Uploaded,0);
+            detailed?.Report(RootProgress(root,new(SyncProgressStage.Scanning,Revision:epoch)) with { Event=WindowsSyncEvent.FolderStarted });
             long namesAtStart;
             lock (root.NamesLock) namesAtStart = root.NameSequence;
             var snapshot = await Task.Run(() => WindowsLocalSnapshot.Read(root.Mapping.LocalPath, ct, root.Policy, IncrementalSyncQueue.MaximumPaths), ct);
