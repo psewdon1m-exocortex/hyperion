@@ -63,9 +63,10 @@ internal sealed class TrayPanel : Window, IDisposable
     private TrayPresentation? previous;
     internal StackPanel Surface { get; } = new();
 
-    internal TrayPanel(DesktopSyncController engine, Action open, Action synchronize, Action updates, Action quit)
+    internal TrayPanel(Window owner, DesktopSyncController engine, Action open, Action synchronize, Action updates, Action quit)
     {
         this.engine = engine;
+        Owner = owner;
         Title = "Neptune status";
         Width = 272; SizeToContent = SizeToContent.Height;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
@@ -117,7 +118,14 @@ internal sealed class TrayPanel : Window, IDisposable
     private static StackPanel Row(string glyph, string label)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(new TextBlock { Text = glyph, Width = 24, FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
+        if (glyph == "⏻")
+            row.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M8,1 L8,8 M4,3 A6,6 0 1 0 12,3"),
+                Stroke = Brushes.Black, StrokeThickness = 1.4, Width = 16, Height = 16,
+                Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center
+            });
+        else row.Children.Add(new TextBlock { Text = glyph, Width = 24, FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
         return row;
     }

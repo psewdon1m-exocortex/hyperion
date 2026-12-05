@@ -374,7 +374,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
 
     internal void ShowTrayPanel()
     {
-        trayPanel ??= new TrayPanel(engine, Restore, ToggleRun,
+        trayPanel ??= new TrayPanel(this, engine, Restore, ToggleRun,
             () => { Restore(); Navigate(View.Settings); _ = CheckUpdates(); }, Exit);
         trayPanel.ToggleAtCursor();
     }
