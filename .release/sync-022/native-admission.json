@@ -1,0 +1,218 @@
+{
+  "schema": "exocortex.neptune.windows-native-admission.v1",
+  "status": "PASS_EXACT_SIGNED_WINDOWS_NATIVE_ADMISSION",
+  "source_revision": "b07364ed3f6f4edd2512e6b89852ec798f8010ed",
+  "version": "0.2.2",
+  "source_ci": "https://github.com/psewdon1m-exocortex/neptune/actions/runs/47570088938",
+  "installer_sha256": "474a8343147737e5c8183a564020090c37f506d4d604a229ba4355fb3ce3abe5",
+  "executable_sha256": "66f3459a851359ecad2645a1f64de57c72b18ab8197258c7fd346777ef9c65b8",
+  "installed_update_accepted": true,
+  "profile_migration_accepted": true,
+  "native_install_accepted": true,
+  "authenticode_accepted": true,
+  "controlled_upgrade_rollback_accepted": true,
+  "portable_update_accepted": true,
+  "public_ca_trust_claimed": false,
+  "production_user_root_trust_claimed": false,
+  "signer_thumbprint": "ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B",
+  "pe_signature_status_in_signing_account": "UnknownError",
+  "msi_signature_status_in_signing_account": "UnknownError",
+  "default_windows_trust_verified": true,
+  "default_windows_trust_scope": "Previously owner-approved isolated standard account only; three exact PE/MSI inputs Valid/WinVerifyTrust0, tampered copy refused; root store unchanged and original account expiration restored.",
+  "new_root_imports": 0,
+  "private_key_exported": false,
+  "real_profile_files_byte_exact": 4,
+  "profile_compatibility_scope": "Retained real SQLite, preferences, identity and CurrentUser DPAPI data preserved byte-for-byte across exact signed fresh MSI/0.2.1 upgrade/repair/uninstall/controlled rollback. Both actual installed versions inspected the same profile. No new schema migration is claimed.",
+  "msi_checks": [
+    {
+      "check": "01-retained-real-profile-before-final",
+      "status": "PASS"
+    },
+    {
+      "check": "02-fresh-custom-install",
+      "status": "PASS"
+    },
+    {
+      "check": "03-profile-after-fresh",
+      "status": "PASS"
+    },
+    {
+      "check": "04-installed-new-inspect",
+      "status": "PASS"
+    },
+    {
+      "check": "05-uninstall-fresh",
+      "status": "PASS"
+    },
+    {
+      "check": "06-profile-after-uninstall",
+      "status": "PASS"
+    },
+    {
+      "check": "07-authentic-old-install",
+      "status": "PASS"
+    },
+    {
+      "check": "08-installed-old-inspect",
+      "status": "PASS"
+    },
+    {
+      "check": "09-profile-before-upgrade",
+      "status": "PASS"
+    },
+    {
+      "check": "10-installed-upgrade-021-to-022",
+      "status": "PASS"
+    },
+    {
+      "check": "11-profile-after-upgrade",
+      "status": "PASS"
+    },
+    {
+      "check": "12-installed-upgraded-inspect",
+      "status": "PASS"
+    },
+    {
+      "check": "13-disable-optional-features",
+      "status": "PASS"
+    },
+    {
+      "check": "14-repair-preserves-disabled",
+      "status": "PASS"
+    },
+    {
+      "check": "15-profile-after-repair",
+      "status": "PASS"
+    },
+    {
+      "check": "16-final-uninstall",
+      "status": "PASS"
+    },
+    {
+      "check": "17-final-profile-preservation",
+      "status": "PASS"
+    }
+  ],
+  "controlled_rollback_checks": [
+    {
+      "check": "01-profile-before",
+      "status": "PASS"
+    },
+    {
+      "check": "02-authentic-old-install",
+      "status": "PASS"
+    },
+    {
+      "check": "03-actual-deferred-upgrade-failure",
+      "status": "PASS"
+    },
+    {
+      "check": "04-actual-files-and-product-rollback",
+      "status": "PASS"
+    },
+    {
+      "check": "05-profile-after-rollback",
+      "status": "PASS"
+    },
+    {
+      "check": "06-owned-old-uninstall",
+      "status": "PASS"
+    },
+    {
+      "check": "07-final-profile",
+      "status": "PASS"
+    }
+  ],
+  "rollback_scope": "Test-only deferred failure after actual file copy, original signed MSI unchanged; authentic0.2.1 runtime/product/startup restored with retained four-file profile. No arbitrary postactivation downgrade claim.",
+  "portable_scope": "Current main test driver invokes real signed portable update/health with isolated SQLite/DPAPI; prior runtime slot is the original test sentinel, not an authentic old executable",
+  "portable_actual_passed": 1,
+  "silent_install_launch": false,
+  "interactive_gui": {
+    "status": "WAIVED_BY_OWNER",
+    "execution": "NOT_RUN",
+    "reason": "COMPUTER_USE_TRANSPORT_UNAVAILABLE",
+    "version": "0.2.2",
+    "bound_runtime_commit": "b07364ed3f6f4edd2512e6b89852ec798f8010ed",
+    "reviewed_commit": null,
+    "source_tree": "0cfee301dc42e857d51fb0c550dcd3d347b3f574",
+    "scope": "Only live GUI acceptance for this Neptune 0.2.2 candidate; all other admission and publication requirements remain mandatory.",
+    "owner_disposition_sha256": "1f5e7d26a6fc64c08b268e2db0358f8b2dd412f96a6356a3200e5a120ec40b57",
+    "gui_pass_claimed": false,
+    "layout_inspected": false,
+    "fake_taskbar_override": false,
+    "actual_taskbar_button_click_claimed": false,
+    "product_quit_button_claimed": false,
+    "final_artifact_gui_bit_claimed": false
+  },
+  "native_arm64": "NOT_RUN: previous owner nonblocking external-environment disposition retained; cross-build is not native execution.",
+  "windows_ci_reports": [
+    {
+      "name": "runneradmin_runnervmadfh8_2026-12-05_21_16_42_net10.0.trx",
+      "sha256": "a953d09eb52739a78bd24c75660148bd2f15fa154f593358a884c4a0500a111f",
+      "rawCounters": {
+        "total": "1800",
+        "executed": "1791",
+        "passed": "1791",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "actualOutcomes": {
+        "NotExecuted": 9,
+        "Passed": 1791
+      },
+      "notRunIsNotPass": true
+    },
+    {
+      "name": "runneradmin_runnervmadfh8_2026-12-05_21_25_58_net10.0.trx",
+      "sha256": "e3706f161ee1b92d4cf0eb7283f6c75712db476922e7e09a68744581518d7a17",
+      "rawCounters": {
+        "total": "14",
+        "executed": "14",
+        "passed": "14",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "actualOutcomes": {
+        "Passed": 14
+      },
+      "notRunIsNotPass": true
+    }
+  ],
+  "existing_archival_not_executed": 9,
+  "no_not_run_promoted": true,
+  "evidence_sha256": {
+    "msiLifecycle": "6fe8858538f96209eebf1332b1dc1fc5e33f03d3e622de949fec123f87cb0e6c",
+    "msiSteps": "223a081ed07b8ca59497a36517f1f02e4ad47597b5e2a1d4cc1ed46033468044",
+    "controlledRollback": "d10b2b68c44dae6d92e953fe3d55f1a503c92a502cd878b2d01319d0df1cb5a6",
+    "rollbackSteps": "8226648b72d7e6b8683b98ba716e2ad65f33478e819a1fbdfb1233645dec3e59",
+    "rollbackRawLog": "9183c6b9dc14650fe6484c310dfe000c6731d486a60343b2211614fd0ce0f1bc",
+    "portableHealth": "af299f3eccb2de6764b30b941b96ed358d6d2c3ee44146124c0c183297295747",
+    "defaultWindowsTrust": "f9e2be6e5a0d5b7af3ad48289a355f6fd5737a5fcfe6ebdf7a298b8fc49b0a4b",
+    "peEnvelope": "2b25c0a50d40aea28be55e8f9bcd39f7dbb50357707fa91d7738e056770119a8",
+    "interactiveGuiDisposition": "1f5e7d26a6fc64c08b268e2db0358f8b2dd412f96a6356a3200e5a120ec40b57",
+    "mainCI": "37c76a4eb1766058c2c23fff135b8ebb6225d629a46ea32a49b103124b51642c"
+  },
+  "publisher_signatures": "Not asserted by native admission; separately required and verified by the signed bundle and same-run final release policy."
+}

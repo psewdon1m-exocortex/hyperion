@@ -1,0 +1,171 @@
+{
+  "schema": "exocortex.neptune.wizard-release-admission.v1",
+  "repository": "psewdon1m-exocortex/neptune",
+  "branch": "refs/heads/codex/neptune022-qualified-publication",
+  "version": "0.2.2",
+  "sourceRevision": "b07364ed3f6f4edd2512e6b89852ec798f8010ed",
+  "requiredCI": {
+    "runId": 47570088938,
+    "attempt": 1
+  },
+  "expectedKeyId": "dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b",
+  "expectedPublicPEMSHA256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+  "metadataFiles": [
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 417,
+      "sha256": "8a67e4e10218a9187115186e494a9e45fcfe2a8220bb4f8d558079573e87d9ee"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 423,
+      "sha256": "a9b2edfb4893566dd72f6c42c0f7543857f6ad0f371d5d9c70768b82b5ff4b74"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 443,
+      "sha256": "3ba9a1c68d171eb9f17cd856eab15977b240a53538c3935fa0a8860713725320"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1653,
+      "sha256": "fc3bed013d4e71392053f51244836e068bf1af3b82d038565804f18f202a717a"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 1536,
+      "sha256": "2e328085604958c108ea6c7423a1a4f5e1e0aecc5c2220df3f651db7b8e9d9f9"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 10260,
+      "sha256": "d29e543912789c58706161b34c3c2899c97107aba1e554b7c7ab162f35d6cc22"
+    },
+    {
+      "name": "native-admission.json",
+      "bytes": 7703,
+      "sha256": "c4fed445415bf5caef8e2b75e7f8466b940d545bdec613da2cab933a8dd6eca4"
+    },
+    {
+      "name": "windows-ci-accounting.json",
+      "bytes": 2610,
+      "sha256": "f15b533b8564e03b41f126a9be1fe1f3bc94369d80f2ba92e5b8bcb8eaf7192a"
+    },
+    {
+      "name": "linux-ci-inputs.json",
+      "bytes": 998,
+      "sha256": "9f936afc46f0b7e8b91b722c3c58447dadbd48a529282be9b02824cb1480ef80"
+    }
+  ],
+  "toolFiles": [
+    {
+      "name": "verify-linux-input.py",
+      "bytes": 5327,
+      "sha256": "bf147bb7d58994e89e4ae313ac71c80304106a44391a5e4a84b1d576fb7bebbc"
+    }
+  ],
+  "allowedMetadataDelta": [
+    ".github/workflows/sync022-publication.yml",
+    ".release/sync-022/linux-ci-inputs.json",
+    ".release/sync-022/native-admission.json",
+    ".release/sync-022/neptune-linux-release-linux-arm64.json",
+    ".release/sync-022/neptune-linux-release-linux-x64.json",
+    ".release/sync-022/neptune-windows-bundle.json",
+    ".release/sync-022/neptune-windows-package-evidence.json",
+    ".release/sync-022/neptune-windows-payload.json",
+    ".release/sync-022/neptune-windows-release.json",
+    ".release/sync-022/request.json",
+    ".release/sync-022/verify-linux-input.py",
+    ".release/sync-022/windows-ci-accounting.json"
+  ],
+  "manifestsToSign": [
+    "neptune-linux-release-linux-x64.json",
+    "neptune-linux-release-linux-arm64.json",
+    "neptune-windows-release.json",
+    "neptune-windows-bundle.json"
+  ],
+  "assetPins": [
+    {
+      "name": "neptune.pem",
+      "bytes": 625,
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    },
+    {
+      "name": "bootstrap.sh",
+      "bytes": 4380,
+      "sha256": "18581deecaceb11fe68d20ab745f2d64094288a13be1cc1f130435703bb16ea1"
+    },
+    {
+      "name": "neptune-linux-0.2.2-linux-x64.tar.gz",
+      "bytes": 46342651,
+      "sha256": "0fe49f55fa55f9a82a4f0c89ab8c9dda65a9e6506cd8185463157fa8467ded25"
+    },
+    {
+      "name": "neptune-linux-0.2.2-linux-x64.tar.gz.sha256",
+      "bytes": 104,
+      "sha256": "5f4839699b3fa3de2ba414633e8cffaf067c80b04136d81ea9271ad2ed431071"
+    },
+    {
+      "name": "neptune-linux-release-linux-x64.json",
+      "bytes": 417,
+      "sha256": "8a67e4e10218a9187115186e494a9e45fcfe2a8220bb4f8d558079573e87d9ee"
+    },
+    {
+      "name": "neptune-linux-0.2.2-linux-arm64.tar.gz",
+      "bytes": 44163949,
+      "sha256": "fc1c48d160e50fefec6ce29ff739c33b23e330939fa24b14811d003437f5b08f"
+    },
+    {
+      "name": "neptune-linux-0.2.2-linux-arm64.tar.gz.sha256",
+      "bytes": 106,
+      "sha256": "098f466b8791da4ee8956e3a9dee242001ed3ce07214ad5217ce20a74aee7d97"
+    },
+    {
+      "name": "neptune-linux-release-linux-arm64.json",
+      "bytes": 423,
+      "sha256": "a9b2edfb4893566dd72f6c42c0f7543857f6ad0f371d5d9c70768b82b5ff4b74"
+    },
+    {
+      "name": "neptune-windows-0.2.2-win-x64.zip",
+      "bytes": 83531324,
+      "sha256": "00c723d8aad51259e756a8109921a59928550529b1c1a71e7fe26f5ef283b4bb"
+    },
+    {
+      "name": "neptune-windows-0.2.2-win-x64.zip.sha256",
+      "bytes": 101,
+      "sha256": "c367eea393443508f34d8556ecd2e0f014a194063db8f43db1accb631395d10c"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 443,
+      "sha256": "3ba9a1c68d171eb9f17cd856eab15977b240a53538c3935fa0a8860713725320"
+    },
+    {
+      "name": "neptune-windows-0.2.2-win-x64.msi",
+      "bytes": 65945600,
+      "sha256": "474a8343147737e5c8183a564020090c37f506d4d604a229ba4355fb3ce3abe5"
+    },
+    {
+      "name": "neptune-windows-0.2.2-win-x64.msi.sha256",
+      "bytes": 101,
+      "sha256": "47aba1c59ba649902c59dc958570a423e24bcad705de4e7ab05e089a8a743af5"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1653,
+      "sha256": "fc3bed013d4e71392053f51244836e068bf1af3b82d038565804f18f202a717a"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 1536,
+      "sha256": "2e328085604958c108ea6c7423a1a4f5e1e0aecc5c2220df3f651db7b8e9d9f9"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 10260,
+      "sha256": "d29e543912789c58706161b34c3c2899c97107aba1e554b7c7ab162f35d6cc22"
+    }
+  ],
+  "marker": "neptune-incremental-0.2.2-b07364e",
+  "releaseBody": "Neptune 0.2.2 adds an explicit per-profile Protected mode option. Fresh and unenrolled profiles default to OFF; the retained 40 GiB local reserve applies only to protected synchronization. Existing protected recovery state is preserved; turning the option off pauses that work rather than downgrading its writer.\n\nFinal remote-folder traversal now has its own indeterminate phase, an unknown folder total and an explicit unavailable ETA. Session elapsed labels the complete profile session. Activity saves folder starts, phases, diagnostics, waits/retries, zero-upload completion, stops and failures. File samples are excluded; history remains bounded to the latest 100 events and credentials are redacted.\n\nRuntime source `b07364ed3f6f4edd2512e6b89852ec798f8010ed`; exact main CI: https://github.com/psewdon1m-exocortex/neptune/actions/runs/47570088938. All three source and main jobs pass. Windows reports contain 1791 Core PASS, 14 WPF PASS and the same nine historical NotExecuted cases, which are not promoted to PASS. Real-service WPF checks hold final DAV traversal and cover no-op, stop, HTTP503/backoff, live Activity content and saved history across reopen. Live GUI: WAIVED_BY_OWNER / COMPUTER_USE_TRANSPORT_UNAVAILABLE; NOT_RUN, no interactive GUI PASS.\n\nThe exact signed MSI passes 17 native lifecycle checks, seven controlled transactional rollback checks after actual file copies, and one portable update/health check. Upgrade uses the authentic published 0.2.1 MSI; custom Unicode paths, options, repair/uninstall and four retained real SQLite/preferences/identity/CurrentUser DPAPI files are verified. Native ARM64 remains NOT_RUN under the existing owner-approved external-environment disposition.\n\nPublisher key DBD1 is unchanged. PE/MSI use the existing owner-approved self-signed certificate `ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B` and RFC3161 timestamps. Default Windows trust and tamper refusal are checked in the previously approved isolated account with no new Root imports. Public CA, production-user Root trust and SmartScreen approval are not claimed. Run the per-user MSI as the intended Windows user.\n\nLegacy mirror confirmations do not seed the new UI's initial LastRun; a successful current run records its session timestamp. Stable/latest promotion requires all 20 anonymous payloads and the same-run final policy report. Stock source-rebuild readiness stays conservative; qualification applies to this exact admitted tuple.\n\nPublication marker: neptune-incremental-0.2.2-b07364e.\n"
+}

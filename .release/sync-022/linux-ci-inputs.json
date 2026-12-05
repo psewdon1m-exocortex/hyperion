@@ -1,0 +1,26 @@
+{
+  "source": "b07364ed3f6f4edd2512e6b89852ec798f8010ed",
+  "ci": 47570088938,
+  "artifact": {
+    "id": 15954520267,
+    "name": "neptune-linux-review-b07364ed3f6f4edd2512e6b89852ec798f8010ed",
+    "bytes": 90307577,
+    "digest": "sha256:3c70969b10beefb4f50dff6dc1ca343a5b079e24bb54bfa8bdf53049b32bba1a"
+  },
+  "rows": [
+    {
+      "runtime": "linux-x64",
+      "input_sha256": "9f16a5bba9aa5857924db49946ae213a497a34d7818d74c9360ce01444306a26",
+      "daemon_sha256": "51b18a4ee53cf83c824818987df1bc0e5f29fe3d85b99d6710fcef2866abd0f0",
+      "artifact_sha256": "0fe49f55fa55f9a82a4f0c89ab8c9dda65a9e6506cd8185463157fa8467ded25",
+      "files": 8
+    },
+    {
+      "runtime": "linux-arm64",
+      "input_sha256": "cc60510b0113117d1e94b7ce9b94574f035d12b06cada149e5e04d3be7d0efc4",
+      "daemon_sha256": "f60451ae5dd2d91992daee1b5a015a27ee9cd4e3d17878d2a206b27adcdd312e",
+      "artifact_sha256": "fc1c48d160e50fefec6ce29ff739c33b23e330939fa24b14811d003437f5b08f",
+      "files": 8
+    }
+  ]
+}

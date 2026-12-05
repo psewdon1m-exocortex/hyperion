@@ -1,0 +1,72 @@
+{
+  "source": "b07364ed3f6f4edd2512e6b89852ec798f8010ed",
+  "run": 47570088938,
+  "reports": [
+    {
+      "name": "runneradmin_runnervmadfh8_2026-12-05_21_16_42_net10.0.trx",
+      "sha256": "a953d09eb52739a78bd24c75660148bd2f15fa154f593358a884c4a0500a111f",
+      "rawCounters": {
+        "total": "1800",
+        "executed": "1791",
+        "passed": "1791",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "actualOutcomes": {
+        "NotExecuted": 9,
+        "Passed": 1791
+      },
+      "notRunIsNotPass": true
+    },
+    {
+      "name": "runneradmin_runnervmadfh8_2026-12-05_21_25_58_net10.0.trx",
+      "sha256": "e3706f161ee1b92d4cf0eb7283f6c75712db476922e7e09a68744581518d7a17",
+      "rawCounters": {
+        "total": "14",
+        "executed": "14",
+        "passed": "14",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "actualOutcomes": {
+        "Passed": 14
+      },
+      "notRunIsNotPass": true
+    }
+  ],
+  "notExecutedCases": [
+    "Neptune.Core.Tests.EditingVaultStressTests.GuardedRetainedAtomicFailureRecoversWithoutResetOrSourceWrites",
+    "Neptune.Core.Tests.EditingVaultStressTests.GuardedVaultUnderContinuousEdits",
+    "Neptune.Core.Tests.EditingVaultStressTests.LegacyVaultUnderContinuousEdits",
+    "Neptune.Core.Tests.JournalGapReplacementTests.Native18RecordedReceiptsPassProductValidationWithoutChangingOriginals",
+    "Neptune.Core.Tests.ParentReconciliationTests.RetainedRepeatedHardlinkFailureQualifiesCurrentNativeWitness",
+    "Neptune.Core.Tests.ParentRenameCutTests.RetainedOfflineCopyRejectsCutWithoutChangingOriginalsOrHistory",
+    "Neptune.Core.Tests.RetainedParentRenameRecoveryTests.RetainedOrphanCloseSeedsFullProofWithoutChangingOriginals",
+    "Neptune.Core.Tests.Stage3ChatBTests.B01_HistoricalCopyRetainsEvidenceAndReportsQualifiedBlocker",
+    "Neptune.Core.Tests.Stage3ChatBTests.B12_PinnedHistoricalWriterRefusesAcceptedOriginalsWithoutChangingDatabaseOrWal"
+  ],
+  "sameNineExistingArchivalCases": true,
+  "noNotRunPromoted": true
+}
