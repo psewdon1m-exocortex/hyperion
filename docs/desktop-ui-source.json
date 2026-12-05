@@ -124,5 +124,6 @@
       "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
       "destination": "src/Neptune.Windows/Assets/Fonts/Inter/LICENSE.txt"
     }
-  ]
+  ],
+  "destinationTextNormalization": "License wording is unchanged; trailing horizontal whitespace and final blank lines are normalized for the mandatory diff check. Font binary bytes are unmodified. Listed source hashes identify the original approved Dev inputs, not the subsequently bound implementation."
 }

@@ -4,18 +4,12 @@
   "profile_migration_accepted": false,
   "native_install_accepted": false,
   "production_signing_accepted": false,
-  "reason": "Neptune0.1.22 sync recovery source is qualified; exact CI-built and signed release bytes require artifact-bound native admission. Historical acceptance does not transfer to new bytes.",
-  "scope": "Neptune0.1.22 sync recovery candidate; final source CI, publisher/signing and signed native package gates pending",
+  "reason": "Neptune0.2.0 incremental synchronization and new desktop source has scoped native100k/service/WPF coverage. Exact CI-built signed release bytes still require interactive new-shell and artifact-bound native upgrade admission; historical acceptance does not transfer.",
+  "scope": "Neptune0.2.0 incremental/new-desktop candidate; final source CI, publisher/signing and signed native package gates pending",
   "source_revision": "PENDING_NEW_CANDIDATE_COMMIT",
   "accepted_artifacts": {},
-  "evidence_ids": [
-    "A1548",
-    "A1552",
-    "A1553",
-    "A1554",
-    "A1555"
-  ],
-  "required_remote_ci": "PENDING_NEW_CANDIDATE_CI",
+  "evidence_ids": [],
+  "required_remote_ci": "PENDING_FINAL_020_CANDIDATE_CI",
   "signing_policy": "Owner-approved self-signed Authenticode; DBD1 publisher signatures; default trust only verified in isolated test account",
   "package8_global_release_decision": "OUT_OF_SCOPE_NOT_ASSERTED",
   "previous_accepted_N2": {
@@ -44,5 +38,12 @@
     "required_remote_ci": "https://github.com/psewdon1m-exocortex/neptune/actions/runs/43667116108",
     "signing_policy": "Owner-approved self-signed Authenticode; DBD1 publisher signatures; default trust only verified in isolated test account",
     "package8_global_release_decision": "OUT_OF_SCOPE_NOT_ASSERTED"
-  }
+  },
+  "prior_candidate_evidence_ids": [
+    "A1548",
+    "A1552",
+    "A1553",
+    "A1554",
+    "A1555"
+  ]
 }
