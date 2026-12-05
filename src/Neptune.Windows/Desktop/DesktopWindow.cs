@@ -300,7 +300,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
             Margin = new Thickness(0, 0, ContentInset - 16, 0)
         };
         controls.Children.Add(WindowButton("M 2,6.5 H 10", "Minimize",
-            () => { if (tray is null) WindowState = WindowState.Minimized; else MinimizeToTray(); }));
+            () => WindowState = WindowState.Minimized));
         controls.Children.Add(CloseButton(Close));
         Dock(bar, controls, System.Windows.Controls.Dock.Right);
         sectionTitle.Margin = new Thickness(ContentInset, 8, 0, 8);
