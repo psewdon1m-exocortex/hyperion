@@ -52,7 +52,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
     private readonly Action<string> copyText;
     private readonly DispatcherTimer timer;
     private readonly Forms.NotifyIcon? tray;
-    private readonly Forms.ContextMenuStrip? trayMenu;
+    private TrayPanel? trayPanel;
     private readonly DockPanel navigation = new();
     private readonly Dictionary<View, Button> tabs = [];
     private readonly ScrollViewer viewport = VerticalViewport();
@@ -94,7 +94,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
         engine.BindDispatcher(action => Dispatcher.BeginInvoke(action));
         Palette.Install(Application.Current.Resources);
         Title = "Neptune · " + engine.Profile.ProfileId;
-        Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Neptune.Windows;component/neptune.ico"));
+        Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Neptune.Windows;component/neptune.png"));
         Width = 900;
         Height = 675;
         WindowStyle = WindowStyle.None;
@@ -123,18 +123,16 @@ internal sealed partial class DesktopWindow : Window, IDisposable
 
         if (withTray)
         {
-            trayMenu = new Forms.ContextMenuStrip();
-            TrayItem("Open Neptune", Restore);
-            TrayItem("Sync now", () => { Restore(); ToggleRun(); });
-            TrayItem("Check for updates", () => { Restore(); Navigate(View.Settings); _ = CheckUpdates(); });
-            trayMenu.Items.Add(new Forms.ToolStripSeparator());
-            TrayItem("Exit", Exit);
             tray = new Forms.NotifyIcon
             {
                 Text = ("Neptune · " + engine.Profile.ProfileId)[..Math.Min(63, ("Neptune · " + engine.Profile.ProfileId).Length)],
                 Icon = ownedTrayIcon = LoadTrayIcon(),
-                ContextMenuStrip = trayMenu,
                 Visible = true
+            };
+            tray.MouseUp += (_, args) =>
+            {
+                if (args.Button is Forms.MouseButtons.Left or Forms.MouseButtons.Right)
+                    Dispatcher.BeginInvoke(ShowTrayPanel);
             };
             tray.DoubleClick += (_, _) => Dispatcher.BeginInvoke(Restore);
         }
@@ -154,12 +152,14 @@ internal sealed partial class DesktopWindow : Window, IDisposable
     private static System.Drawing.Icon LoadTrayIcon()
     {
         using var stream = Application.GetResourceStream(new Uri("pack://application:,,,/Neptune.Windows;component/neptune.ico"))!.Stream;
-        using var icon = new System.Drawing.Icon(stream); return (System.Drawing.Icon)icon.Clone();
+        using var icon = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+        return (System.Drawing.Icon)icon.Clone();
     }
     private void ControllerChanged(bool rebuild)
     {
         notice = engine.Notice;
         if (rebuild) { ApplyTheme(); Render(); } else RefreshFooter();
+        RefreshTray();
     }
     private async Task CommandAsync(Func<Task> action)
     {
@@ -355,7 +355,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
-    private static void SquareWindow(Window window)
+    internal static void SquareWindow(Window window)
     {
         var handle = new WindowInteropHelper(window).Handle;
         int doNotRound = 1;
@@ -366,13 +366,27 @@ internal sealed partial class DesktopWindow : Window, IDisposable
 
     public void Restore()
     {
+        trayPanel?.Hide();
         Show();
         WindowState = WindowState.Normal;
         Activate();
     }
 
-    private void TrayItem(string label, Action action) =>
-        trayMenu!.Items.Add(label, null, (_, _) => Dispatcher.BeginInvoke(action));
+    internal void ShowTrayPanel()
+    {
+        trayPanel ??= new TrayPanel(engine, Restore, ToggleRun,
+            () => { Restore(); Navigate(View.Settings); _ = CheckUpdates(); }, Exit);
+        trayPanel.ToggleAtCursor();
+    }
+
+    private void RefreshTray()
+    {
+        trayPanel?.Refresh();
+        if (tray is null) return;
+        var label = $"Neptune · {engine.Profile.ProfileId} · {TrayPresentation.Read(engine).Title}";
+        label = label[..Math.Min(63, label.Length)];
+        if (tray.Text != label) tray.Text = label;
+    }
 
     private void MinimizeToTray()
     {
@@ -414,7 +428,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
         timer.Stop();
         engine.Changed -= ControllerChanged;
         if (tray is not null) { tray.Visible = false; tray.Dispose(); }
-        trayMenu?.Dispose();
+        trayPanel?.Dispose(); trayPanel = null;
         ownedTrayIcon?.Dispose(); ownedTrayIcon = null;
     }
 
@@ -440,6 +454,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
     private void OnTick(object? sender, EventArgs e)
     {
         var now = DateTimeOffset.Now;
+        RefreshTray();
         if (engine.Active) { ResetSchedule(); RefreshFooter(); }
         else if (AutoArmed && now >= nextAutomatic &&
             !Application.Current.Windows.OfType<Window>().Any(window => window.Owner is not null && window.IsVisible))

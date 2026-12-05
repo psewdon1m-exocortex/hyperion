@@ -137,7 +137,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
                     : result.DeferredFiles > 0 ? $"{result.DeferredFiles} file(s) or folder(s) await retry." : null;
                 if (force || result.UploadedFiles > 0 || result.DeferredFiles > 0 || Status == Outcome.Failed)
                     State.AddLog(Status == Outcome.Failed ? "Needs attention" : Status == Outcome.Completed ? "Changes processed" : "Waiting to retry",
-                        $"{result.UploadedFiles} uploaded · {result.DeferredFiles} deferred" + (Status == Outcome.Failed ? " · " + Notice : ""),
+                        $"{result.UploadedFiles} processed · {result.DeferredFiles} deferred" + (Status == Outcome.Failed ? " · " + Notice : ""),
                         level: Status == Outcome.Failed ? LogLevel.Error : result.DeferredFiles > 0 ? LogLevel.Warning : LogLevel.Info);
                 _views.Write(State);
             }

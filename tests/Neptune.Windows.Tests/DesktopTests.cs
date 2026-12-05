@@ -25,6 +25,8 @@ public sealed class DesktopTests
         await using var controller = await DesktopSyncController.OpenAsync(profile);
         using var window = new DesktopWindow(controller, withTray: false, startAutomatically: false);
         Assert.Equal(900, window.Width); Assert.Equal(675, window.Height);
+        var icon = Assert.IsAssignableFrom<System.Windows.Media.Imaging.BitmapSource>(window.Icon);
+        Assert.Equal(1024, icon.PixelWidth); // taskbar source must not be a decoded 16px ICO frame
         Assert.False(controller.Active); Assert.Empty(controller.State.Mirrors);
         foreach (var font in new[] { Typography.Interface, Typography.Display, Typography.Editorial, Typography.Technical })
             Assert.Contains(font.GetTypefaces(), face => face.TryGetGlyphTypeface(out var glyph) && glyph.FontUri.Scheme == "pack");
@@ -91,11 +93,27 @@ public sealed class DesktopTests
         var running = controller.StartAsync(false);
         await transport.Entered.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
         Assert.True(controller.Active);
+        var activeTray = TrayPresentation.Read(controller);
+        Assert.Equal("Stop synchronization", activeTray.SyncLabel);
+        Assert.Equal(TrayTone.Working, activeTray.Tone);
+        Assert.True(activeTray.CanSync);
         await controller.StopAsync().WaitAsync(TimeSpan.FromSeconds(15), ct); await running;
         foreach (var callback in callbacks.ToArray()) callback();
         Assert.False(controller.Active); Assert.Equal(Outcome.Stopped, controller.Status);
+        var stoppedTray = TrayPresentation.Read(controller);
+        Assert.Equal("Synchronization stopped", stoppedTray.Title);
+        Assert.Equal(TrayTone.Warning, stoppedTray.Tone);
+        Assert.Equal("Sync now", stoppedTray.SyncLabel);
         Assert.True(transport.Cancelled); Assert.Equal(0, transport.Mutations);
         Assert.Equal("original", await File.ReadAllTextAsync(Path.Combine(source, "keep.txt"), ct));
+        controller.RecordFailure(new IOException("rejected " + new string('b', 43)));
+        var failedTray = TrayPresentation.Read(controller);
+        Assert.Equal(TrayTone.Error, failedTray.Tone);
+        Assert.DoesNotContain(new string('b', 43), failedTray.Detail);
+        await controller.SetEnabledAsync(false);
+        var pausedTray = TrayPresentation.Read(controller);
+        Assert.Equal("Synchronization paused", pausedTray.Title);
+        Assert.False(pausedTray.CanSync);
     });
 
     private sealed class HeldTransport : HttpMessageHandler

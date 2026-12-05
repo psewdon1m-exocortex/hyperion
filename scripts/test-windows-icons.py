@@ -40,14 +40,14 @@ def ico_sizes(path: Path) -> set[tuple[int, int]]:
 
 def main() -> None:
     expected_pngs = {
-        ROOT / "assets" / "windows" / "neptune-master.png": (1254, 1254),
+        ROOT / "assets" / "windows" / "neptune-master.png": (1024, 1024),
         ASSETS / "Square44x44Logo.png": (44, 44),
         ASSETS / "Square150x150Logo.png": (150, 150),
         ASSETS / "StoreLogo.png": (50, 50),
         ASSETS / "Wide310x150Logo.png": (310, 150),
         ASSETS / "SplashScreen.png": (620, 300),
     }
-    for size in (16, 24, 32, 48, 256):
+    for size in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256):
         expected_pngs[ASSETS / f"Square44x44Logo.targetsize-{size}.png"] = (size, size)
         expected_pngs[ASSETS / f"Square44x44Logo.targetsize-{size}_altform-unplated.png"] = (size, size)
     for path, expected in expected_pngs.items():
