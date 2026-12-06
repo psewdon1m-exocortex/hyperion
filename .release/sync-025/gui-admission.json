@@ -1,0 +1,54 @@
+{
+  "status": "PASS",
+  "execution": "PASS",
+  "version": "0.2.5",
+  "bound_runtime_commit": "8123ad159f513997ec1178ae25ee5c6367d94d50",
+  "source_tree": "4971e0238065abb3f46629a0c63cf318f660698c",
+  "executable_sha256": "0a476ff66bccc2d0dcdc422d4893be1931eaeb4cf35ef899a71f5bd3977a69b2",
+  "gui_pass_claimed": true,
+  "independent_gui_execution_claimed": true,
+  "scope": "Actual signed final8123 PE; separate disconnected bridge025-ui-8123ad1 profile; observed900x675 Windows window; native Computer Use @oai/sky.",
+  "cases": [
+    {
+      "id": "overview-version",
+      "status": "PASS",
+      "observed": "Actual signed runtime showed v0.2.5; disconnected fresh profile, zero folders/files, Sync now disabled."
+    },
+    {
+      "id": "folders-navigation",
+      "status": "PASS",
+      "observed": "Folders showed empty-state/Add folder; visible header Back to Overview returned successfully."
+    },
+    {
+      "id": "activity-navigation",
+      "status": "PASS",
+      "observed": "Activity showed No activity yet with disabled Copy/Clear for this fresh disconnected profile; header returned successfully."
+    },
+    {
+      "id": "settings-dark",
+      "status": "PASS",
+      "observed": "Settings showed installed0.2.5, default verification30min, protected reserve40GiB inactive, disconnected connection and exact isolated profile."
+    },
+    {
+      "id": "light-and-scroll",
+      "status": "PASS",
+      "observed": "Selected Light; actual light palette rendered. Six separate observed scroll inputs exposed lower Background section and Exit."
+    },
+    {
+      "id": "first-idle-exit",
+      "status": "PASS",
+      "observed": "Clicked the first visible Exit once, element171/window31133544. Refresh reported no screenshot targets; fresh window inventory had zero matching windows and exact PID34088 exited. No second click, RestartManager or force was used."
+    },
+    {
+      "id": "post-exit-profile",
+      "status": "PASS",
+      "observed": "Read-only SQLite quick_check ok; light preference retained and protected mode remained disabled after actual shutdown."
+    }
+  ],
+  "limitations": [
+    "No exhaustive DPI/keyboard/tray coverage in this bounded live pass.",
+    "No real Saturn connection or actual future Hyperion0.3 migration exercised by this GUI pass."
+  ],
+  "private_evidence_sha256": "bdb9ba628bfb6f92000459e10e5a52c522d49568e762948be5d8d92b2e85b671",
+  "owner_waiver_inherited": false
+}

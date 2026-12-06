@@ -1,0 +1,28 @@
+{
+  "schema": "exocortex.neptune.release-targets.v1",
+  "version": "0.2.5",
+  "source": "8123ad159f513997ec1178ae25ee5c6367d94d50",
+  "platforms": [
+    "win-x64"
+  ],
+  "stage": "Hyperion stage1 compatibility only; no repository rename or production Register change",
+  "legacyLinux": "Retired as a new Neptune release target from0.2.4; signed historical Linux assets remain intact",
+  "servitor": {
+    "version": "0.6.19",
+    "archiveSHA256": "ca2d994a1a4e79f8ce92f56cd580ae3e8a338b5b78c67d5f8464e066bad53512"
+  },
+  "kernel": {
+    "version": "0.4.1",
+    "source": "6f2e83d326c7e8effec1673999f86ab8e4eaad3b",
+    "releaseId": 471402765,
+    "contractTests": 12,
+    "productionActivated": false
+  },
+  "saturn": {
+    "version": "0.2.20",
+    "source": "f1a587df58681553f430d4de940c69757029e99a",
+    "releaseId": 471504736,
+    "latestSynchronized": true,
+    "productionActivated": false
+  }
+}

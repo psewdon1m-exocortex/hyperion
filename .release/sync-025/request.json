@@ -1,0 +1,121 @@
+{
+  "schema": "exocortex.neptune.wizard-release-admission.v1",
+  "repository": "psewdon1m-exocortex/neptune",
+  "branch": "refs/heads/codex/neptune025-qualified-publication",
+  "version": "0.2.5",
+  "sourceRevision": "8123ad159f513997ec1178ae25ee5c6367d94d50",
+  "requiredCI": {
+    "runId": 47702568452,
+    "attempt": 1
+  },
+  "expectedKeyId": "dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b",
+  "expectedPublicPEMSHA256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+  "metadataFiles": [
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 443,
+      "sha256": "cda741c1c79c89497d339f2fdad79924be628ee1cbd66b42d0eaacc5342e4c48"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1653,
+      "sha256": "a242cc90e375073fe0c2dcd7488d71f6090b28a3fce4da21c4379ca053003ba1"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 1536,
+      "sha256": "13e6adaffe7bcfb23fb50fe27f96fabd3d4dcfa3a58faca177619a0b05617c1d"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 14123,
+      "sha256": "efbfcc870045a0b67eae435a73d78826db976c44d26787bd8156f8de52e00060"
+    },
+    {
+      "name": "native-admission.json",
+      "bytes": 11391,
+      "sha256": "c9eb156fbb7445ad7c6a51e93e7fad3cca5a37543aafc67642329b4f584d48e5"
+    },
+    {
+      "name": "windows-ci-accounting.json",
+      "bytes": 2610,
+      "sha256": "bba8745fe7ecd8ad229a6db05b6e3bdf603ff808b6828f31c7c8feca3723ed3c"
+    },
+    {
+      "name": "gui-admission.json",
+      "bytes": 2433,
+      "sha256": "75cdb65e6d3bdf52f49c23d7efc8612987e79d51d9d37b6c1e1f94d83b68ee1e"
+    },
+    {
+      "name": "coordinated-targets.json",
+      "bytes": 902,
+      "sha256": "c9646c1799d9278e428da29a7bd321c97610ada747c847c45ab771c91719363b"
+    }
+  ],
+  "toolFiles": [],
+  "allowedMetadataDelta": [
+    ".github/workflows/sync025-publication.yml",
+    ".release/sync-025/coordinated-targets.json",
+    ".release/sync-025/gui-admission.json",
+    ".release/sync-025/native-admission.json",
+    ".release/sync-025/neptune-windows-bundle.json",
+    ".release/sync-025/neptune-windows-package-evidence.json",
+    ".release/sync-025/neptune-windows-payload.json",
+    ".release/sync-025/neptune-windows-release.json",
+    ".release/sync-025/request.json",
+    ".release/sync-025/windows-ci-accounting.json"
+  ],
+  "manifestsToSign": [
+    "neptune-windows-release.json",
+    "neptune-windows-bundle.json"
+  ],
+  "assetPins": [
+    {
+      "name": "neptune.pem",
+      "bytes": 625,
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    },
+    {
+      "name": "neptune-windows-0.2.5-win-x64.zip",
+      "bytes": 83574515,
+      "sha256": "654fbb712bde477072f44dd81f4ad699722c64baef39b6a9429936a19d9a8bfe"
+    },
+    {
+      "name": "neptune-windows-0.2.5-win-x64.zip.sha256",
+      "bytes": 101,
+      "sha256": "ac92820d589bfc599bb8e66f1ec7bd2f4cdb837fe32e73c4eca19a1abe84a2e5"
+    },
+    {
+      "name": "neptune-windows-release.json",
+      "bytes": 443,
+      "sha256": "cda741c1c79c89497d339f2fdad79924be628ee1cbd66b42d0eaacc5342e4c48"
+    },
+    {
+      "name": "neptune-windows-0.2.5-win-x64.msi",
+      "bytes": 65978368,
+      "sha256": "6496789374f09080840e79eba75ff4cbc33c4608184b9f919eddd02793a1b5c9"
+    },
+    {
+      "name": "neptune-windows-0.2.5-win-x64.msi.sha256",
+      "bytes": 101,
+      "sha256": "e0a8f2632a479f8facd1713af94e5b67a0d289e5eacae51ca80663ae80cbe4e1"
+    },
+    {
+      "name": "neptune-windows-bundle.json",
+      "bytes": 1653,
+      "sha256": "a242cc90e375073fe0c2dcd7488d71f6090b28a3fce4da21c4379ca053003ba1"
+    },
+    {
+      "name": "neptune-windows-payload.json",
+      "bytes": 1536,
+      "sha256": "13e6adaffe7bcfb23fb50fe27f96fabd3d4dcfa3a58faca177619a0b05617c1d"
+    },
+    {
+      "name": "neptune-windows-package-evidence.json",
+      "bytes": 14123,
+      "sha256": "efbfcc870045a0b67eae435a73d78826db976c44d26787bd8156f8de52e00060"
+    }
+  ],
+  "marker": "neptune-hyperion-stage1-0.2.5-8123ad1",
+  "releaseBody": "Neptune 0.2.5 is the first compatibility stage for the later Hyperion rename. The installed application, profile paths, repository and release family remain Neptune in this release.\n\nExisting Neptune Outdoor credentials keep working without rewriting their stored kind. Hyperion Outdoor credentials can resolve the explicitly scoped canonical repository key; revoked identities and unrelated Register keys remain refused. Kernel 0.4.1 and Saturn 0.2.20 supply the separately qualified compatibility contracts. No production Register, token, source/device identity or server deployment is changed by this release.\n\nIdle Windows Exit and ordinary Close now finish after the original canceled Closing event has returned. The first close works even when stop/dispose completes synchronously; no second click or forced termination is required. Two real WPF window regressions and current signed-candidate GUI admission cover this path.\n\nThe updater accepts only known Neptune/Hyperion tag/product/schema/executable pairs under the unchanged publisher key. A later Hyperion candidate must carry the signed transition contract. Historical signed artifact URLs remain valid through the strictly constrained same-owner GitHub repository alias, including retained previous MSI recovery. Different authorities, tags, filenames, credential-bearing URLs and unknown products are refused.\n\nLegacy profile readers hold a shared per-user migration lease. A future exclusive migrator or durable migration marker blocks the bridge before profile access. The genuine Neptune recovery helper and both payloads are retained through handoff; post-health profile changes block automatic binary downgrade. Stage1 does not move profiles. The private future-name and unsafe-writer tests are synthetic contract fixtures, not acceptance of an actual Hyperion runtime/MSI or the stage2 profile migration.\n\nRuntime source `8123ad159f513997ec1178ae25ee5c6367d94d50`; full main CI https://github.com/psewdon1m-exocortex/neptune/actions/runs/47702568452: 1856 Core and 35 WPF PASS, nine existing archival NotExecuted cases unchanged. Signed native MSI lifecycle17, controlled rollback7 and portable health1 checks passed, together with the explicit bridge native fences and current candidate GUI cases. Genuine published0.2.4 MSI and retained SQLite/preferences/identity/CurrentUser DPAPI data were used. Profiles and settings remain compatible; no schema migration is claimed.\n\nNative injected hardlink-race tests now use the actual owned NTFS/USN fixture instead of the shared runner journal. A separate real host deny-ReadAttributes control verifies safe full-root fallback, retained UNKNOWN and unchanged original work. Existing strict retry and data guards are preserved; no production hardlink policy was relaxed.\n\nBoth publisher manifests use the unchanged DBD1 RSA key. PE/MSI use existing self-signed Authenticode certificate `ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B` with RFC3161 timestamps. Default trust and tamper refusal are tested in the previously approved isolated account without new Root imports; public CA and SmartScreen approval are not claimed.\n\nWindows-only MSI and portable ZIP: eleven immutable payload/metadata/key/signature assets plus the same-run final report. Stable/latest follows anonymous byte verification and final policy acceptance. Linux host backup continues through Servitor; historical Neptune Linux releases remain unchanged.\n\nPublication marker: neptune-hyperion-stage1-0.2.5-8123ad1.\n"
+}
