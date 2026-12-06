@@ -83,6 +83,9 @@ read-only health does not invent a profile baseline. Stage 2 must obtain an
 exclusive read/write, no-share lease on the same file before changing profiles;
 it cannot do so while any bridge instance from any install directory still runs.
 Pre-bridge/dev instances must also be stopped and accounted for explicitly.
+The old helper releases its shared lease before normal relaunch. Future Hyperion
+health uses shared read access; its normal migrator must release any own shared
+access before acquiring the exclusive migration lease.
 
 Under that exclusive lease, stage 2 atomically creates and flushes
 `%LOCALAPPDATA%/Neptune/profiles/.hyperion-migration.json` **before** its first

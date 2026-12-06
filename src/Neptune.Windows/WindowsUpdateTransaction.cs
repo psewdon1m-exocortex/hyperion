@@ -166,7 +166,7 @@ internal static partial class WindowsUpdateTransaction
             RequireHealthy(journal,false);
         }
         catch{Recover(target);throw;}
-        UnregisterRecovery(journal);gate.Dispose();
+        UnregisterRecovery(journal);gate.Dispose();migrationLease.Dispose();
         if(relaunch)Process.Start(UpdateApplyMode.CreateRelaunchStartInfo(target,profile,journal.Installer?.Executable??"Neptune.Windows.exe"));
     }
     internal static void ApplyInstaller(WindowsStagedUpdate update,string target,string profile)
@@ -185,9 +185,9 @@ internal static partial class WindowsUpdateTransaction
         catch
         {
             // MSI owns registration and component files throughout rollback.
-            Recover(target);gate.Dispose();Process.Start(UpdateApplyMode.CreateRelaunchStartInfo(target,profile));throw;
+            Recover(target);gate.Dispose();migrationLease.Dispose();Process.Start(UpdateApplyMode.CreateRelaunchStartInfo(target,profile));throw;
         }
-        UnregisterRecovery(journal);gate.Dispose();Process.Start(UpdateApplyMode.CreateRelaunchStartInfo(target,profile,update.Executable));
+        UnregisterRecovery(journal);gate.Dispose();migrationLease.Dispose();Process.Start(UpdateApplyMode.CreateRelaunchStartInfo(target,profile,update.Executable));
     }
     internal static ProcessStartInfo CreateInstallerStartInfo(string package,bool remove,string target)
     {

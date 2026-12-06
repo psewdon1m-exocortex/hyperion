@@ -125,7 +125,7 @@ internal static partial class WindowsUpdateTransaction
             }
             else Recover(target);
         }
-        UnregisterRecovery(journal);gate.Dispose();
+        UnregisterRecovery(journal);gate.Dispose();migrationLease.Dispose();
         var final=ReadJournal(target)??throw new InvalidDataException("Final update journal missing.");
         Process.Start(UpdateApplyMode.CreateRelaunchStartInfo(target,profile,final.Phase=="healthy"?final.Installer?.Executable??"Neptune.Windows.exe":"Neptune.Windows.exe"));
     }
