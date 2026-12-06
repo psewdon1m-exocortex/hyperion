@@ -54,9 +54,9 @@ public sealed class SyncProgressEstimator(TimeProvider? clock=null)
 {
     private readonly TimeProvider _clock=clock??TimeProvider.System;
     private long _revision=long.MinValue,_started,_sampleAt,_movedAt;
-    private long? _total; private double _units,_rate; private int _samples;
+    private long? _total; private double _units,_rate,_cadence; private int _samples;
     private SyncProgressStage _stage;
-    public void Reset(){_revision=long.MinValue;_samples=0;_rate=0;}
+    public void Reset(){_revision=long.MinValue;_samples=0;_rate=_cadence=0;}
     public SyncProgressEstimate Update(SyncWorkProgressSnapshot progress)
     {
         if(progress.Stage==SyncProgressStage.Completed){Reset();return new(100,null);}
@@ -65,15 +65,22 @@ public sealed class SyncProgressEstimator(TimeProvider? clock=null)
         var now=_clock.GetTimestamp();var units=Math.Clamp(progress.CompletedUnits,0,progress.TotalItems.Value);
         var percent=Math.Min(99,100*units/progress.TotalItems.Value);
         if(_revision!=progress.Revision||_total!=progress.TotalItems||_stage!=progress.Stage||units<_units)
-        { _revision=progress.Revision;_total=progress.TotalItems;_stage=progress.Stage;_started=_sampleAt=_movedAt=now;_units=units;_rate=0;_samples=0;return new(percent,null); }
+        { _revision=progress.Revision;_total=progress.TotalItems;_stage=progress.Stage;_started=_sampleAt=_movedAt=now;_units=units;_rate=_cadence=0;_samples=0;return new(percent,null); }
         var elapsed=_clock.GetElapsedTime(_sampleAt,now).TotalSeconds;
         if(units>_units&&elapsed>=.25)
         {
             var rate=(units-_units)/elapsed;_rate=_samples==0?rate:.3*rate+.7*_rate;
+            var interval=_clock.GetElapsedTime(_movedAt,now).TotalSeconds;
+            _cadence=_cadence==0?interval:.3*interval+.7*_cadence;
             _units=units;_sampleAt=_movedAt=now;_samples++;
         }
-        var stalled=_clock.GetElapsedTime(_movedAt,now)>TimeSpan.FromSeconds(10);
-        if(stalled){_rate=0;_samples=0;_started=_sampleAt=now;return new(percent,null);}
+        // A file audit can acknowledge a whole metadata batch at once. Learn
+        // that observed cadence instead of restarting warmup between batches.
+        // Explicit Waiting still resets immediately; stale rates are hidden
+        // after a bounded silence, without making the next burst look faster
+        // by discarding the time spent waiting for its confirmed progress.
+        var stalled=_clock.GetElapsedTime(_movedAt,now)>TimeSpan.FromSeconds(Math.Clamp(3*_cadence,10,60));
+        if(stalled){_rate=0;_samples=0;_started=now;return new(percent,null);}
         if(_samples<3||_clock.GetElapsedTime(_started,now)<TimeSpan.FromSeconds(3)||_rate<=0||units>=progress.TotalItems)return new(percent,null);
         var seconds=(progress.TotalItems.Value-units)/_rate;
         return new(percent,double.IsFinite(seconds)&&seconds>0&&seconds<=TimeSpan.FromDays(365).TotalSeconds?TimeSpan.FromSeconds(Math.Ceiling(seconds)):null);

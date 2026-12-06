@@ -26,7 +26,9 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         internal TaskCompletionSource SubscriptionReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource NativeReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool RearmNative;
+        internal bool NativeAuditVerified;
         internal int NativeUncertainties;
+        internal long NativeHealthySince;
         internal readonly object NamesLock = new();
         internal Dictionary<string, string> Names = new(StringComparer.Ordinal);
         internal readonly Dictionary<string, long> NameTouches = new(StringComparer.Ordinal);
@@ -99,6 +101,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 {
                     if (!_roots.TryGetValue(state.MappingId, out var root) || root.Stop.IsCancellationRequested) continue;
                     if (state.BlockReason == "RecoveryRequired") continue;
+                    TryRearmNative(root);
                     if (root.Native is { IsFaulted: true }) await root.Native;
                     if (root.BuildError is { } error)
                     {
@@ -148,6 +151,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     continue;
                 }
                 if (_roots.Values.Any(value => value.Build is { IsCompleted: false } || !value.NativeReady.Task.IsCompleted
+                    || value.RearmNative && value.NativeAuditVerified
                     || Volatile.Read(ref value.PendingObservations) > 0 || _overflow.ContainsKey(value.Mapping.MappingId))) { await Task.Delay(50, ct); continue; }
                 break;
             }
@@ -362,13 +366,8 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 root.InitialWork = false;
                 lock (root.NamesLock) root.Names = entries.ToDictionary(entry => WebDavSyncClient.CanonicalPathKey(entry.RelativePath), entry => entry.RelativePath, StringComparer.Ordinal);
                 lock (root.ProgressLock) { root.AuditFiles.Clear(); root.AuditDone.Clear(); root.AuditRevision = 0; }
-                if (root.RearmNative && root.Native is { IsCompleted: true })
-                {
-                    root.RearmNative = false;
-                    root.SubscriptionReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    root.NativeReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    root.Native = Task.Run(() => NativeAsync(root));
-                }
+                root.NativeAuditVerified = true;
+                TryRearmNative(root);
             }
             return result;
         }
@@ -545,7 +544,15 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     // Begin byte audit only after the real native subscription
                     // boundary. Its index can build concurrently. A retained
                     // namespace cursor never removes the restart byte audit.
-                    if (!resumed) await _queue!.RequireAuditAsync(root.Mapping.MappingId, ct);
+                    if (!resumed)
+                    {
+                        root.NativeAuditVerified = false;
+                        await _queue!.RequireAuditAsync(root.Mapping.MappingId, ct);
+                        // Initial setup already has a running owner waiting on
+                        // SubscriptionReady. A delayed recovery must wake an
+                        // owner whose fallback sync may have finished.
+                        if (root.NativeUncertainties > 0) service.NotifyIncrementalWork();
+                    }
                     root.SubscriptionReady.TrySetResult();
                 }); }
             finally { _anchorSlots.Release(); }
@@ -568,10 +575,16 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 if (!clean)
                 {
                     root.TrackingNotice = MappingLabel(root) + ": change tracking needs verification; folder events remain enabled. Periodic verification follows the profile setting.";
-                    root.RearmNative = ++root.NativeUncertainties < 3;
+                    root.NativeHealthySince = 0;
+                    root.NativeUncertainties = Math.Min(3, root.NativeUncertainties + 1);
+                    root.RearmNative = true;
+                    root.NativeAuditVerified = false;
                     await _queue!.RequireAuditAsync(root.Mapping.MappingId, root.Stop.Token); service.NotifyIncrementalWork(); return;
                 }
                 root.TrackingNotice = null;
+                var now = System.Diagnostics.Stopwatch.GetTimestamp();
+                if (root.NativeHealthySince == 0) root.NativeHealthySince = now;
+                else if (System.Diagnostics.Stopwatch.GetElapsedTime(root.NativeHealthySince, now) >= TimeSpan.FromSeconds(30)) root.NativeUncertainties = 0;
                 root.NativeReady.TrySetResult();
                 await Task.Delay(TimeSpan.FromSeconds(2), root.Stop.Token);
             }
@@ -584,10 +597,46 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             if (!root.Stop.IsCancellationRequested)
             {
                 root.TrackingNotice = MappingLabel(root) + ": native change tracking is unavailable; folder events remain enabled. Periodic verification follows the profile setting.";
+                if (error is LocalSourceGapException gap)
+                {
+                    root.TrackingNotice += " Reason: " + gap.Code + ".";
+                    root.NativeHealthySince = 0;
+                    root.RearmNative = gap.Code is "JournalGap" or "CoherenceBoundaryGap" or "ReadOnlyNamespaceUncertain";
+                    if (root.RearmNative) root.NativeUncertainties = Math.Min(3, root.NativeUncertainties + 1);
+                    root.NativeAuditVerified = false;
+                }
                 await _queue!.RequireAuditAsync(root.Mapping.MappingId, root.Stop.Token); service.NotifyIncrementalWork();
             }
         }
         finally { root.SubscriptionReady.TrySetResult(); root.NativeReady.TrySetResult(); }
+    }
+    private void TryRearmNative(Root root)
+    {
+        if (!root.RearmNative || !root.NativeAuditVerified || root.Stop.IsCancellationRequested || root.Native is not { IsCompleted: true }) return;
+        root.RearmNative = false;
+        // A completed full audit gates each retry. After two short retries,
+        // repeated failures enter a bounded-rate cooldown, not a permanent
+        // fallback. A healthy30s interval resets that failure streak.
+        var delay = NativeRetryDelay(root.NativeUncertainties);
+        root.Native = Task.Run(async () =>
+        {
+            try
+            {
+                // Optional tracking cooldown must not keep a completed sync
+                // session busy. Reset readiness only when the attempt starts.
+                await Task.Delay(delay, root.Stop.Token);
+                root.SubscriptionReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                root.NativeReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                await NativeAsync(root);
+            }
+            catch (OperationCanceledException) when (root.Stop.IsCancellationRequested) { }
+            finally { root.SubscriptionReady.TrySetResult(); root.NativeReady.TrySetResult(); }
+        });
+    }
+    internal static TimeSpan NativeRetryDelay(int failures)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(failures, 1);
+        return failures < 3 ? TimeSpan.FromSeconds(1 << failures) : TimeSpan.FromMinutes(5);
     }
     private static string MappingLabel(Root root) => Path.GetFileName(Path.TrimEndingDirectorySeparator(root.Mapping.LocalPath));
     private WindowsSyncProgress RootProgress(Root root,SyncWorkProgressSnapshot work)
