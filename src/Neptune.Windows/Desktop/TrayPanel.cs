@@ -7,7 +7,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Button = System.Windows.Controls.Button;
-using Control = System.Windows.Controls.Control;
 using FontFamily = System.Windows.Media.FontFamily;
 using Brushes = System.Windows.Media.Brushes;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
@@ -83,7 +82,7 @@ internal sealed class TrayPanel : Window, IDisposable
         sync = ActionButton("↻", "Sync now", synchronize); body.Children.Add(sync);
         body.Children.Add(ActionButton("↓", "Check for updates", updates));
         body.Children.Add(ActionButton("⏻", "Quit Neptune", quit));
-        Surface.Children.Add(body); Content = Surface;
+        Surface.Children.Add(body); Content = DesktopWindow.OutlineOverlay(Surface);
         AutomationProperties.SetName(status, "Neptune live status");
         SourceInitialized += (_, _) => DesktopWindow.SquareWindow(this);
         Deactivated += (_, _) => Hide();
@@ -96,22 +95,10 @@ internal sealed class TrayPanel : Window, IDisposable
     {
         var button = new Button { Content = Row(glyph, label), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(13, 7, 13, 7), BorderThickness = new Thickness(0), Background = Brushes.Transparent,
-            Foreground = Brushes.Black, FontSize = 13, FocusVisualStyle = null };
+            Foreground = Brushes.Black, FontSize = 13 };
         AutomationProperties.SetName(button, label);
-        var frame = new FrameworkElementFactory(typeof(Border));
-        frame.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-        frame.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-        frame.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = frame };
-        foreach (var property in new[] { IsMouseOverProperty, IsKeyboardFocusWithinProperty })
-        {
-            var trigger = new Trigger { Property = property, Value = true };
-            trigger.Setters.Add(new Setter(BackgroundProperty, new SolidColorBrush(Color.FromRgb(223, 225, 224))));
-            template.Triggers.Add(trigger);
-        }
-        var disabled = new Trigger { Property = IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(OpacityProperty, 0.45)); template.Triggers.Add(disabled);
-        button.Template = template;
+        button.SetResourceReference(StyleProperty, "ActionFeedbackButton");
+        button.SetResourceReference(FocusVisualStyleProperty, "LightSurfaceFocus");
         button.Click += (_, _) => { Hide(); action(); };
         return button;
     }

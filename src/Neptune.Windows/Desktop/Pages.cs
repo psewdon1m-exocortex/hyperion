@@ -3,8 +3,10 @@ using Clipboard = System.Windows.Clipboard;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using Control = System.Windows.Controls.Control;
+using ContextMenu = System.Windows.Controls.ContextMenu;
 using Label = System.Windows.Controls.Label;
 using ListBox = System.Windows.Controls.ListBox;
+using MenuItem = System.Windows.Controls.MenuItem;
 using Panel = System.Windows.Controls.Panel;
 using TextBox = System.Windows.Controls.TextBox;
 using RichTextBox = System.Windows.Controls.RichTextBox;
@@ -38,6 +40,7 @@ internal sealed partial class DesktopWindow
 {
     private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-GB");
     private static readonly Thickness PageInset = new(ContentInset, 16, ContentInset, 8);
+    private const double FolderTileSize = 144;
 
     private UIElement OverviewPage()
     {
@@ -81,32 +84,78 @@ internal sealed partial class DesktopWindow
 
     private UIElement MirrorsPage()
     {
-        var page = Page("Folders");
-        Add(page, AddFolderControl(), 12);
+        var page = Page("FOLDERS");
+        page.Children.Add(AddFolderControl());
 
         if (state.Mirrors.Count == 0)
             Add(page, Text("Add a folder to start syncing.", 14, "Muted"), 16);
+        var rowGap = 10d;
         foreach (var mirror in state.Mirrors)
         {
-            var group = new DockPanel();
-            Dock(group, FolderSyncCard(mirror), System.Windows.Controls.Dock.Right);
-            var details = Stack();
-            details.Children.Add(Text(mirror.Path, 15, "Ink", true, mono: true));
-            var confirmed = mirror.ConfirmedAt is { } checkedAt
-                ? $"{mirror.ConfirmedFiles} files · {Amount(mirror.ConfirmedBytes)} · checked {Moment(checkedAt)}"
-                : "Not checked yet";
-            Add(details, Text($"{confirmed}   /   Exclusions {mirror.Excluded.Count}", 12, "Muted", mono: true), 6);
-            var exclusions = Button("Exclusions", () => EditExclusions(mirror));
-            var remove = Button("Remove", () => RemoveMirror(mirror), "DangerButton");
-            var review = Button("Review", () => ReviewMapping(mirror));
-            exclusions.IsEnabled = remove.IsEnabled = review.IsEnabled = !mirror.Configuring && !state.Configuring;
-            var actions = Actions([exclusions, review, remove]);
-            actions.Margin = new Thickness(0, 9, 0, 0);
-            Dock(group, actions, System.Windows.Controls.Dock.Bottom);
-            group.Children.Add(details);
-            Add(page, Frame(group, "Surface", "Line", new Thickness(1), new Thickness(14)), 10);
+            Add(page, FolderRow(mirror), rowGap);
+            rowGap = CardGap;
         }
         return page;
+    }
+
+    private Grid FolderRow(Mirror mirror)
+    {
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CardGap) });
+        row.ColumnDefinitions.Add(new ColumnDefinition
+        {
+            Width = new GridLength(1, GridUnitType.Star),
+            MaxWidth = 3 * FolderTileSize + 2 * CardGap
+        });
+
+        var available = !mirror.Configuring && !state.Configuring;
+        var details = Stack();
+        details.Children.Add(Text(mirror.Path, 15, "NavInk", true, mono: true));
+        var confirmed = mirror.ConfirmedAt is { } checkedAt
+            ? $"{mirror.ConfirmedFiles} files · {Amount(mirror.ConfirmedBytes)} · checked {Moment(checkedAt)}"
+            : "Not checked yet";
+        Add(details, Text(confirmed, 12, "FolderSummaryMuted", mono: true), 2);
+        Add(details, Text($"Exclusions {mirror.Excluded.Count}", 12, "FolderSummaryMuted", mono: true), 2);
+        var info = Frame(details, "NavPaper", null, new Thickness(0), new Thickness(15));
+        Paint(info, Border.CornerRadiusProperty, "CardCornerRadius");
+        var review = new MenuItem { Header = "Review", IsEnabled = available };
+        review.Click += (_, _) => ReviewMapping(mirror);
+        var menu = new ContextMenu { BorderThickness = new Thickness(1), Items = { review } };
+        Paint(menu, Control.BorderBrushProperty, "OverlayOutline");
+        info.ContextMenu = menu;
+        info.Focusable = true;
+        Paint(info, FocusVisualStyleProperty, "NavKeyboardFocus");
+        AutomationProperties.SetHelpText(info, "Open the context menu for folder review.");
+        row.Children.Add(info);
+
+        var exclusions = ActionCard("Exclusions", FolderExclusionsGlyph, () => EditExclusions(mirror));
+        if (mirror.Excluded.Count > 0)
+        {
+            Paint(exclusions, Control.BackgroundProperty, "Accent");
+            Paint(exclusions, Control.ForegroundProperty, "OnAccent");
+        }
+        var remove = ActionCard("Remove", FolderRemoveGlyph, () => RemoveMirror(mirror));
+        Paint(remove, Control.ForegroundProperty, "NavDanger");
+        var rail = new CardRail([exclusions, remove, FolderSyncCard(mirror)], CardGap, fitSquares: true)
+        {
+            ClipToBounds = false,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        Grid.SetColumn(rail, 2);
+        row.Children.Add(rail);
+        return row;
+
+        Button ActionCard(string label, Geometry glyph, Action action)
+        {
+            var card = Button(label, action, "NavButton");
+            card.Width = card.Height = FolderTileSize;
+            card.FontSize = 13;
+            card.IsEnabled = available;
+            card.Tag = ActionGlyph(glyph);
+            AutomationProperties.SetHelpText(card, mirror.Path);
+            return card;
+        }
     }
 
     private ToggleButton FolderSyncCard(Mirror mirror)
@@ -115,8 +164,7 @@ internal sealed partial class DesktopWindow
         var toggle = new ToggleButton
         {
             Content = "Sync this folder", Tag = icon, IsChecked = mirror.Enabled, IsEnabled = !mirror.Configuring && !state.Configuring,
-            Width = 116, Height = 116, FontSize = 13, Margin = new Thickness(12, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Bottom
+            Width = FolderTileSize, Height = FolderTileSize, FontSize = 13
         };
         toggle.SetResourceReference(StyleProperty, "EnableSyncCard");
         AutomationProperties.SetHelpText(toggle, mirror.Path);
@@ -150,9 +198,9 @@ internal sealed partial class DesktopWindow
             folderPathDraft = "";
             ShowForm(true);
             path.Focus();
-        }, "PrimaryButton");
+        }, "PrimaryFeedbackButton");
         var submit = new Button { Content = "Add folder" };
-        submit.SetResourceReference(StyleProperty, "PrimaryButton");
+        submit.SetResourceReference(StyleProperty, "PrimaryFeedbackButton");
         submit.Click += (_, _) => TryAdd();
         var cancel = Button("Cancel", Cancel);
         Add(form, Actions([submit, cancel]), 8);
@@ -223,7 +271,6 @@ internal sealed partial class DesktopWindow
 
     private UIElement ActivityPage()
     {
-        var page = Page();
         var document = new FlowDocument
         {
             FontFamily = Typography.Technical,
@@ -294,30 +341,31 @@ internal sealed partial class DesktopWindow
                 Paint(feedback, TextBlock.ForegroundProperty, "Danger");
             }
             feedback.Visibility = Visibility.Visible;
-        });
-        var clear = Button("Clear logs", ClearActivity, "DangerButton");
+        }, "ScaleFeedbackButton");
+        var clear = Button("Clear logs", ClearActivity, "DangerFeedbackButton");
         copy.IsEnabled = clear.IsEnabled = state.Log.Count > 0;
         var toolbar = Stack();
         toolbar.VerticalAlignment = VerticalAlignment.Center;
         toolbar.Children.Add(Actions([copy, clear], bottom: 0));
         clear.Margin = new Thickness(0);
         Add(toolbar, feedback, 4);
-        page.Children.Add(Split(Display("ACTIVITY", 52), toolbar));
-        Add(page, terminal, 12);
+        var page = Page("ACTIVITY", toolbar);
+        page.Children.Add(terminal);
         return page;
     }
 
     private UIElement SettingsPage()
     {
-        var page = Page();
-        page.Children.Add(Setting("Appearance",
+        var page = Page("SETTINGS");
+        var profileAccent = Check("Use the accent color from the connection profile", state.LinkedPalette, enabled =>
+        {
+            state.LinkedPalette = enabled;
+            Persist();
+            ApplyTheme();
+        });
+        AddSection("Appearance",
             Actions([ThemeButton("Dark", Look.Dark), ThemeButton("Light", Look.Light), ThemeButton("System", Look.System)], bottom: 0),
-            Check("Use the accent color from the connection profile", state.LinkedPalette, enabled =>
-            {
-                state.LinkedPalette = enabled;
-                Persist();
-                ApplyTheme();
-            })));
+            profileAccent);
 
         var auto = Check("Periodic verification", state.Automatic, enabled =>
         {
@@ -327,11 +375,8 @@ internal sealed partial class DesktopWindow
             Render();
         });
         var times = Actions([Interval(5), Interval(15), Interval(30)], bottom: 0);
-        var intervalLabel = Text("Verification interval", 12, "Muted");
-        intervalLabel.Margin = new Thickness(0, 0, 12, 0);
-        times.Children.Insert(0, intervalLabel);
         times.IsEnabled = state.Automatic;
-        page.Children.Add(Setting("Synchronization", auto, times));
+        AddSection("Synchronization", auto, SettingsStack(6, Text("Verification interval", 12, "Muted"), times));
 
         var protectedMode = Check("Enable when available", state.ProtectedSynchronizationEnabled,
             enabled => _ = CommandAsync(() => engine.SetProtectedSynchronizationAsync(enabled)));
@@ -342,18 +387,19 @@ internal sealed partial class DesktopWindow
             : state.ProtectedSynchronizationEnabled
                 ? "Uses protected sync when Saturn supports it. Before first activation, ordinary sync remains available otherwise."
                 : "Off by default. This reserve does not restrict ordinary synchronization.";
-        page.Children.Add(Setting("Protected mode", protectedMode, Text(protectedDetail, 12, "Muted"),
-            (Text("Local free-space reserve", 12, "Muted"),
-             Text(Amount(state.ProtectedMinimumFreeDiskBytes) + (state.ProtectedSynchronizationEnabled ? " · protected sync only" : " · inactive"), 12, "Muted", mono: true))));
+        AddSection("Protected mode",
+            SettingsStack(6, protectedMode, Text(protectedDetail, 12, "Muted")),
+            SettingsStack(6, Text("Local free-space reserve", 12, "Muted"),
+                Text(Amount(state.ProtectedMinimumFreeDiskBytes) + (state.ProtectedSynchronizationEnabled ? " · protected sync only" : " · inactive"), 12, "Muted", mono: true)));
 
-        page.Children.Add(Setting("Connection",
+        AddSection("Connection",
             Text(state.Connected ? state.Alias : "Disconnected", 14, state.Connected ? "Success" : "Muted"),
-            Actions([Button("Configure connection", Connection)], bottom: 0)));
-        var update = Button(updateChecking ? "Checking…" : "Check for updates", () => _ = CheckUpdates());
+            Actions([Button("Configure connection", Connection, "SettingsButton")], bottom: 0));
+        var update = Button(updateChecking ? "Checking…" : "Check for updates", () => _ = CheckUpdates(), "SettingsButton");
         update.IsEnabled = !updateChecking;
-        var updates = Actions(updateAvailable ? [update, Button("Install " + availableRelease!.VersionText, ApplyUpdate, "PrimaryButton")]
+        var updates = Actions(updateAvailable ? [update, Button("Install " + availableRelease!.VersionText, ApplyUpdate, "PrimaryFeedbackButton")]
             : [update], bottom: 0);
-        page.Children.Add(Setting("Updates", Text("Installed version " + state.ClientVersion, 13, "Muted", mono: true), updates));
+        AddSection("Updates", Text("Installed version " + state.ClientVersion, 13, "Muted", mono: true), updates);
 
         var startAtSignIn = Check("Start at sign-in", state.StartAtLogin, enabled =>
         {
@@ -366,13 +412,17 @@ internal sealed partial class DesktopWindow
             state.StayInTray = enabled;
             Persist();
         });
-        page.Children.Add(Setting("Background", startAtSignIn, keepRunning,
-            (Actions([Button("Exit", Exit)], bottom: 0),
-             Text("Reopen Neptune from the notification area when enabled.", 12, "Muted"))));
+        AddSection("Background",
+            startAtSignIn,
+            SettingsStack(6, keepRunning, Text("Reopen Neptune from the notification area when enabled.", 12, "Muted")),
+            Actions([Button("Exit", Exit, "SettingsButton")], bottom: 0));
 
-        page.Children.Add(Setting("Diagnostics", Text("Profile / " + engine.Profile.ProfileId, 13, "Muted", mono: true),
-            Actions([Button("Open diagnostics", ShowDiagnostics)], bottom: 0)));
+        AddSection("Diagnostics", Text("Profile / " + engine.Profile.ProfileId, 13, "Muted", mono: true),
+            Actions([Button("Open diagnostics", ShowDiagnostics, "SettingsButton")], bottom: 0));
         return page;
+
+        void AddSection(string title, params FrameworkElement[] rows) =>
+            Add(page, Setting(title, rows), page.Children.Count == 1 ? 0 : 12);
     }
 
     private Button ThemeButton(string caption, Look choice) => Button(caption, () =>
@@ -381,7 +431,7 @@ internal sealed partial class DesktopWindow
         Persist();
         ApplyTheme();
         Render();
-    }, choice == state.Theme ? "SelectedButton" : null);
+    }, choice == state.Theme ? "SelectedSettingsButton" : "SettingsButton");
 
     private Button Interval(int minutes) => Button($"{minutes} min", () =>
     {
@@ -389,43 +439,62 @@ internal sealed partial class DesktopWindow
         ResetSchedule();
         if (Persist()) _ = CommandAsync(engine.RefreshPolicyAsync);
         Render();
-    }, minutes == state.IntervalMinutes ? "SelectedButton" : null);
+    }, minutes == state.IntervalMinutes ? "SelectedSettingsButton" : "SettingsButton");
 
-    private static StackPanel Page(string? title = null)
+    private StackPanel Page(string title, FrameworkElement? headingActions = null)
     {
-        var page = Stack();
-        page.Margin = PageInset;
-        if (title is not null) page.Children.Add(Display(title.ToUpperInvariant(), 52));
-        return page;
+        var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        Dock(heading, OverviewBackButton(), System.Windows.Controls.Dock.Right);
+        if (headingActions is not null)
+        {
+            headingActions.Margin = new Thickness(0, 0, 12, 0);
+            Dock(heading, headingActions, System.Windows.Controls.Dock.Right);
+        }
+        heading.Children.Add(Display(title, 52));
+        return new StackPanel { Margin = PageInset, Children = { heading } };
     }
 
-    private static Border Setting(string title, FrameworkElement primary, FrameworkElement secondary,
-        (FrameworkElement Primary, FrameworkElement Secondary)? additional = null)
+    private Button OverviewBackButton()
+    {
+        const string label = "Back to Overview";
+        var icon = new Path
+        {
+            Data = Geometry.Parse("M 2,8 H 20 M 2,8 L 8,2.5 M 2,8 L 8,13.5"),
+            Width = 22, Height = 16, StrokeThickness = 2,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+        };
+        Paint(icon, Path.StrokeProperty, "Ink");
+        var button = Button(label, () => Navigate(View.Overview), "OverviewBackButton");
+        button.Content = icon;
+        AutomationProperties.SetName(button, label);
+        return button;
+    }
+
+    private static Border Setting(string title, FrameworkElement[] rows)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(23, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(29, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, MinHeight = 40 });
-        Place(Text(title, 17, "Ink", true), 0);
-        Place(primary, 1);
-        Place(secondary, 2);
-        if (additional is { } row)
-        {
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Place(row.Primary, 1, 1);
-            Place(row.Secondary, 2, 1);
-        }
-        return Frame(grid, null, "Line", new Thickness(0, 1, 0, 0), new Thickness(0, 12, 0, 12));
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(77, GridUnitType.Star) });
 
-        void Place(FrameworkElement control, int column, int row = 0)
-        {
-            control.Margin = new Thickness(0, row == 0 ? 0 : 8, column == 2 ? 0 : 16, 0);
-            control.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(control, column);
-            Grid.SetRow(control, row);
-            grid.Children.Add(control);
-        }
+        var heading = Text(title, 17, "Ink", true);
+        heading.VerticalAlignment = VerticalAlignment.Top;
+        heading.Margin = new Thickness(0, 2, 16, 0);
+        grid.Children.Add(heading);
+
+        var body = SettingsStack(12, rows);
+        Grid.SetColumn(body, 1);
+        grid.Children.Add(body);
+        var section = Frame(grid, "Surface", null, new Thickness(0), new Thickness(14, 12, 14, 12));
+        Paint(section, Border.CornerRadiusProperty, "CardCornerRadius");
+        return section;
+    }
+
+    private static StackPanel SettingsStack(double spacing, params FrameworkElement[] items)
+    {
+        var stack = Stack();
+        foreach (var item in items)
+            Add(stack, item, stack.Children.Count == 0 ? 0 : spacing);
+        return stack;
     }
 
     private static string Moment(DateTimeOffset at) => at.ToLocalTime().ToString("dd MMM HH:mm", English);

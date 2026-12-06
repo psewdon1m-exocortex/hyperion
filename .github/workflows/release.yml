@@ -16,6 +16,18 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
+  release-targets:
+    needs: quality-gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      legacy_linux: ${{ steps.targets.outputs.legacy_linux }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - id: targets
+        run: python3 scripts/verify-unified-release.py --targets "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
   qualification:
     name: Qualify Part 12 before signing
     needs: quality-gate
@@ -28,7 +40,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: psewdon1m-exocortex/kernel
-          ref: 5b98b409a3223d4d52452fc6c16efe35b9ad2fed
+          ref: 3dff6a49d4be5b6ef1996079eb37293f4e4a01cc
           path: .kernel-contract
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
@@ -45,7 +57,7 @@ jobs:
           python3 scripts/known-problems-gate.py --record unit --command dotnet test tests/Neptune.Core.Tests/Neptune.Core.Tests.csproj -c Release
           python3 scripts/known-problems-gate.py --record linux-package --command bash scripts/verify-linux-package.sh
           python3 scripts/known-problems-gate.py --record windows-package --command dotnet build Neptune.slnx -c Release -p:EnableWindowsTargeting=true
-          python3 scripts/known-problems-gate.py --record kernel-register-contract --command bash -lc 'cd .kernel-contract && node --test tests/wyvern-machine-enrollment.test.js tests/outdoor-tokens.test.js'
+          python3 scripts/known-problems-gate.py --record kernel-register-contract --command bash -lc 'cd .kernel-contract && node --test tests/wyvern-machine-enrollment.test.js tests/outdoor-tokens.test.js && KERNEL_CONTRACT_ROOT=. node --test ../scripts/test-kernel040-compat.mjs'
           python3 scripts/known-problems-gate.py --phase pre-signing
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -60,7 +72,8 @@ jobs:
 
   linux:
     name: Linux ${{ matrix.runtime }}
-    needs: qualification
+    needs: [qualification, release-targets]
+    if: needs.release-targets.outputs.legacy_linux == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -154,6 +167,7 @@ jobs:
           if (!(Test-Path artifacts/win-x64/Neptune.Windows.exe)) { throw 'Windows executable was not published.' }
           node scripts/sign-release.mjs --export-public-key artifacts/win-x64/release-trust/neptune.pem
           if ($LASTEXITCODE -ne 0) { throw 'Release trust key could not be exported.' }
+          Copy-Item artifacts/win-x64/release-trust/neptune.pem artifacts/neptune.pem
           # Fail closed until native install, installed update/migration and signing are accepted.
           ./scripts/build-windows-packages.ps1 -PayloadDirectory artifacts/win-x64 -OutputDirectory artifacts/windows-packages `
             -Version $version -SourceRevision $env:GITHUB_SHA -Repository $env:GITHUB_REPOSITORY -ForRelease
@@ -168,12 +182,14 @@ jobs:
             artifacts/*.msi
             artifacts/*.sha256
             artifacts/*.json
+            artifacts/*.pem
           if-no-files-found: error
           retention-days: 7
 
   publish:
-    name: Publish immutable unified release
-    needs: [linux, windows]
+    name: Publish immutable platform-qualified release
+    needs: [release-targets, linux, windows]
+    if: ${{ always() && needs.release-targets.result == 'success' && needs.windows.result == 'success' && (needs.release-targets.outputs.legacy_linux == 'false' || needs.linux.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -190,6 +206,7 @@ jobs:
           path: release
           merge-multiple: true
       - name: Require a pinned Updater with host dependency support
+        if: needs.release-targets.outputs.legacy_linux == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -242,7 +259,7 @@ jobs:
       - name: Promote verified candidate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest=false
+        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest=true
       - name: Preserve final qualification evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

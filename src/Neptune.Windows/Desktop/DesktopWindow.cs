@@ -366,6 +366,9 @@ internal sealed partial class DesktopWindow : Window, IDisposable
         _ = DwmSetWindowAttribute(handle, 34, ref noBorderColor, sizeof(int));
     }
 
+    internal static Border OutlineOverlay(UIElement content) =>
+        Frame(content, null, "OverlayOutline", new Thickness(1), new Thickness(0));
+
     public void Restore()
     {
         trayPanel?.Hide();

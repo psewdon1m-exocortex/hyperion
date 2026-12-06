@@ -303,10 +303,9 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             || WebDavSyncClient.CanonicalPathKey(Path.GetFileName(Path.TrimEndingDirectorySeparator(mapping.LocalPath)) is { Length: > 0 } leaf ? leaf : "root") == WebDavSyncClient.CanonicalPathKey(name)))
             throw new InvalidOperationException("Another selected folder already uses this path or Saturn folder name.");
         if (_mappings.Count >= 256) throw new InvalidOperationException("The profile has reached its supported folder capacity.");
-        var mapping = new SyncMapping("mapping-" + Guid.NewGuid().ToString("N"), ClientId, source, true, DateTimeOffset.UtcNow);
+        var mapping = new SyncMapping("mapping-" + Guid.NewGuid().ToString("N"), ClientId, source, false, DateTimeOffset.UtcNow);
         await _store.AddMappingAsync(mapping, command.Token); await ReloadMappingsAsync(); await Service.NotifyMappingsChangedAsync(command.Token);
-        State.AddLog("Folder added", source); _views.Write(State); Announce();
-        if (CanRun) OnWork("");
+        State.AddLog("Folder added", source + " · paused; configure exclusions before enabling synchronization."); _views.Write(State); Announce();
         }
         finally { _configuration.Release(); }
     }
@@ -392,6 +391,19 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     {
         try { return WindowsFolderExclusions.Normalize([path]).SingleOrDefault(); }
         catch (Exception error) when (error is ArgumentException or InvalidDataException) { return null; }
+    }
+    internal static string? ExclusionPath(string root, string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            if (!Path.IsPathRooted(path)) return Subfolder(path);
+            if (!Path.IsPathFullyQualified(path)) return null;
+            var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
+            return Subfolder(relative);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or NotSupportedException or PathTooLongException)
+        { return null; }
     }
     internal static bool IsUnder(string path, string prefix) => MappingSyncPolicy.IsWithin(path, prefix);
     public async ValueTask DisposeAsync()

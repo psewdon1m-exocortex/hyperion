@@ -40,13 +40,16 @@ internal static class Palette
         Color("Raised", dark ? "#252523" : "#FFFFFF");
         Color("Hover", dark ? "#30302D" : "#E8E2D6");
         Color("Ink", dark ? "#EDE9DF" : "#181816");
-        resources["NavPaper"] = dark ? Brush("#EDE8DE") : DarkPaper;
+        resources["NavPaper"] = dark ? CreamPaper : DarkPaper;
         resources["ButtonSurface"] = dark ? resources["Surface"] : DarkPaper;
         Color("NavInk", dark ? "#181816" : "#EDE9DF");
+        Color("NavDanger", dark ? "#AD2525" : "#FF8B85");
         Color("ButtonInk", "#EDE9DF");
         Color("ButtonDanger", "#FF8B85");
         Color("Muted", dark ? "#B7B3A9" : "#57534B");
         Color("Line", dark ? "#45443F" : "#D1C9B9");
+        Color("FolderSummaryMuted", dark ? "#57534B" : "#B7B3A9");
+        Color("OverlayOutline", dark ? "#ADA89D" : "#A59E91");
         Color("Control", dark ? "#858176" : "#797469");
         var accent = linked && connectionAccent is { Length: 7 } && connectionAccent[0] == '#'
             && connectionAccent[1..].All(Uri.IsHexDigit) ? connectionAccent : "#F35D2B";
@@ -54,7 +57,7 @@ internal static class Palette
         Color("OnAccent", "#101010");
         Color("AccentHover", linked ? accent : dark ? "#FF7648" : "#E95626");
         Color("Focus", dark ? "#FF936C" : "#A53816");
-        Color("Selected", "#493027");
+        Color("SettingsSelection", dark ? "#F4C6B4" : "#493027");
         Color("Success", dark ? "#9DC59B" : "#315D34");
         Color("Warning", dark ? "#EDBF76" : "#78500C");
         Color("Danger", dark ? "#FF8B85" : "#AD2525");
@@ -75,6 +78,7 @@ internal static class Palette
         return result;
     }
 
+    private static readonly SolidColorBrush CreamPaper = Brush("#EDE8DE");
     private static readonly ImageBrush DarkPaper = CreatePaper();
 
     private static ImageBrush CreatePaper()
@@ -112,6 +116,7 @@ internal static class Palette
         resources["TerminalWarning"] = resources["Warning"];
         resources["TerminalError"] = resources["Danger"];
         resources["InterfaceFont"] = Typography.Interface;
+        resources["CardCornerRadius"] = new CornerRadius(9);
         resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse("""
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -153,9 +158,138 @@ internal static class Palette
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource AccentHover}" /></Trigger></Style.Triggers>
   </Style>
-  <Style x:Key="SelectedButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Background" Value="{DynamicResource Selected}" />
+  <Style x:Key="LightSurfaceFocus" TargetType="Control">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Border Margin="3" BorderThickness="1" BorderBrush="#A53816" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="ActionFeedbackButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Row" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualStateGroup.Transitions>
+                  <VisualTransition GeneratedDuration="0:0:0.10" />
+                  <VisualTransition To="Pressed" GeneratedDuration="0:0:0.04" />
+                  <VisualTransition To="Disabled" GeneratedDuration="0:0:0" />
+                </VisualStateGroup.Transitions>
+                <VisualState x:Name="Normal">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Highlight" Storyboard.TargetProperty="Opacity" Duration="0:0:0" To="0" />
+                    <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                     Duration="0:0:0" To="0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="MouseOver">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Highlight" Storyboard.TargetProperty="Opacity" Duration="0:0:0" To=".13" />
+                    <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                     Duration="0:0:0" To="0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Highlight" Storyboard.TargetProperty="Opacity" Duration="0:0:0" To=".28" />
+                    <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                     Duration="0:0:0" To="1" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Disabled">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Highlight" Storyboard.TargetProperty="Opacity" Duration="0:0:0" To="0" />
+                    <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                     Duration="0:0:0" To="0" />
+                  </Storyboard>
+                </VisualState>
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+            <Grid>
+              <Border x:Name="Highlight" Background="{DynamicResource Accent}" Opacity="0" IsHitTestVisible="False" />
+              <ContentPresenter x:Name="Label" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True">
+                <ContentPresenter.RenderTransform><TranslateTransform /></ContentPresenter.RenderTransform>
+              </ContentPresenter>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Row" Property="Opacity" Value=".45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="ScaleFeedbackButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid x:Name="HitTarget" Background="Transparent">
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualStateGroup.Transitions>
+                  <VisualTransition GeneratedDuration="0:0:0.12" />
+                  <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" />
+                </VisualStateGroup.Transitions>
+                <VisualState x:Name="Normal">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0" />
+                    <DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="MouseOver">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.06" Duration="0:0:0" />
+                    <DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.06" Duration="0:0:0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To=".94" Duration="0:0:0" />
+                    <DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To=".94" Duration="0:0:0" />
+                  </Storyboard>
+                </VisualState>
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+            <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
+                    IsHitTestVisible="False" SnapsToDevicePixels="True" RenderTransformOrigin="0.5,0.5">
+              <Border.RenderTransform><ScaleTransform /></Border.RenderTransform>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Face" Property="Opacity" Value=".46" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="SettingsButton" TargetType="Button" BasedOn="{StaticResource ScaleFeedbackButton}">
+    <Setter Property="Background" Value="{DynamicResource NavPaper}" />
+    <Setter Property="Foreground" Value="{DynamicResource NavInk}" />
+  </Style>
+  <Style x:Key="SelectedSettingsButton" TargetType="Button" BasedOn="{StaticResource SettingsButton}">
+    <Setter Property="Background" Value="{DynamicResource SettingsSelection}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Focus}" />
+  </Style>
+  <Style x:Key="PrimaryFeedbackButton" TargetType="Button" BasedOn="{StaticResource ScaleFeedbackButton}">
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style x:Key="DangerFeedbackButton" TargetType="Button" BasedOn="{StaticResource ScaleFeedbackButton}">
+    <Setter Property="Foreground" Value="{DynamicResource ButtonDanger}" />
   </Style>
   <DrawingBrush x:Key="NavDots" TileMode="Tile" Viewport="0,0,3,3" ViewportUnits="Absolute">
     <DrawingBrush.Drawing>
@@ -210,9 +344,11 @@ internal static class Palette
           </VisualState>
         </VisualStateGroup>
       </VisualStateManager.VisualStateGroups>
-      <Grid x:Name="CardOffset" IsHitTestVisible="False">
-        <Grid.RenderTransform><TranslateTransform /></Grid.RenderTransform>
-        <Border x:Name="Card" CornerRadius="9" Background="{TemplateBinding Background}" Padding="9,8,9,9"
+      <Grid x:Name="CardOffset" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+        <Grid.RenderTransform>
+          <TransformGroup><ScaleTransform /><TranslateTransform /></TransformGroup>
+        </Grid.RenderTransform>
+        <Border x:Name="Card" CornerRadius="{DynamicResource CardCornerRadius}" Background="{TemplateBinding Background}" Padding="9,8,9,9"
                 RenderTransformOrigin="0.5,0.5">
           <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1" /></Border.RenderTransform>
           <Grid>
@@ -284,22 +420,24 @@ internal static class Palette
       </Setter.Value>
     </Setter>
   </Style>
-  <Style x:Key="ChromeButton" TargetType="Button">
+  <Style x:Key="ChromeButton" TargetType="Button" BasedOn="{StaticResource ScaleFeedbackButton}">
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Width" Value="40" />
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource ChromeKeyboardFocus}" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Grid Background="Transparent">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
+  </Style>
+  <Style x:Key="OverviewBackButton" TargetType="Button" BasedOn="{StaticResource ScaleFeedbackButton}">
+    <Setter Property="Width" Value="52" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ChromeKeyboardFocus}" />
   </Style>
   <Style TargetType="CheckBox">
     <Setter Property="FontFamily" Value="{DynamicResource InterfaceFont}" />

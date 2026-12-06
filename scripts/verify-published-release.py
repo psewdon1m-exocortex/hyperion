@@ -32,13 +32,14 @@ def identity(environment=os.environ, require_revision=True):
 
 def asset_names(tag):
     version = tag.removeprefix("neptune-v")
-    names = ["neptune.pem", "bootstrap.sh"]
-    for product, runtime, extension, manifest in [
-        ("neptune-linux", "linux-x64", "tar.gz", "neptune-linux-release-linux-x64.json"),
-        ("neptune-linux", "linux-arm64", "tar.gz", "neptune-linux-release-linux-arm64.json"),
-        ("neptune-windows", "win-x64", "zip", "neptune-windows-release.json"),
-    ]:
-        artifact = f"{product}-{version}-{runtime}.{extension}"
+    spec = importlib.util.spec_from_file_location("neptune_release_targets", Path(__file__).with_name("verify-unified-release.py"))
+    targets = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(targets)
+    artifacts = targets.release_artifacts(tag)
+    names = ["neptune.pem"]
+    if any(product == "neptune-linux" for _, product, _, _ in artifacts):
+        names.append("bootstrap.sh")
+    for artifact, _, _, manifest in artifacts:
         names.extend([artifact, artifact + ".sha256", manifest, manifest + ".sig.json"])
     installer = f"neptune-windows-{version}-win-x64.msi"
     names.extend([installer, installer + ".sha256", "neptune-windows-bundle.json", "neptune-windows-bundle.json.sig.json",
@@ -155,7 +156,8 @@ def verify(directory, fetch=download):
                 fetch(base + name, output, size)
             if destination.stat().st_size != size or digest(destination) != digest(candidate):
                 raise ValueError(f"Published bytes differ from candidate: {name}")
-        # Includes Windows's embedded trust root, both variants and four real signatures.
+        # Includes the embedded Windows trust root, MSI/ZIP and every signature
+        # mandated by this tag's explicit legacy or Windows-only inventory.
         unified.verify(published)
     print(f"PASS anonymous Neptune candidate: {tag}, revision {revision}, {len(names)} exact assets")
 

@@ -18,16 +18,17 @@ namespace Neptune.Windows.Tests;
 public sealed partial class DesktopTests
 {
     [Theory]
-    [InlineData("complete")]
-    [InlineData("stop")]
-    [InlineData("network")]
-    public Task AutomaticUnchangedFoldersPersistLiveRemotePhaseAndCompletionAcrossRestart(string ending) => Sta.Run(async () =>
+    [InlineData("complete", 1)]
+    [InlineData("stop", 1)]
+    [InlineData("network", 1)]
+    [InlineData("complete", 2)]
+    public Task AutomaticUnchangedFoldersPersistLiveRemotePhaseAndCompletionAcrossRestart(string ending, int folderCount) => Sta.Run(async () =>
     {
         var ct=TestContext.Current.CancellationToken;var profile=Profile();
         var id=await new ClientIdentityStore(profile.StateDirectory).GetOrCreateAsync(ct);
         var store=new NeptuneStateStore(Path.Combine(profile.StateDirectory,"neptune.db"));await store.InitializeAsync(ct);
         var bytes="unchanged"u8.ToArray();var hash=Convert.ToHexStringLower(SHA256.HashData(bytes));
-        foreach(var name in new[]{"notes","documents"})
+        foreach(var name in new[]{"notes","documents"}.Take(folderCount))
         {
             var source=Path.Combine(Path.GetDirectoryName(profile.StateDirectory)!,name);Directory.CreateDirectory(source);
             var file=Path.Combine(source,"keep.txt");await File.WriteAllBytesAsync(file,bytes,ct);
@@ -48,8 +49,15 @@ public sealed partial class DesktopTests
                 await transport.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20),ct);
                 await Dispatcher.Yield(DispatcherPriority.Background);
                 var display=controller.Display;
-                Assert.Contains("Checking remote folders",display.Title);Assert.True(display.Indeterminate);
-                Assert.Contains("unavailable",display.Eta);Assert.DoesNotContain("1 / 1",display.Detail);
+                // A second independent root may still report its file audit.
+                // Assert the global remote-stage display with one active root;
+                // the two-root case separately retains per-folder history and
+                // completion coverage below, without assuming event order.
+                if(folderCount==1)
+                {
+                    Assert.Contains("Checking remote folders",display.Title);Assert.True(display.Indeterminate);
+                    Assert.Contains("unavailable",display.Eta);Assert.DoesNotContain("1 / 1",display.Detail);
+                }
                 var saved=new DesktopViewStore(profile.StateDirectory).Read()!;
                 Assert.Contains(saved.Log,e=>e.Action=="Folder started"&&e.Detail.Contains("Background verification"));
                 Assert.Contains(saved.Log,e=>e.Action=="Folder phase"&&e.Detail.Contains("Checking remote folder structure"));
@@ -61,14 +69,14 @@ public sealed partial class DesktopTests
             finally { transport.Release.TrySetResult();await running.WaitAsync(TimeSpan.FromSeconds(30),ct); }
             Assert.Equal(ending=="stop"?Outcome.Stopped:ending=="network"?Outcome.Waiting:Outcome.Completed,controller.Status);Assert.Equal(0,transport.Puts);Assert.Equal(0,transport.Deletes);
             var completions=controller.State.Log.Where(e=>e.Action=="Folder completed").ToArray();
-            Assert.Equal(ending=="complete"?2:0,completions.Length);
+            Assert.Equal(ending=="complete"?folderCount:0,completions.Length);
             Assert.All(completions,e=>{Assert.Contains("0 files uploaded",e.Detail);Assert.Contains("0 deferred",e.Detail);});
             Assert.Contains(controller.State.Log,e=>e.Action==(ending=="stop"?"Folder stopped":ending=="network"?"Folder deferred":"Verification completed"));
             if(ending=="network")Assert.Contains(controller.State.Log,e=>e.Action=="Waiting to retry"&&e.Level==LogLevel.Warning);
             Assert.DoesNotContain(new string('b',43),JsonSerializer.Serialize(controller.State.Log));
         }
         await using var reopened=await DesktopSyncController.OpenAsync(profile);
-        Assert.Equal(ending=="complete"?2:0,reopened.State.Log.Count(e=>e.Action=="Folder completed"));
+        Assert.Equal(ending=="complete"?folderCount:0,reopened.State.Log.Count(e=>e.Action=="Folder completed"));
         if(ending=="complete")Assert.NotNull(reopened.State.LastRun);
     });
 

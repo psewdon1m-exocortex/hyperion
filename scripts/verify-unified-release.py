@@ -11,21 +11,31 @@ import sys
 import zipfile
 
 
-def verify(directory):
-    tag = os.environ["GITHUB_REF_NAME"]
-    repository = os.environ["GITHUB_REPOSITORY"]
+def release_artifacts(tag):
     if not re.fullmatch(r"neptune-v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
         raise ValueError("Invalid Neptune release tag")
     version = tag.removeprefix("neptune-v")
-    artifacts = [
+    # Servitor owns Linux host backup from 0.2.4 onward. Older signed triplets
+    # retain their original mandatory inventory; no missing legacy Linux input
+    # can be relabelled as an optional artifact.
+    legacy_linux = tuple(map(int, version.split('-')[0].split('.'))) < (0, 2, 4)
+    return ([
         (f"neptune-linux-{version}-linux-x64.tar.gz", "neptune-linux", "linux-x64", "neptune-linux-release-linux-x64.json"),
         (f"neptune-linux-{version}-linux-arm64.tar.gz", "neptune-linux", "linux-arm64", "neptune-linux-release-linux-arm64.json"),
+    ] if legacy_linux else []) + [
         (f"neptune-windows-{version}-win-x64.zip", "neptune-windows", "win-x64", "neptune-windows-release.json"),
     ]
+
+
+def verify(directory):
+    tag = os.environ["GITHUB_REF_NAME"]
+    repository = os.environ["GITHUB_REPOSITORY"]
+    version = tag.removeprefix("neptune-v")
+    artifacts = release_artifacts(tag)
     key = (directory / "neptune.pem").read_bytes()
     if not key:
         raise ValueError("Missing Neptune trust key")
-    with zipfile.ZipFile(directory / artifacts[2][0]) as archive:
+    with zipfile.ZipFile(directory / f"neptune-windows-{version}-win-x64.zip") as archive:
         if archive.read("release-trust/neptune.pem") != key:
             raise ValueError("Windows bundle trust key differs from release trust key")
     for name, product, runtime, manifest_name in artifacts:
@@ -71,7 +81,11 @@ def verify(directory):
 
 if __name__ == "__main__":
     try:
-        verify(Path(sys.argv[1] if len(sys.argv) > 1 else "release"))
+        if len(sys.argv) == 3 and sys.argv[1] == "--targets":
+            legacy = any(product == "neptune-linux" for _, product, _, _ in release_artifacts(sys.argv[2]))
+            print("legacy_linux=" + str(legacy).lower())
+        else:
+            verify(Path(sys.argv[1] if len(sys.argv) > 1 else "release"))
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         print(f"Neptune release verification: {error}", file=sys.stderr)
         sys.exit(1)
