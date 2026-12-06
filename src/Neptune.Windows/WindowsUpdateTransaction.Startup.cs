@@ -22,6 +22,7 @@ internal static partial class WindowsUpdateTransaction
     // The lock lives outside target, so swapping a portable directory preserves it.
     internal static FileStream? EnterStartup(string profile)
     {
+        WindowsHyperionMigrationFence.RequireUnmigratedAt(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Neptune"));
         var target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
         if(File.Exists(Path.Combine(target,"update-recovery-target.json")))
             throw new InvalidOperationException("This is a retained update helper. Start it with --recover-update --target <installation> --profile <profile>; profile writers are disabled here.");
@@ -93,6 +94,7 @@ internal static partial class WindowsUpdateTransaction
     internal static void ResumeInterrupted(string[] args)
     {
         UpdateApplyMode.WaitForParent(args,required:false);
+        using var migrationLease=WindowsHyperionMigrationFence.EnterLegacyAccess();
         var marker=Path.Combine(AppContext.BaseDirectory,"update-recovery-target.json");WindowsGuardedCapabilities.RequirePlainAncestors(marker);
         RecoveryEntry? entry=null;
         if(File.Exists(marker))

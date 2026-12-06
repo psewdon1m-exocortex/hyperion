@@ -81,6 +81,7 @@ internal static partial class WindowsUpdateTransaction
     private static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, StringBuilder imageName, ref int size);
     internal static void Recover(string target)
     {
+        using var migrationLease=WindowsHyperionMigrationFence.EnterLegacyAccess();
         target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));var path=JournalPath(target);if(!File.Exists(path))return;
         WindowsGuardedCapabilities.RequirePlainAncestors(path);if(new FileInfo(path).Length>64*1024)throw new InvalidDataException("Update journal exceeds limit.");
         var journal=JsonSerializer.Deserialize<WindowsUpdateJournal>(File.ReadAllText(path))??throw new InvalidDataException("Update journal is invalid.");
@@ -144,6 +145,7 @@ internal static partial class WindowsUpdateTransaction
     }
     internal static void ApplyPortable(string source,string target,string profile,bool relaunch,WindowsStagedUpdate? update=null)
     {
+        using var migrationLease=WindowsHyperionMigrationFence.EnterLegacyAccess();
         target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));using var gate=AcquireUpdateLease(target);
         WindowsPackagingPolicy.RequirePortableDirectory(target);RequireClosedProfiles(target);Recover(target);
         var id=Guid.NewGuid().ToString("N");var journal=new WindowsUpdateJournal("neptune.windows-update.v1",target,target+".previous-"+id,target+".candidate-"+id,profile,id,"prepared","portable-zip",update);
@@ -169,6 +171,7 @@ internal static partial class WindowsUpdateTransaction
     }
     internal static void ApplyInstaller(WindowsStagedUpdate update,string target,string profile)
     {
+        using var migrationLease=WindowsHyperionMigrationFence.EnterLegacyAccess();
         WindowsUpdateIdentity.RequirePair(update.Product,update.Executable);
         target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));using var gate=AcquireUpdateLease(target);RequireClosedProfiles(target);Recover(target);
         if(!WindowsPackagingPolicy.IsInstalled(target))throw new InvalidOperationException("The update target does not match the registered Windows Installer directory.");
@@ -227,6 +230,7 @@ internal static partial class WindowsUpdateTransaction
     }
     internal static async Task AcknowledgeHealthAsync(WindowsProfileContext profile,string token)
     {
+        using var migrationLease=WindowsHyperionMigrationFence.EnterLegacyAccess();
         var target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));var path=JournalPath(target);
         var journal=JsonSerializer.Deserialize<WindowsUpdateJournal>(await File.ReadAllTextAsync(path))??throw new InvalidDataException("Update journal missing.");
         Validate(journal,target);if(journal.HealthToken!=token||journal.Profile!=profile.ProfileId||journal.Phase!="installed")throw new InvalidDataException("Unexpected update health identity.");

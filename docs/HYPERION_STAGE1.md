@@ -74,6 +74,28 @@ repository rename and new Register values belong to stage 2 and need qualificati
 against authentic bytes. A synthetic future-product fixture only tests the
 handoff contract, not the future runtime.
 
+## Old-writer fence for the actual profile migration
+
+Every bridge application/CLI lifetime and update/recovery/health operation holds
+a shared read lease on `%LOCALAPPDATA%/Neptune/.hyperion-migration.lock`. This
+coordination file contains no profile data and lives outside `profiles` so cold
+read-only health does not invent a profile baseline. Stage 2 must obtain an
+exclusive read/write, no-share lease on the same file before changing profiles;
+it cannot do so while any bridge instance from any install directory still runs.
+Pre-bridge/dev instances must also be stopped and accounted for explicitly.
+
+Under that exclusive lease, stage 2 atomically creates and flushes
+`%LOCALAPPDATA%/Neptune/profiles/.hyperion-migration.json` **before** its first
+profile change. The marker survives the move of individual profiles. Any marker
+presence, including malformed/unknown content, makes old bridge startup, health
+and recovery refuse access. Marker creation is also included in the existing
+profile fingerprint, so the old updater cannot silently roll back across it.
+The bridge never clears that marker. Complete interrupted updates and their
+owned recovery activation before beginning migration. Future Hyperion must own
+the migration/recovery journal; neither an operator nor an old client should
+remove the marker to force a downgrade. No marker is created by this stage 1
+release, and no profile relocation is performed here.
+
 ## Owner deployment checkpoint
 
 Deploy compatible Kernel 0.4.1 and Saturn 0.2.20 before the repository switch.
