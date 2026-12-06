@@ -173,7 +173,7 @@ public sealed class WindowsUpdateService(WindowsProfileContext profile)
         var artifact=variant.GetProperty("artifact").GetString()!;var sha=variant.GetProperty("sha256").GetString()!;
         if(!IsSha256(sha)||artifact!=Path.GetFileName(artifact)||variant.GetProperty("size").GetInt64() is <1 or >2L*1024*1024*1024)throw new InvalidDataException("Windows bundle artifact is invalid.");
         var asset=release.Assets.Single(a=>a.Name==artifact);
-        if(asset.DownloadUrl.AbsoluteUri!=variant.GetProperty("url").GetString())throw new InvalidDataException("Bundle artifact URL differs from the release.");
+        if(!WindowsUpdateIdentity.MatchesArtifactUri(asset.DownloadUrl,variant.GetProperty("url").GetString()!,release.TagName,artifact))throw new InvalidDataException("Bundle artifact URL differs from the release or the permitted repository rename.");
         return new(Version.Parse(version),version,asset.DownloadUrl,artifact,sha.ToLowerInvariant()){Packaging=packaging, Product=identity.Product, Executable=identity.Executable};
     }
     private async Task DownloadPreviousInstallerAsync(WindowsRelease previous,string path,CancellationToken ct)

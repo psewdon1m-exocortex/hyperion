@@ -22,6 +22,14 @@ installers pass default Windows Authenticode verification; their actual MSI
 ProductName, ProductVersion and stable UpgradeCode are inspected read-only.
 The bridge installs no new root certificate.
 
+GitHub changes historical release asset URLs after a repository rename. Old
+signed manifests remain immutable. The bridge accepts only an HTTPS GitHub
+`neptune` ↔ `hyperion` repository-name alias under the same owner, with the exact
+same release tag and artifact filename and no credentials, query or fragment.
+Another host, owner, repository, tag or filename is refused. Signature and SHA-256
+checks remain mandatory, including the retained previous Neptune MSI needed for
+rollback after the canonical Hyperion repository switch.
+
 ## Required stage 2 package contract
 
 A future `hyperion-windows-bundle.json` uses

@@ -41,4 +41,28 @@ internal sealed record WindowsUpdateIdentity(string Product, string Executable, 
         if (product == Neptune.Product && executable == Neptune.Executable || product == Hyperion.Product && executable == Hyperion.Executable) return;
         throw new InvalidDataException("Unknown update product/executable pair.");
     }
+
+    internal static bool MatchesArtifactUri(Uri actual, string declared, string tag, string artifact)
+    {
+        if (actual.AbsoluteUri == declared) return true;
+        if (!Uri.TryCreate(declared, UriKind.Absolute, out var signed)) return false;
+        static bool Github(Uri uri) => uri.Scheme == Uri.UriSchemeHttps && uri.Host == "github.com" && uri.IsDefaultPort
+            && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
+        if (!Github(actual) || !Github(signed)) return false;
+        var suffix = "/releases/download/" + Uri.EscapeDataString(tag) + "/" + Uri.EscapeDataString(artifact);
+        if (!actual.AbsolutePath.EndsWith(suffix, StringComparison.Ordinal) || !signed.AbsolutePath.EndsWith(suffix, StringComparison.Ordinal)) return false;
+        static string? Owner(Uri uri, string suffix)
+        {
+            var scope = uri.AbsolutePath[..^suffix.Length].Split('/');
+            if (scope.Length != 3 || scope[0].Length != 0 || scope[1].Length is < 1 or > 39
+                || !scope[1].All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
+                || !(scope[2].Equals("neptune", StringComparison.OrdinalIgnoreCase) || scope[2].Equals("hyperion", StringComparison.OrdinalIgnoreCase))) return null;
+            return scope[1];
+        }
+        var actualOwner = Owner(actual, suffix); var signedOwner = Owner(signed, suffix);
+        // GitHub rewrites old release asset URLs when the repository is renamed.
+        // Old signed manifests remain immutable: allow only this same-owner,
+        // exact-tag/exact-filename alias. Signature and payload SHA stay mandatory.
+        return actualOwner is not null && signedOwner is not null && actualOwner.Equals(signedOwner, StringComparison.OrdinalIgnoreCase);
+    }
 }
