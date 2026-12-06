@@ -442,7 +442,7 @@ public sealed partial class NeptuneStateStore
 
 public sealed partial class LocalSourceJournalSession : IAsyncDisposable
 {
-    private readonly NeptuneStateStore _store; private readonly FileStream _lock; private readonly string _root,_owner;
+    private readonly NeptuneStateStore _store; private readonly FileStream _lock; private string _root; private readonly string _owner;
     internal SyncResourceScheduler ResourceScheduler => _store.ResourceScheduler;
     private readonly SqliteConnection _lifetimeConnection;
     private readonly LocalJournalAdmission _admission; private readonly SemaphoreSlim _serial=new(1,1); private bool _disposed;

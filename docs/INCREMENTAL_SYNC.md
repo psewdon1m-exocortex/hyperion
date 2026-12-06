@@ -9,6 +9,10 @@ The NTFS adapter reuses the existing native subscription and namespace reader.
 It transfers path hints only after their durable queue commit. Rejected queue
 commits replay; a future cursor, journal gap, ambiguous hard link or changed
 root never proves that a tree is clean. Watcher overflow requires verification.
+Read-only journal gaps can create a fresh, fenced subscription while preserving
+the original evidence. Each replacement requires a new native anchor and byte
+audit; recoverable failures use bounded retries and cooldown. See
+[native tracking recovery](WINDOWS_NATIVE_TRACKING_RECOVERY.md).
 The native cursor proves namespace continuity, not unchanged content: startup
 and resume always require a byte audit, including same-size/same-mtime edits.
 

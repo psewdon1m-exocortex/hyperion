@@ -35,11 +35,21 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
             var binding = new LocalSourceBinding(profileId, mapping.ClientInstanceId, mapping.MappingId, Path.GetFullPath(mapping.LocalPath),
                 proof.VolumeGuid, proof.Handle.LegacyVolumeSerial.ToString("x8"), "NTFS", proof.Handle.FileId128, proof.Handle.CreationTime, 1,
                 "legacy-change-reader-v1", "windows-raw-nfc-v1");
+            var nativeBinding = binding;
+            binding = await store.ResolveReadOnlyChangeBindingAsync(nativeBinding, ct);
             session = await store.OpenLocalJournalSessionAsync(binding, bounds, bounds.NextUsn,
                 new(MaximumDatabaseBytes: 1024L * 1024 * 1024), LocalJournalReadMode.IdentityOnly, ct);
             var prior = await session.ResumeReadOnlyCoherenceAsync(ct);
+            if (!(await session.ReadStateAsync(ct)).Cursor.Valid || prior is null && await session.HasReadOnlyChangeAnchorAsync(ct))
+            {
+                await session.RecoverReadOnlyChangeSubscriptionAsync(nativeBinding, await coordinator.QueryJournalAsync(ct), ct);
+                prior = null;
+            }
             if (subscriptionReady is not null) await subscriptionReady(prior is not null, ct);
-            var id = prior ?? (await coordinator.BuildAnchorAsync(session, cancellationToken: ct)).CoherenceId;
+            var anchor = prior is null ? await coordinator.BuildAnchorAsync(session, cancellationToken: ct) : null;
+            if (anchor is not null && (anchor.Status != LocalCoherenceStatus.Anchored || anchor.Unresolved != 0))
+                throw new LocalSourceGapException("ReadOnlyNamespaceUncertain", "A fresh native namespace is not yet qualified; full verification remains required.");
+            var id = prior ?? anchor!.CoherenceId;
             var result = new WindowsIncrementalChangeJournal(coordinator, session, database, id, prior is not null);
             await result.OpenCheckpointAsync(ct); return result;
         }
@@ -65,12 +75,23 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
         try
         {
             var current = await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
-            if (current.Status != LocalCoherenceStatus.Anchored || current.Unresolved != 0) return false;
+            if (current.Status != LocalCoherenceStatus.Anchored || current.Unresolved != 0)
+            {
+                await _session.MarkGapAsync("ReadOnlyNamespaceUncertain", ct);
+                return false;
+            }
             while (true)
             {
                 var page = await _session.ReadChangedPathsAsync(_coherence, _after, _node, ct);
                 if (page.Count == 0) return true;
-                if (page.Any(value => value.Directory || value.Path.Length == 0)) return false;
+                if (page.Any(value => value.Directory || value.Path.Length == 0))
+                {
+                    // Replaying the same directory observation forever cannot
+                    // restore this file-only consumer. Preserve the checkpoint,
+                    // request the byte audit, and qualify a fresh generation.
+                    await _session.MarkGapAsync("ReadOnlyNamespaceUncertain", ct);
+                    return false;
+                }
                 if (!await persistPaths(page.Select(value => value.Path).ToArray(), ct)) return false;
                 // Queue commit precedes this checkpoint. A crash can only
                 // replay a path; it cannot lose a transferred observation.
