@@ -30,8 +30,13 @@ assets before publication, and includes the final report with the release.
 Status: executable cross-project implementation completed; production deployment
 and end-to-end qualification against a real Saturn instance remain.
 
-Neptune is one independently versioned Exocortex service with two platform
-products:
+From **0.2.4**, Neptune releases the Windows synchronization client. Linux host
+backup has moved to [Servitor](https://github.com/psewdon1m-exocortex/servitor).
+Historical Neptune Linux code, installers and signed releases through 0.2.3 are
+retained for compatibility and migration. See the exact scope and dependency
+decision in [0.2.4 integration](docs/RELEASE_024_INTEGRATION.md).
+
+The historical platform products are:
 
 - **Neptune Linux** — one host-wide agent that creates automatic backups for
   multiple registered projects and uploads them to Saturn;
@@ -47,7 +52,7 @@ credentials and never exposes a web interface.
 - `src/Neptune.Core` contains Kernel Register verification, the SQLite journal,
   exact-byte backup spooling, resumable Saturn upload and one-way WebDAV sync;
 - `src/Neptune.Linux` is the host-wide daemon and authenticated Unix-socket API;
-- `src/Neptune.Windows` is the 500 x 800 portrait WPF application with isolated profiles,
+- `src/Neptune.Windows` is the responsive landscape WPF application with isolated profiles,
   native folder selection, DPAPI-protected tokens, watcher hints and periodic
   reconciliation, tray operation, per-profile current-user autostart and a
   checksummed portable updater;
@@ -98,17 +103,18 @@ starts at `0.0.1`. A plain `v0.0.1`-style tag runs verification-only CI and
 cannot publish or mutate a release.
 
 The CI workflow accepts plain `v*` tags for verification-only evidence. Only
-the exact `neptune-v*` namespace invokes the unified Linux and Windows release
+the exact `neptune-v*` namespace invokes the platform-qualified release
 workflow. Existing `neptune-linux-v*` and `neptune-windows-v*` tags remain
 immutable historical records and no longer trigger publication.
 
 | Product | Tag | Manifest | Primary artifact |
 | --- | --- | --- | --- |
-| Linux | `neptune-vMAJOR.MINOR.PATCH` | `neptune-linux-release-linux-x64.json` / `neptune-linux-release-linux-arm64.json` | architecture-specific `.tar.gz` |
-| Windows | `neptune-vMAJOR.MINOR.PATCH` | `neptune-windows-release.json` | self-contained portable `.zip` |
+| Historical Linux, through 0.2.3 | `neptune-vMAJOR.MINOR.PATCH` | `neptune-linux-release-linux-x64.json` / `neptune-linux-release-linux-arm64.json` | architecture-specific `.tar.gz` |
+| Windows | `neptune-vMAJOR.MINOR.PATCH` | `neptune-windows-release.json` / `neptune-windows-bundle.json` | per-user MSI and portable ZIP |
 
-Linux and Windows artifacts share the version in the qualified Neptune tag.
-Both manifests
+Historical Linux/Windows triplets share the qualified tag's version. From 0.2.4
+the inventory is explicitly Windows-only, with no new Linux bootstrap or payload.
+The manifests
 declare the Neptune protocol version, artifact SHA-256, size, architecture,
 minimum supported OS and immutable release URL. Release signing and verification
 follow the common Exocortex trust model. One Neptune private signing key is
@@ -501,7 +507,7 @@ The current six-service deployment, trust, recovery and acceptance contract is d
 
 ## Unified release publication
 
-The `neptune-v*` workflow pins third-party Actions to commit SHAs. It verifies the Linux x64/arm64 and Windows x64 packages locally, then stages an immutable prerelease containing the three packages, checksums, signed manifests, public key and exact-version bootstrap. `scripts/verify-published-release.py` anonymously checks that the tag resolves to the tested commit, validates the complete asset inventory and compares downloaded bytes with the locally verified candidate. It then verifies all three signatures and Windows's embedded trust key again. A local check alone cannot satisfy the `published-assets` receipt.
+The `neptune-v*` workflow pins third-party Actions to commit SHAs. From 0.2.4 its explicit Windows-only inventory includes MSI/ZIP, checksums, two signed manifests, payload/evidence metadata and the public key. Legacy tags retain the required Linux/Windows inventory. `scripts/verify-published-release.py` anonymously checks that the tag resolves to the tested commit, validates the complete version-specific asset inventory and compares downloaded bytes with the locally verified candidate. It verifies every required signature and Windows's embedded trust key again. A local check alone cannot satisfy the `published-assets` receipt.
 
 Only after anonymous verification and the final Part 12 gate pass does CI attach the qualification report, verify it anonymously and promote the candidate. Hidden receipts and the final report are also retained as CI artifacts. A failed candidate remains a prerelease. Runs for one tag are serialized, and assets are never overwritten; a candidate can be reused only when its bytes match exactly. An existing final report is retained only if source/tag, policy identity and all qualification results match the current successful gate. Artifact names/downloads are scoped to the run and attempt. Each retry must rerun prerequisites and produce its own fresh receipts; rerunning only publication cannot borrow qualification artifacts from an earlier attempt. Rebuilding different bytes (including randomized signatures) or finding conflicting reports blocks promotion and requires a new qualified candidate. The real Kernel Register contract receipt remains mandatory before signing; ordinary CI success does not establish release qualification.
 

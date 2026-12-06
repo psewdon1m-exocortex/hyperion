@@ -41,6 +41,8 @@ internal sealed partial class DesktopWindow
     private const string FolderOutline = "M 4,11 H 15 L 19,15 H 36 V 31 H 4 Z M 4,17 H 36 ";
     private static readonly Geometry FolderEnabledGlyph = Geometry.Parse(FolderOutline + "M 15,24 L 19,28 26,21");
     private static readonly Geometry FolderPausedGlyph = Geometry.Parse(FolderOutline + "M 15,24 H 25");
+    private static readonly Geometry FolderExclusionsGlyph = Geometry.Parse("M 3,7 H 37 L 24,22 V 33 L 16,28 V 22 Z M 15,13 H 25");
+    private static readonly Geometry FolderRemoveGlyph = Geometry.Parse("M 6,10 H 34 M 15,10 V 5 H 25 V 10 M 9,10 L 11,34 H 29 L 31,10 M 16,15 L 17,28 M 24,15 L 23,28");
 
     private static Path ActionGlyph(Geometry data)
     {

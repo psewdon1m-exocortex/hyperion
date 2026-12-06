@@ -6,6 +6,15 @@ and the shared-agent contracts in
 [Part 09](https://github.com/psewdon1m-exocortex/general/blob/main/PART_09_SERVICE_AGENTS_DEPLOYMENT_AND_LIFECYCLE.md) and
 [Part 10](https://github.com/psewdon1m-exocortex/general/blob/main/PART_10_SERVICE_AGENTS_UI_AND_OPERATOR_WORKFLOWS.md).
 
+Neptune 0.2.4 integrates the final Windows UI on the accepted 0.2.3 native
+recovery/ETA implementation. New folders start paused so file/subfolder
+exclusions can be configured before enabling synchronization. Existing mapping
+states and profile settings are preserved. Current Windows-only release and
+Kernel 0.4.0/Servitor 0.6.19 integration boundaries are recorded in
+[0.2.4 integration](docs/RELEASE_024_INTEGRATION.md). Linux host functionality is
+released through Servitor; the older Linux sections below describe retained
+compatibility and historical deployments, not new Neptune Linux publication.
+
 Neptune 0.1.18 pins the published Updater 0.6.17 bootstrap and install archive.
 The Windows Saturn enrollment dialog now keeps its fixed title and action row
 while allowing the credential form to scroll vertically on constrained displays.

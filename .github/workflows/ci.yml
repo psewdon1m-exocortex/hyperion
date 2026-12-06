@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   linux:
-    name: Linux agent
+    name: Portable Core and legacy Linux compatibility
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -44,6 +44,10 @@ jobs:
           sh -n packaging/linux/install.sh
           grep -Fx 'RuntimeDirectoryPreserve=yes' packaging/linux/neptune.service
           python3 scripts/test-windows-icons.py
+      - name: Resolve explicitly supported release targets
+        run: |
+          version="$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)"
+          python3 scripts/verify-unified-release.py --targets "neptune-v$version" >> "$GITHUB_ENV"
       - name: Build and test portable/native baseline (live qualification is separate)
         run: |
           dotnet build src/Neptune.Linux/Neptune.Linux.csproj -c Release
@@ -58,6 +62,7 @@ jobs:
       - name: Check vulnerable runtime dependencies
         run: dotnet list src/Neptune.Linux/Neptune.Linux.csproj package --vulnerable --include-transitive
       - name: Publish smoke test
+        if: env.legacy_linux == 'true'
         run: |
           dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/linux-x64
           dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/linux-arm64
@@ -65,6 +70,7 @@ jobs:
           test -x artifacts/linux-arm64/Neptune.Linux
 
       - name: Preserve exact qualified Linux payloads
+        if: env.legacy_linux == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -73,7 +79,7 @@ jobs:
             sha256sum "artifacts/neptune-qualified-$runtime.tar.gz" > "artifacts/neptune-qualified-$runtime.tar.gz.sha256"
           done
       - name: Upload ordinary Linux review payloads
-        if: ${{ inputs.qualification_source_manifest == '' }}
+        if: ${{ inputs.qualification_source_manifest == '' && env.legacy_linux == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: neptune-linux-review-${{ github.sha }}
@@ -81,7 +87,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload qualified Linux payloads
-        if: ${{ inputs.qualification_source_manifest != '' }}
+        if: ${{ inputs.qualification_source_manifest != '' && env.legacy_linux == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: neptune-linux-qualified-${{ github.sha }}

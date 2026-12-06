@@ -80,17 +80,29 @@ internal sealed partial class DesktopWindow
     internal Window ExclusionsDialog(Mirror mirror)
     {
         var dialog = MakeDialog("Exclusions", mirror.Path, appChrome: true);
-        Add(dialog.Panel, Text("Use paths relative to this folder.", 13, "Muted"), 0, 5);
+        Add(dialog.Panel, Text("Exclude a file or subfolder. Full paths inside this folder are accepted.", 13, "Muted"), 0, 5);
         var expected = mirror.Excluded.ToArray();
         var draft = new List<string>(expected);
         var list = new ListBox { Height = 116, FontFamily = Typography.Technical };
-        AutomationProperties.SetName(list, "Excluded folders");
+        AutomationProperties.SetName(list, "Excluded files and folders");
         void Refresh() => list.ItemsSource = draft.ToArray();
         Refresh();
         Add(dialog.Panel, list, 4);
         var field = Field(dialog.Panel, "New exclusion", "");
+        field.MaxLength = 4096;
         field.FontFamily = Typography.Technical;
         var error = Text("", 13, "Danger");
+        Add(dialog.Panel, Actions([
+            Button("Choose file…", () =>
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog { InitialDirectory = mirror.Path, CheckFileExists = true, Multiselect = false, Title = "Choose a file to exclude" };
+                if (picker.ShowDialog(dialog.Window) == true) { field.Text = picker.FileName; AddExclusion(); }
+            }),
+            Button("Choose folder…", () =>
+            {
+                var picker = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = mirror.Path, Multiselect = false, Title = "Choose a subfolder to exclude" };
+                if (picker.ShowDialog(dialog.Window) == true) { field.Text = picker.FolderName; AddExclusion(); }
+            })]), 8);
         var remove = Button("Remove selected", () =>
         {
             if (list.SelectedItem is string selected) draft.Remove(selected);
@@ -117,8 +129,8 @@ internal sealed partial class DesktopWindow
 
         void AddExclusion()
         {
-            var relative = DesktopSyncController.Subfolder(field.Text);
-            if (relative is null) { error.Text = "Enter a relative path, such as Archive/Drafts."; return; }
+            var relative = DesktopSyncController.ExclusionPath(mirror.Path, field.Text);
+            if (relative is null) { error.Text = "Choose a file or subfolder inside this folder, or enter a relative path."; return; }
             if (draft.Any(value => DesktopSyncController.IsUnder(relative, value)))
             {
                 error.Text = "This path is already excluded.";
@@ -200,6 +212,7 @@ internal sealed partial class DesktopWindow
         };
         Paint(dialog, BackgroundProperty, "Canvas");
         Paint(dialog, ForegroundProperty, "Ink");
+        UIElement dialogRoot = visual;
         if (appChrome)
         {
             dialog.WindowStyle = WindowStyle.None;
@@ -219,9 +232,9 @@ internal sealed partial class DesktopWindow
             };
             Dock(shell, header, System.Windows.Controls.Dock.Top);
             shell.Children.Add(visual);
-            dialog.Content = shell;
+            dialogRoot = shell;
         }
-        else dialog.Content = visual;
+        dialog.Content = OutlineOverlay(dialogRoot);
         return (dialog, content);
     }
 
@@ -239,7 +252,7 @@ internal sealed partial class DesktopWindow
     private static void Confirm((Window Window, StackPanel Panel) dialog, string label, Func<bool> commit, bool destructive = false)
     {
         var yes = Button(label, () => { if (commit()) dialog.Window.DialogResult = true; },
-            destructive ? "DangerButton" : "PrimaryButton");
+            destructive ? "DangerFeedbackButton" : "PrimaryButton");
         yes.IsDefault = true;
         var no = Button("Cancel", dialog.Window.Close);
         no.IsCancel = true;

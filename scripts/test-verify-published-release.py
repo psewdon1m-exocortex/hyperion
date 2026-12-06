@@ -169,5 +169,39 @@ class PublishedReleaseTests(unittest.TestCase):
                 published.compare_reports(expected, bad)
 
 
+class WindowsOnlyPublishedReleaseTests(unittest.TestCase):
+    def test_windows_only_inventory_and_anonymous_signed_bytes(self):
+        tag = "neptune-v0.2.4"
+        self.assertEqual(len(published.asset_names("neptune-v0.2.3")), 20)
+        names = published.asset_names(tag)
+        self.assertEqual(len(names), 11)
+        self.assertFalse(any("linux" in name or name == "bootstrap.sh" for name in names))
+        with tempfile.TemporaryDirectory(prefix="neptune-windows-publication-") as temporary:
+            directory = Path(temporary)
+            environment = fixture.create_signed_fixture(directory, tag)
+            base = f"https://github.com/{fixture.REPOSITORY}/releases/download/{tag}/"
+            api = f"https://api.github.com/repos/{fixture.REPOSITORY}"
+            assets = {name: (directory / name).read_bytes() for name in names}
+            metadata = {"tag_name": tag, "draft": False, "prerelease": True,
+                "assets": [{"name": name, "size": len(raw), "state": "uploaded", "browser_download_url": base + name} for name,raw in assets.items()]}
+            def fetch(url, output, maximum):
+                if url == api + "/releases/tags/" + tag: raw = json.dumps(metadata).encode()
+                elif url == api + "/git/ref/tags/" + tag: raw = json.dumps({"object":{"type":"commit","sha":REVISION}}).encode()
+                else: raw = assets[url.removeprefix(base)]
+                if len(raw)>maximum: raise ValueError("Release download exceeds limit")
+                output.write(raw)
+            with patch.dict(os.environ, environment), contextlib.redirect_stdout(io.StringIO()):
+                published.verify(directory, fetch)
+                original = metadata["assets"]
+                metadata["assets"] = original + [{"name":"neptune-linux-0.2.4-linux-x64.tar.gz"}]
+                with self.assertRaisesRegex(ValueError,"inventory mismatch"): published.verify(directory, fetch)
+                for missing in ["neptune-windows-0.2.4-win-x64.msi", "neptune-windows-bundle.json.sig.json"]:
+                    metadata["assets"] = [entry for entry in original if entry["name"] != missing]
+                    with self.assertRaisesRegex(ValueError,"inventory mismatch"): published.verify(directory, fetch)
+                metadata["assets"] = original
+                name="neptune-windows-0.2.4-win-x64.msi";raw=assets[name];assets[name]=bytes([raw[0]^1])+raw[1:]
+                with self.assertRaisesRegex(ValueError,"bytes differ"): published.verify(directory, fetch)
+
+
 if __name__ == "__main__":
     unittest.main()
