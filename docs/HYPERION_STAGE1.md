@@ -22,6 +22,14 @@ installers pass default Windows Authenticode verification; their actual MSI
 ProductName, ProductVersion and stable UpgradeCode are inspected read-only.
 The bridge installs no new root certificate.
 
+GitHub changes historical release asset URLs after a repository rename. Old
+signed manifests remain immutable. The bridge accepts only an HTTPS GitHub
+`neptune` ↔ `hyperion` repository-name alias under the same owner, with the exact
+same release tag and artifact filename and no credentials, query or fragment.
+Another host, owner, repository, tag or filename is refused. Signature and SHA-256
+checks remain mandatory, including the retained previous Neptune MSI needed for
+rollback after the canonical Hyperion repository switch.
+
 ## Required stage 2 package contract
 
 A future `hyperion-windows-bundle.json` uses
@@ -65,6 +73,31 @@ The new profile directory, settings/credential migration, canonical process name
 repository rename and new Register values belong to stage 2 and need qualification
 against authentic bytes. A synthetic future-product fixture only tests the
 handoff contract, not the future runtime.
+
+## Old-writer fence for the actual profile migration
+
+Every bridge application/CLI lifetime and update/recovery/health operation holds
+a shared read lease on `%LOCALAPPDATA%/Neptune/.hyperion-migration.lock`. This
+coordination file contains no profile data and lives outside `profiles` so cold
+read-only health does not invent a profile baseline. Stage 2 must obtain an
+exclusive read/write, no-share lease on the same file before changing profiles;
+it cannot do so while any bridge instance from any install directory still runs.
+Pre-bridge/dev instances must also be stopped and accounted for explicitly.
+The old helper releases its shared lease before normal relaunch. Future Hyperion
+health uses shared read access; its normal migrator must release any own shared
+access before acquiring the exclusive migration lease.
+
+Under that exclusive lease, stage 2 atomically creates and flushes
+`%LOCALAPPDATA%/Neptune/profiles/.hyperion-migration.json` **before** its first
+profile change. The marker survives the move of individual profiles. Any marker
+presence, including malformed/unknown content, makes old bridge startup, health
+and recovery refuse access. Marker creation is also included in the existing
+profile fingerprint, so the old updater cannot silently roll back across it.
+The bridge never clears that marker. Complete interrupted updates and their
+owned recovery activation before beginning migration. Future Hyperion must own
+the migration/recovery journal; neither an operator nor an old client should
+remove the marker to force a downgrade. No marker is created by this stage 1
+release, and no profile relocation is performed here.
 
 ## Owner deployment checkpoint
 

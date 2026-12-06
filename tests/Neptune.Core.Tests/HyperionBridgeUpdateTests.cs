@@ -64,6 +64,19 @@ public sealed class HyperionBridgeUpdateTests
         Assert.Equal(code, error.StatusCode); Assert.Single(f.Requests);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RenamedRepositoryKeepsVerifiedPreviousNeptuneInstallerIdentityResolvable(bool canonicalKey)
+    {
+        using var f = new Fixture(true, canonicalKey, renamedRepository: true);
+        var selected = await f.Service.CheckAsync(f.Connection, TestContext.Current.CancellationToken);
+        Assert.NotNull(selected?.PreviousInstaller);
+        Assert.Equal("/owner/hyperion/releases/download/neptune-v0.2.5/neptune-0.2.5.msi", selected.PreviousInstaller.DownloadUri.AbsolutePath);
+        Assert.Equal(new string('a', 64), selected.PreviousInstaller.Sha256);
+        Assert.DoesNotContain(f.Requests, path => path.StartsWith("/owner/neptune/", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void HandoffKeepsExistingInstallDirectoryAndRejectsUnknownExecutable()
     {
@@ -82,26 +95,33 @@ public sealed class HyperionBridgeUpdateTests
         private readonly RSA _key = RSA.Create(3072);
         private readonly Dictionary<string, byte[]> _responses = [];
         private readonly HttpStatusCode _status;
+        private readonly bool _renamedRepository;
         public readonly List<string> Requests = [];
         public string? ResolvedKey { get; private set; }
         public WindowsUpdateService Service { get; }
         public WindowsConnection Connection { get; }
-        public Fixture(bool hyperion, bool canonicalKey, string? defect = null, HttpStatusCode status = HttpStatusCode.OK)
+        public Fixture(bool hyperion, bool canonicalKey, string? defect = null, HttpStatusCode status = HttpStatusCode.OK, bool renamedRepository = false)
         {
-            Directory.CreateDirectory(_directory); _status = status;
+            Directory.CreateDirectory(_directory); _status = status; _renamedRepository = renamedRepository;
             var trust = Path.Combine(_directory, "synthetic-unit-test-only.pem"); File.WriteAllText(trust, _key.ExportSubjectPublicKeyInfoPem());
             var version = hyperion ? "0.3.0" : "0.2.6";
             var family = hyperion ? "hyperion" : "neptune";
-            object Asset(string name, string releaseVersion) => new { name, browser_download_url = "https://release.example.test/" + releaseVersion + "/" + name };
+            object Asset(string name, string releaseVersion, string releaseFamily) => new { name, browser_download_url = MetadataUrl(releaseFamily, releaseVersion, name) };
             object Release(string name, string releaseVersion) => new { tag_name = name + "-v" + releaseVersion, draft = false, prerelease = false,
-                assets = new[] { Asset(name + "-windows-bundle.json", releaseVersion), Asset(name + "-windows-bundle.json.sig.json", releaseVersion), Asset(name + "-" + releaseVersion + ".msi", releaseVersion) } };
-            _responses["/repos/owner/retained-repository/releases"] = JsonSerializer.SerializeToUtf8Bytes(new[] { Release(family, version), Release("neptune", "0.2.5") });
+                assets = new[] { Asset(name + "-windows-bundle.json", releaseVersion, name), Asset(name + "-windows-bundle.json.sig.json", releaseVersion, name), Asset(name + "-" + releaseVersion + ".msi", releaseVersion, name) } };
+            _responses["/repos/owner/" + (renamedRepository ? "hyperion" : "retained-repository") + "/releases"] = JsonSerializer.SerializeToUtf8Bytes(new[] { Release(family, version), Release("neptune", "0.2.5") });
             Bundle(family, version, defect); Bundle("neptune", "0.2.5", null);
             var http = new HttpClient(this);
             Service = new(new WindowsProfileContext("synthetic", _directory, false), http, new Version(0, 2, 5), true, true, trust);
             Connection = new(new Uri("https://kernel.example.test"), "synthetic-no-secret", "synthetic-no-secret", "retained",
                 canonicalKey ? WindowsKernelCredentialKind.HyperionOutdoorToken : WindowsKernelCredentialKind.NeptuneOutdoorToken);
         }
+        private string MetadataUrl(string family, string version, string file) => _renamedRepository
+            ? "https://github.com/owner/hyperion/releases/download/" + family + "-v" + version + "/" + file
+            : "https://release.example.test/" + version + "/" + file;
+        private string SignedArtifactUrl(string family, string version, string file) => _renamedRepository
+            ? "https://github.com/owner/" + family + "/releases/download/" + family + "-v" + version + "/" + file
+            : MetadataUrl(family, version, file);
         private void Bundle(string family, string version, string? defect)
         {
             var transition = new Dictionary<string, string> { ["schema"] = "exocortex.neptune-hyperion.transition.v1", ["from_product"] = "neptune-windows", ["minimum_neptune_version"] = "0.2.5",
@@ -110,12 +130,12 @@ public sealed class HyperionBridgeUpdateTests
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new { schema = defect == "schema" ? "wrong" : "exocortex." + family + ".windows-bundle.v1",
                 product = defect == "product" ? "unrelated-windows" : family + "-windows", runtime = "win-x64", version,
                 compatibility = new { sync_protocol_min = 1, sync_protocol_max = 1, local_cycle_max = 7, client_evolution_max = 1 }, transition,
-                variants = new[] { new { packaging = "per-user-msi", artifact = family + "-" + version + ".msi", sha256 = new string('a', 64), size = 123, url = "https://release.example.test/" + version + "/" + family + "-" + version + ".msi" } } });
+                variants = new[] { new { packaging = "per-user-msi", artifact = family + "-" + version + ".msi", sha256 = new string('a', 64), size = 123, url = SignedArtifactUrl(family,version,family+"-"+version+".msi") } } });
             var signature = JsonSerializer.SerializeToUtf8Bytes(new { schema = "exocortex.release-signature.v1", algorithm = "RSA-PSS-SHA256",
                 key_id = Convert.ToHexStringLower(SHA256.HashData(_key.ExportSubjectPublicKeyInfo())), signature = Convert.ToBase64String(_key.SignData(bytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pss)) });
             if (defect == "signature") bytes[10] ^= 1;
-            _responses["/" + version + "/" + family + "-windows-bundle.json"] = bytes;
-            _responses["/" + version + "/" + family + "-windows-bundle.json.sig.json"] = signature;
+            _responses[new Uri(MetadataUrl(family,version,family+"-windows-bundle.json")).AbsolutePath] = bytes;
+            _responses[new Uri(MetadataUrl(family,version,family+"-windows-bundle.json.sig.json")).AbsolutePath] = signature;
         }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -126,7 +146,7 @@ public sealed class HyperionBridgeUpdateTests
                 using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
                 ResolvedKey = Assert.Single(body.RootElement.GetProperty("keys").EnumerateArray()).GetString();
                 return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { schema = "exocortex.register.resolution.v1", register_revision = "retained",
-                    values = new Dictionary<string, object> { [ResolvedKey!] = new { secret = false, value = "https://github.com/owner/retained-repository" } } }), Encoding.UTF8, "application/json") };
+                    values = new Dictionary<string, object> { [ResolvedKey!] = new { secret = false, value = "https://github.com/owner/"+(_renamedRepository?"hyperion":"retained-repository") } } }), Encoding.UTF8, "application/json") };
             }
             return new(HttpStatusCode.OK) { Content = new ByteArrayContent(_responses[path]) };
         }

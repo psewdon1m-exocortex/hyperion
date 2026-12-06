@@ -7,6 +7,7 @@ public partial class App : System.Windows.Application
     private Mutex? _instanceMutex;
     private bool _ownsInstanceMutex;
     private FileStream? _installationLease;
+    private FileStream? _profileMigrationLease;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -31,6 +32,18 @@ public partial class App : System.Windows.Application
             MessageBox.Show($"Neptune profile '{profile.ProfileId}' is already running.", "Neptune", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
+        }
+        try { _profileMigrationLease=WindowsHyperionMigrationFence.EnterLegacyAccess(); }
+        catch(Exception error)
+        {
+            if(WindowsProfileCommands.IsRequested(e.Args))
+            {
+                try{await WindowsProfileCommands.WriteJsonAsync(WindowsProfileCommands.Required(e.Args,"--output"),new{status="blocked",code="legacy_profile_access_blocked",message=error.Message});}
+                catch(Exception reportError){System.Diagnostics.Debug.WriteLine(reportError.GetType().Name);}
+            }
+            else if(!e.Args.Contains("--update-health",StringComparer.Ordinal))
+                MessageBox.Show(error.Message,"Neptune / Hyperion profile protection",MessageBoxButton.OK,MessageBoxImage.Error);
+            Shutdown(1);return;
         }
         if(e.Args.Contains("--update-health",StringComparer.Ordinal))
         {
@@ -68,6 +81,7 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         _installationLease?.Dispose();
+        _profileMigrationLease?.Dispose();
         if (_ownsInstanceMutex) _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
         base.OnExit(e);
