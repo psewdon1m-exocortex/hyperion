@@ -416,6 +416,9 @@ internal sealed partial class DesktopWindow : Window, IDisposable
         closing = true; IsEnabled = false;
         try
         {
+            // Idle stop/dispose may complete synchronously. Let this canceled
+            // Closing event return before attempting the final Close below.
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
             await engine.StopAsync(); await engine.DisposeAsync();
             closeReady = true; Dispose(); Close();
         }
