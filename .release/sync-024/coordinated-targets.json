@@ -1,0 +1,25 @@
+{
+  "schema": "exocortex.neptune.release-targets.v1",
+  "version": "0.2.4",
+  "source": "ccff031d67fb4cd663be60ee06a603f5c3aacac5",
+  "platforms": [
+    "win-x64"
+  ],
+  "legacyLinux": "Retired as a new Neptune release target from0.2.4; old signed assets remain mandatory for legacy tags",
+  "servitor": {
+    "version": "0.6.19",
+    "archiveSHA256": "ca2d994a1a4e79f8ce92f56cd580ae3e8a338b5b78c67d5f8464e066bad53512"
+  },
+  "kernel": {
+    "version": "0.4.0",
+    "source": "3dff6a49d4be5b6ef1996079eb37293f4e4a01cc",
+    "contractTests": 13,
+    "productionActivated": false
+  },
+  "saturn": {
+    "version": "0.2.19",
+    "releaseId": 471265672,
+    "latestSynchronized": true,
+    "productionActivated": false
+  }
+}

@@ -1,0 +1,334 @@
+{
+  "builder": "WiX 4.0.6",
+  "check": "ZIP and MSI extracted payloads match the same inventory",
+  "install_performed": true,
+  "installed_runtime_tests": "PASS_EXACT_SIGNED_MSI_PORTABLE_NATIVE_PROFILE_CONTROLLED_ROLLBACK_AND_GUI",
+  "msi_inspection": {
+    "custom_actions": 7,
+    "inspection_mode": "read-only database; no installation or application launch",
+    "installer_sha256": "b4dce508d622e83517aee0eb700c273cba2e5ee633d3ff4f8c0fa7685f9f4e0c",
+    "limited_privileges": true,
+    "per_user": true,
+    "product_code": "{0892D726-00D1-52FD-B6B5-8A3F66CB4AA1}",
+    "registry_scope": "HKCU installer registration and only Run/Neptune; no profiles, credentials or other startup values",
+    "rollback_sequence": 6501,
+    "schema": "exocortex.neptune.windows-msi-inspection.v1",
+    "silent_launch": false,
+    "status": "PASS",
+    "upgrade_code": "{D75C847C-C5AA-5E77-BC1F-24495C372245}",
+    "version": "0.2.4",
+    "wizard": "directory, desktop shortcut, default-profile autostart, optional Finish launch, maintenance"
+  },
+  "payload_id": "42104433c8997dacee81bb72199b21a26325f3521a51668652c3083fe1cdf677",
+  "profiles_accessed": true,
+  "schema": "exocortex.neptune.windows-package-evidence.v1",
+  "status": "PASS",
+  "variants": [
+    {
+      "artifact": "neptune-windows-0.2.4-win-x64.zip",
+      "packaging": "portable-zip",
+      "sha256": "43a1647853b420ae3a7bbbe343ba83184b3e02a725f323b80a28a767a70e6c18",
+      "size": 83561440,
+      "url": "https://github.com/psewdon1m-exocortex/neptune/releases/download/neptune-v0.2.4/neptune-windows-0.2.4-win-x64.zip"
+    },
+    {
+      "artifact": "neptune-windows-0.2.4-win-x64.msi",
+      "packaging": "per-user-msi",
+      "sha256": "b4dce508d622e83517aee0eb700c273cba2e5ee633d3ff4f8c0fa7685f9f4e0c",
+      "size": 65966080,
+      "url": "https://github.com/psewdon1m-exocortex/neptune/releases/download/neptune-v0.2.4/neptune-windows-0.2.4-win-x64.msi"
+    }
+  ],
+  "packaging_process": {
+    "install_performed": false,
+    "profiles_accessed": false,
+    "scope": "Original extraction/inspection only"
+  },
+  "native_qualification": {
+    "schema": "exocortex.neptune.windows-native-admission.v1",
+    "status": "PASS_EXACT_SIGNED_WINDOWS_NATIVE_ADMISSION",
+    "source_revision": "ccff031d67fb4cd663be60ee06a603f5c3aacac5",
+    "version": "0.2.4",
+    "source_ci": "https://github.com/psewdon1m-exocortex/neptune/actions/runs/47669074841",
+    "installer_sha256": "b4dce508d622e83517aee0eb700c273cba2e5ee633d3ff4f8c0fa7685f9f4e0c",
+    "executable_sha256": "426a338cceb4b6fcebfd5f44c79c3dd8850de29fbe68872f4e9d36c2c70e0e70",
+    "installed_update_accepted": true,
+    "profile_migration_accepted": true,
+    "native_install_accepted": true,
+    "authenticode_accepted": true,
+    "controlled_upgrade_rollback_accepted": true,
+    "portable_update_accepted": true,
+    "default_windows_trust_verified": true,
+    "public_ca_trust_claimed": false,
+    "production_user_root_trust_claimed": false,
+    "signer_thumbprint": "ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B",
+    "pe_signature_status_in_signing_account": "UnknownError",
+    "msi_signature_status_in_signing_account": "UnknownError",
+    "default_windows_trust_scope": "Existing owner-approved isolated standard account; exact PE/MSI/oldMSI Valid/WinVerifyTrust0, tamper refused, no imports, expiration restored.",
+    "new_root_imports": 0,
+    "private_key_exported": false,
+    "real_profile_files_byte_exact": 4,
+    "profile_compatibility_scope": "Genuine published0.2.3 MSI to0.2.4; retained SQLite/preferences/identity/CurrentUser DPAPI four-file profile preserved. No schema migration claimed.",
+    "msi_checks": [
+      {
+        "check": "01-retained-real-profile-before-final",
+        "status": "PASS"
+      },
+      {
+        "check": "02-fresh-custom-install",
+        "status": "PASS"
+      },
+      {
+        "check": "03-profile-after-fresh",
+        "status": "PASS"
+      },
+      {
+        "check": "04-installed-new-inspect",
+        "status": "PASS"
+      },
+      {
+        "check": "05-uninstall-fresh",
+        "status": "PASS"
+      },
+      {
+        "check": "06-profile-after-uninstall",
+        "status": "PASS"
+      },
+      {
+        "check": "07-authentic-old-install",
+        "status": "PASS"
+      },
+      {
+        "check": "08-installed-old-inspect",
+        "status": "PASS"
+      },
+      {
+        "check": "09-profile-before-upgrade",
+        "status": "PASS"
+      },
+      {
+        "check": "10-installed-upgrade-023-to-024",
+        "status": "PASS"
+      },
+      {
+        "check": "11-profile-after-upgrade",
+        "status": "PASS"
+      },
+      {
+        "check": "12-installed-upgraded-inspect",
+        "status": "PASS"
+      },
+      {
+        "check": "13-disable-optional-features",
+        "status": "PASS"
+      },
+      {
+        "check": "14-repair-preserves-disabled",
+        "status": "PASS"
+      },
+      {
+        "check": "15-profile-after-repair",
+        "status": "PASS"
+      },
+      {
+        "check": "16-final-uninstall",
+        "status": "PASS"
+      },
+      {
+        "check": "17-final-profile-preservation",
+        "status": "PASS"
+      }
+    ],
+    "controlled_rollback_checks": [
+      {
+        "check": "01-profile-before",
+        "status": "PASS"
+      },
+      {
+        "check": "02-authentic-old-install",
+        "status": "PASS"
+      },
+      {
+        "check": "03-actual-deferred-upgrade-failure",
+        "status": "PASS"
+      },
+      {
+        "check": "04-actual-files-and-product-rollback",
+        "status": "PASS"
+      },
+      {
+        "check": "05-profile-after-rollback",
+        "status": "PASS"
+      },
+      {
+        "check": "06-owned-old-uninstall",
+        "status": "PASS"
+      },
+      {
+        "check": "07-final-profile",
+        "status": "PASS"
+      }
+    ],
+    "rollback_scope": "Test-only deferred failure after real FileCopy, original signed MSI unchanged; authentic0.2.3 runtime/product/startup restored. No arbitrary postactivation downgrade claim.",
+    "portable_scope": "Current main test driver invokes real signed portable update/health with isolated SQLite/DPAPI; prior runtime slot is the original test sentinel, not an authentic old executable",
+    "portable_actual_passed": 1,
+    "silent_install_launch": false,
+    "interactive_gui": {
+      "status": "PASS",
+      "execution": "PASS",
+      "version": "0.2.4",
+      "bound_runtime_commit": "ccff031d67fb4cd663be60ee06a603f5c3aacac5",
+      "source_tree": "46ffd54ab3ed85de47cbc4c59c9be40f800dccad",
+      "executable_sha256": "426a338cceb4b6fcebfd5f44c79c3dd8850de29fbe68872f4e9d36c2c70e0e70",
+      "gui_pass_claimed": true,
+      "independent_gui_execution_claimed": true,
+      "scope": "Actual Computer Use @oai/sky on exact signed candidate, fresh disconnected synthetic profile, current Windows desktop scale and900x675 window; preexisting profiles unaffected.",
+      "cases": [
+        {
+          "id": "exact-signed-overview",
+          "status": "PASS",
+          "observed": "Actual signed0.2.4 candidate opened on fresh unconnected synthetic profile; correct version and disabled Sync now."
+        },
+        {
+          "id": "new-folder-paused",
+          "status": "PASS",
+          "observed": "Added synthetic folder through UI; card remained neutral, action Sync this folder, Overview0/1 and Activity explicitly paused."
+        },
+        {
+          "id": "absolute-file-normalized",
+          "status": "PASS",
+          "observed": "Full descendant file path accepted through exclusion edit and Add; list showed root-relative exclude-me.txt."
+        },
+        {
+          "id": "native-folder-picker",
+          "status": "PASS",
+          "observed": "Choose folder opened at synthetic root; selected Archive, resulting relative exclusion Archive."
+        },
+        {
+          "id": "save-reopen",
+          "status": "PASS",
+          "observed": "Saved two exclusions and reopened dialog; Archive and exclude-me.txt retained."
+        },
+        {
+          "id": "native-file-picker-duplicate",
+          "status": "PASS",
+          "observed": "Choose file selected synthetic existing file; duplicate refused with This path is already excluded, no additional list entry."
+        },
+        {
+          "id": "saved-exclusions-accent",
+          "status": "PASS",
+          "observed": "Exclusions2 displayed and Exclusions card orange in Dark and Light; enabled state remained paused."
+        },
+        {
+          "id": "theme-settings",
+          "status": "PASS",
+          "observed": "Dark and Light Settings observed; neutral buttons invert, selected option readable; protected reserve inactive."
+        },
+        {
+          "id": "light-folder-contrast",
+          "status": "PASS",
+          "observed": "Light Folders uses dark card/buttons and light text, with orange saved exclusions."
+        },
+        {
+          "id": "navigation",
+          "status": "PASS",
+          "observed": "Overview/Folders/Activity/Settings and header Back to Overview links navigated successfully."
+        },
+        {
+          "id": "activity",
+          "status": "PASS",
+          "observed": "Activity showed persisted Folder added paused and Exclusions saved2 events."
+        },
+        {
+          "id": "keyboard-focus",
+          "status": "PASS",
+          "observed": "Tab moved actual keyboard focus from Exclusions to Remove without activating it."
+        },
+        {
+          "id": "settings-scroll",
+          "status": "PASS",
+          "observed": "Mouse wheel reached Background Start at sign-in/Keep running/Exit and Diagnostics heading; hidden scrollbar did not prevent scrolling."
+        }
+      ],
+      "limitations": [
+        "Live tray menu input and exhaustive DPI/multimonitor matrix were not executed; automated WPF coverage is separate.",
+        "No production Saturn transfer or production settings changes in GUI qualification.",
+        "Product Exit click was not accepted: first outside viewport, later user input/minimize invalidated snapshot. Exact test process subsequently exited cooperatively through RestartManager flags0; this is teardown, not Quit-button PASS.",
+        "Modal keyboard typing through parent window did not inject text; documented set_value and screenshot coordinate inputs used after refreshing. No keyboard-entry coverage claimed for modal field."
+      ],
+      "private_evidence_sha256": "5bc5dfa780fb5856caa55a11afa480fcd25caf06cedd305162e08f0723cab774",
+      "owner_waiver_inherited": false
+    },
+    "native_arm64": "N/A_RETIRED_NEPTUNE_LINUX_RELEASE_TARGET_FROM_0_2_4; Linux host backup belongs to Servitor. No native ARM64 PASS claimed.",
+    "windows_ci_reports": [
+      {
+        "name": "runneradmin_runnervmadfh8_2026-12-06_15_50_21_net10.0.trx",
+        "sha256": "35cbf085b53e305f89e8ddc7f24d5150309ff0321d6b80ec44cf350cb02ad8d0",
+        "rawCounters": {
+          "total": "1822",
+          "executed": "1813",
+          "passed": "1813",
+          "failed": "0",
+          "error": "0",
+          "timeout": "0",
+          "aborted": "0",
+          "inconclusive": "0",
+          "passedButRunAborted": "0",
+          "notRunnable": "0",
+          "notExecuted": "0",
+          "disconnected": "0",
+          "warning": "0",
+          "completed": "0",
+          "inProgress": "0",
+          "pending": "0"
+        },
+        "actualOutcomes": {
+          "Passed": 1813,
+          "NotExecuted": 9
+        },
+        "notRunIsNotPass": true
+      },
+      {
+        "name": "runneradmin_runnervmadfh8_2026-12-06_16_02_21_net10.0.trx",
+        "sha256": "7704ccff56159ff89dbc478c94db67c436613feff069546d68cf98c8a490aae1",
+        "rawCounters": {
+          "total": "33",
+          "executed": "33",
+          "passed": "33",
+          "failed": "0",
+          "error": "0",
+          "timeout": "0",
+          "aborted": "0",
+          "inconclusive": "0",
+          "passedButRunAborted": "0",
+          "notRunnable": "0",
+          "notExecuted": "0",
+          "disconnected": "0",
+          "warning": "0",
+          "completed": "0",
+          "inProgress": "0",
+          "pending": "0"
+        },
+        "actualOutcomes": {
+          "Passed": 33
+        },
+        "notRunIsNotPass": true
+      }
+    ],
+    "existing_archival_not_executed": 9,
+    "no_not_run_promoted": true,
+    "evidence_sha256": {
+      "msiLifecycle": "7b278faa7ff0ad7336015a64a594afa4491a04ed3ea8d8fd101a03c152f3bc0b",
+      "msiSteps": "9bcf424fc708026e169c497cb65a07c3a77203579bc746a6d2cac7804540b10e",
+      "controlledRollback": "1471f45ece4e4826b302205e0f65cb337a65218a8bf1a2a23485a5745ad24d13",
+      "rollbackSteps": "d3b36467d40bd1ea33debedd4423c5dd740eef375ee427ca84faae64b303b5b5",
+      "rollbackRawLog": "79a3d485f718daa72cdbd08f00388261146aa1283116cdf9f2d83034b365ed68",
+      "portableHealth": "b63d831a33f2e73666e6b9925df75d3b2e2b699741624fb3e5629162cae904e1",
+      "defaultWindowsTrust": "d9f869cd63e47f29e9030c84b062ac8bad7bbd5a0974d43e6fd169a783e105e1",
+      "peEnvelope": "96c9ce3126f711ff523fc3e0ccd874a0e89fe2b060868cb0f7598304d10953e3",
+      "currentGui": "5bc5dfa780fb5856caa55a11afa480fcd25caf06cedd305162e08f0723cab774",
+      "mainCI": "8fa770acca492f4d13c46521b79ddcaf30a25b5f968ffcffd3e443cde00d6346"
+    },
+    "publisher_signatures": "Required separately by both signed manifests and same-run final policy"
+  }
+}

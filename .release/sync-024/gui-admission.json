@@ -1,0 +1,86 @@
+{
+  "status": "PASS",
+  "execution": "PASS",
+  "version": "0.2.4",
+  "bound_runtime_commit": "ccff031d67fb4cd663be60ee06a603f5c3aacac5",
+  "source_tree": "46ffd54ab3ed85de47cbc4c59c9be40f800dccad",
+  "executable_sha256": "426a338cceb4b6fcebfd5f44c79c3dd8850de29fbe68872f4e9d36c2c70e0e70",
+  "gui_pass_claimed": true,
+  "independent_gui_execution_claimed": true,
+  "scope": "Actual Computer Use @oai/sky on exact signed candidate, fresh disconnected synthetic profile, current Windows desktop scale and900x675 window; preexisting profiles unaffected.",
+  "cases": [
+    {
+      "id": "exact-signed-overview",
+      "status": "PASS",
+      "observed": "Actual signed0.2.4 candidate opened on fresh unconnected synthetic profile; correct version and disabled Sync now."
+    },
+    {
+      "id": "new-folder-paused",
+      "status": "PASS",
+      "observed": "Added synthetic folder through UI; card remained neutral, action Sync this folder, Overview0/1 and Activity explicitly paused."
+    },
+    {
+      "id": "absolute-file-normalized",
+      "status": "PASS",
+      "observed": "Full descendant file path accepted through exclusion edit and Add; list showed root-relative exclude-me.txt."
+    },
+    {
+      "id": "native-folder-picker",
+      "status": "PASS",
+      "observed": "Choose folder opened at synthetic root; selected Archive, resulting relative exclusion Archive."
+    },
+    {
+      "id": "save-reopen",
+      "status": "PASS",
+      "observed": "Saved two exclusions and reopened dialog; Archive and exclude-me.txt retained."
+    },
+    {
+      "id": "native-file-picker-duplicate",
+      "status": "PASS",
+      "observed": "Choose file selected synthetic existing file; duplicate refused with This path is already excluded, no additional list entry."
+    },
+    {
+      "id": "saved-exclusions-accent",
+      "status": "PASS",
+      "observed": "Exclusions2 displayed and Exclusions card orange in Dark and Light; enabled state remained paused."
+    },
+    {
+      "id": "theme-settings",
+      "status": "PASS",
+      "observed": "Dark and Light Settings observed; neutral buttons invert, selected option readable; protected reserve inactive."
+    },
+    {
+      "id": "light-folder-contrast",
+      "status": "PASS",
+      "observed": "Light Folders uses dark card/buttons and light text, with orange saved exclusions."
+    },
+    {
+      "id": "navigation",
+      "status": "PASS",
+      "observed": "Overview/Folders/Activity/Settings and header Back to Overview links navigated successfully."
+    },
+    {
+      "id": "activity",
+      "status": "PASS",
+      "observed": "Activity showed persisted Folder added paused and Exclusions saved2 events."
+    },
+    {
+      "id": "keyboard-focus",
+      "status": "PASS",
+      "observed": "Tab moved actual keyboard focus from Exclusions to Remove without activating it."
+    },
+    {
+      "id": "settings-scroll",
+      "status": "PASS",
+      "observed": "Mouse wheel reached Background Start at sign-in/Keep running/Exit and Diagnostics heading; hidden scrollbar did not prevent scrolling."
+    }
+  ],
+  "limitations": [
+    "Live tray menu input and exhaustive DPI/multimonitor matrix were not executed; automated WPF coverage is separate.",
+    "No production Saturn transfer or production settings changes in GUI qualification.",
+    "Product Exit click was not accepted: first outside viewport, later user input/minimize invalidated snapshot. Exact test process subsequently exited cooperatively through RestartManager flags0; this is teardown, not Quit-button PASS.",
+    "Modal keyboard typing through parent window did not inject text; documented set_value and screenshot coordinate inputs used after refreshing. No keyboard-entry coverage claimed for modal field."
+  ],
+  "private_evidence_sha256": "5bc5dfa780fb5856caa55a11afa480fcd25caf06cedd305162e08f0723cab774",
+  "owner_waiver_inherited": false
+}
