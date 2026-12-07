@@ -6,9 +6,22 @@ namespace Hyperion.Windows;
 internal static class WindowsLegacyIntegrationMigration
 {
     internal sealed record Change(string OldName,string OldValue,string NewName,string NewValue);
-    private sealed record Plan(string Schema,string Migration,string Installation,string Phase,Change[] Changes);
+    internal sealed record Plan(string Schema,string Migration,string Installation,string Phase,Change[] Changes);
     private const string Schema="exocortex.hyperion.legacy-startup-migration.v1";
     private const string RunPath=@"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    internal static bool RequiresResume(Plan plan,string migration,string installation)
+    {
+        if(plan.Schema!=Schema||plan.Migration!=migration||plan.Phase is not("prepared" or "committed"))
+            throw new InvalidDataException("Startup migration ownership mismatch.");
+        // A completed rename is historical evidence, not a permanent lock to
+        // one binary directory. It must not replay old Run commands or block a
+        // legitimate later MSI reinstall/portable launch at another location.
+        if(plan.Phase=="committed")return false;
+        if(plan.Installation!=Path.GetFullPath(installation))
+            throw new InvalidDataException("Pending startup migration belongs to another installation.");
+        return true;
+    }
 
     internal static Change[] Prepare(string installation,IReadOnlyDictionary<string,string> entries,IEnumerable<string> profiles)
     {
@@ -47,9 +60,7 @@ internal static class WindowsLegacyIntegrationMigration
         {
             if(new FileInfo(path).Length>1024*1024)throw new InvalidDataException("Startup migration journal exceeds bound.");
             plan=JsonSerializer.Deserialize<Plan>(File.ReadAllText(path))??throw new InvalidDataException("Invalid startup migration journal.");
-            if(plan.Schema!=Schema||plan.Migration!=migration||plan.Installation!=Path.GetFullPath(installation)||plan.Phase is not("prepared" or "committed"))
-                throw new InvalidDataException("Startup migration ownership mismatch.");
-            if(plan.Phase=="committed")return;
+            if(!RequiresResume(plan,migration,installation))return;
         }
         else
         {

@@ -6,6 +6,25 @@ namespace Hyperion.Core.Tests;
 public sealed class HyperionStartupMigrationTests
 {
     [Fact]
+    public void CompletedStartupMigrationDoesNotReplayOrBlockALaterInstallerLocation()
+    {
+        var original=Path.Combine(Path.GetTempPath(),"original-hyperion-install");
+        var current=Path.Combine(Path.GetTempPath(),"new-hyperion-install");
+        var plan=new WindowsLegacyIntegrationMigration.Plan("exocortex.hyperion.legacy-startup-migration.v1","owned-migration",original,"committed",[]);
+        Assert.False(WindowsLegacyIntegrationMigration.RequiresResume(plan,"owned-migration",current));
+        Assert.Throws<InvalidDataException>(()=>WindowsLegacyIntegrationMigration.RequiresResume(plan with{Migration="another"},"owned-migration",current));
+        Assert.Throws<InvalidDataException>(()=>WindowsLegacyIntegrationMigration.RequiresResume(plan with{Phase="unknown"},"owned-migration",current));
+    }
+    [Fact]
+    public void IncompleteStartupMigrationStillRefusesAnotherInstallerLocation()
+    {
+        var original=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"original-hyperion-install"));
+        var current=Path.Combine(Path.GetTempPath(),"new-hyperion-install");
+        var plan=new WindowsLegacyIntegrationMigration.Plan("exocortex.hyperion.legacy-startup-migration.v1","owned-migration",original,"prepared",[]);
+        Assert.True(WindowsLegacyIntegrationMigration.RequiresResume(plan,"owned-migration",original));
+        Assert.Throws<InvalidDataException>(()=>WindowsLegacyIntegrationMigration.RequiresResume(plan,"owned-migration",current));
+    }
+    [Fact]
     public void OwnedEnabledProfilesPreserveTheirExactIdentityAndDisabledOrForeignEntriesAreNotRewritten()
     {
         var install=Path.Combine(Path.GetTempPath(),"owned-hyperion-install");
