@@ -3,7 +3,7 @@
 ## rc01 owned Windows journal acceptance
 
 `T10_ActualOwnedJournalResetFencesBothRetainedSubscriptionsWithoutChangingFiles`
-is an opt-in `Lane=Live` test. It requires `NEPTUNE_ACCEPTANCE_VOLUME_PROOF`
+is an opt-in `Lane=Live` test. It requires `HYPERION_ACCEPTANCE_VOLUME_PROOF`
 from the explicitly admitted, dedicated rc01 lane-B NTFS image mounted as `S:`.
 The test validates its volume GUID and ownership marker before invoking the
 native journal reset. Never point this fixture at a system or working volume.
@@ -38,7 +38,7 @@ claiming preserved speed. Historical membership must not recreate conflicts
 for settled terminal deletions with an unchanged acknowledged dirty pair.
 
 `ReleaseAcceptanceSnapshotBoundaryTests` is a separate opt-in live snapshot
-fixture. `NEPTUNE_ACCEPTANCE_SNAPSHOT_ROWS=1000` selects its small setup probe;
+fixture. `HYPERION_ACCEPTANCE_SNAPSHOT_ROWS=1000` selects its small setup probe;
 `1004282` streams the complete catalog through the production wire parser and
 durable store with checks at999999/1000000/1000001/1004282. It reopens the actual
 native profile after a partial page and at one million rows, verifies every
@@ -49,7 +49,7 @@ full filesystem synchronization claim. Separate parser negatives reject
 truncated bodies, duplicate nodes and changed/empty continuation cursors.
 
 `ReleaseAcceptanceDiskFullTests` requires an explicitly admitted NEW owned
-NTFS volume proof in `NEPTUNE_PRESSURE_VOLUME_PROOF`. Its 512 MiB volume is
+NTFS volume proof in `HYPERION_PRESSURE_VOLUME_PROOF`. Its 512 MiB volume is
 separate from working, retained and journal-test volumes. The test verifies
 the volume GUID/ownership marker before filling it or deleting its sole filler.
 It retains an accepted backup run and sealed payload, reaches real OS disk-full,
@@ -61,26 +61,26 @@ This is store-level pressure/recovery evidence, not actual API E2E. Keep the
 fixture profile/payload and all failed attempts; do not target any system or
 retained volume. The rc01 runner enforces a 512 MiB process/job aggregate limit.
 
-Run from the Neptune repository with the SDK pinned by `global.json`.
+Run from the Hyperion repository with the SDK pinned by `global.json`.
 
 ## Portable and native baseline
 
 ```sh
-dotnet test tests/Neptune.Core.Tests/Neptune.Core.Tests.csproj -c Release --filter "Lane!=Live" --logger trx
+dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --filter "Lane!=Live" --logger trx
 ```
 
 CI runs this baseline on both Windows and Linux. Tests requiring NTFS, ACL, DPAPI or Windows identity report SKIP on Linux; SKIP is not native qualification. Their bodies still execute on Windows. A full baseline was not rerun during the 2026-10-16 remediation: only previously failing methods and affected regressions were repeated.
 
 The native child helper is built through the test project's project reference. It uses the same Debug/Release configuration as the parent test assembly and `DOTNET_HOST_PATH` (or `dotnet` on PATH). A standalone checkout is supported. The shared codec vectors are shipped in `TestData/name-codec-v1.json`; when Saturn's source fixture is available it is preferred. Keep the shipped bytes identical to the reviewed Saturn contract.
 
-Wire evidence defaults to `TestResults/stage3-wire` under the test output directory. Set `NEPTUNE_FRESH_CYCLE_EVIDENCE_ROOT` to preserve it in an audit directory. Native test source/state roots are disposable; never point them at a working vault.
+Wire evidence defaults to `TestResults/stage3-wire` under the test output directory. Set `HYPERION_FRESH_CYCLE_EVIDENCE_ROOT` to preserve it in an audit directory. Native test source/state roots are disposable; never point them at a working vault.
 
 ## Live and package qualification
 
 `Lane=Live` identifies tests requiring an explicitly prepared API, retained profile or published Windows payload. Do not run this lane against production or a working profile. Select the relevant class after preparing its fixture, rather than running every live test with one shared environment:
 
 ```sh
-dotnet test tests/Neptune.Core.Tests/Neptune.Core.Tests.csproj -c Release --filter "FullyQualifiedName~CompletionServiceTests" --logger trx
+dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --filter "FullyQualifiedName~CompletionServiceTests" --logger trx
 ```
 
 Completion API tests require `COMPLETION_EVIDENCE` containing the owned API manifest expected by that class. Retained-parent tests additionally require `ENDURANCE_RETAINED_PARENT_DB` and `ENDURANCE_RETAINED_PARENT_EVIDENCE`. The in-place Windows payload test requires `ENDURANCE_WINDOWS_PAYLOAD`; it is separate from an OS-trusted MSI install/update/rollback. Missing fixture inputs must fail the selected live test, not silently pass.
@@ -89,8 +89,8 @@ The baseline CI filter does not qualify these live scenarios for release. Preser
 
 ## Historical evidence
 
-- `B01_HistoricalCopyRetainsEvidenceAndReportsQualifiedBlocker`: set `NEPTUNE_HISTORICAL_DATABASE` to an offline retained profile with its WAL/SHM companions. Only a disposable copy is opened. The test checks preserved evidence and bounded frontier behavior; it does not establish complete replay of the historical workload.
-- `B12_PinnedHistoricalWriterRefusesAcceptedOriginalsWithoutChangingDatabaseOrWal`: set `NEPTUNE_HISTORICAL_CORE` to the predecessor DLL with SHA-256 `b3c26bf78f3c7a6329f1f97144de804f345fb192f749da9355988f729e273fc5`. It checks refusal and unchanged DB/WAL, rather than accepting an arbitrary older build.
+- `B01_HistoricalCopyRetainsEvidenceAndReportsQualifiedBlocker`: set `HYPERION_HISTORICAL_DATABASE` to an offline retained profile with its WAL/SHM companions. Only a disposable copy is opened. The test checks preserved evidence and bounded frontier behavior; it does not establish complete replay of the historical workload.
+- `B12_PinnedHistoricalWriterRefusesAcceptedOriginalsWithoutChangingDatabaseOrWal`: set `HYPERION_HISTORICAL_CORE` to the predecessor DLL with SHA-256 `b3c26bf78f3c7a6329f1f97144de804f345fb192f749da9355988f729e273fc5`. It checks refusal and unchanged DB/WAL, rather than accepting an arbitrary older build.
 
 Without these inputs the two tests report SKIP / NOT_RUN. Explicit invalid inputs fail. The original artifacts were removed by earlier cleanup and were unavailable on 2026-10-16. Current backup tests still validate WAL-aware copies and original recovery independently; this does not replace historical compatibility evidence.
 

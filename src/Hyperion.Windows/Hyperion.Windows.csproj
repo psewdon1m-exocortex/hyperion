@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>../../assets/windows/hyperion.ico</ApplicationIcon>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <PublishReadyToRun Condition="'$(PublishReadyToRun)' == ''">true</PublishReadyToRun>
+    <PublishReadyToRunComposite Condition="'$(PublishReadyToRun)' == 'true'">true</PublishReadyToRunComposite>
+    <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(PublishReadyToRun)' == 'true'">--parallelism=2</PublishReadyToRunCrossgen2ExtraArgs>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Hyperion.Windows.Tests" />
+    <ProjectReference Include="../Hyperion.Core/Hyperion.Core.csproj" />
+    <Resource Include="../../assets/windows/hyperion.ico" Link="hyperion.ico" />
+    <Resource Include="../../assets/windows/hyperion-master.png" Link="hyperion.png" />
+    <Resource Include="Assets/Fonts/**/*.ttf" />
+    <Content Include="Assets/Fonts/**/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../packaging/windows/WIX-LICENSE.TXT" Link="third-party/WiX-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

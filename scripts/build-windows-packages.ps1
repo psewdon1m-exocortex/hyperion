@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$SourceRevision,
-    [string]$Repository = 'psewdon1m-exocortex/neptune',
+    [string]$Repository = 'psewdon1m-exocortex/hyperion',
     [string]$DotnetPath = 'dotnet',
     [string]$PythonPath = 'python',
     [switch]$ForRelease
@@ -19,7 +19,7 @@ if (Test-Path -LiteralPath $output) {
 } else { New-Item -ItemType Directory -Path $output | Out-Null }
 $packager = Join-Path $PSScriptRoot '../packaging/windows/windows_release.py'
 if ($ForRelease) {
-    & $PythonPath $packager require-release-readiness --output (Join-Path $PSScriptRoot '../packaging/windows/release-readiness.json')
+    & $PythonPath $packager require-release-readiness --output (Join-Path $PSScriptRoot '../packaging/windows/hyperion-release-readiness.json')
     if ($LASTEXITCODE -ne 0) { throw 'Windows release acceptance is incomplete.' }
 }
 $wix = & (Join-Path $PSScriptRoot 'restore-windows-packaging-tools.ps1') -ToolDirectory (Join-Path $output 'tools')
@@ -27,19 +27,19 @@ $builderVersion = & $DotnetPath $wix --version
 if ($LASTEXITCODE -ne 0 -or $builderVersion -notmatch '^4\.0\.6\+73c89738$') { throw 'Unexpected WiX builder version.' }
 & $PythonPath $packager prepare --payload $PayloadDirectory --output $output --version $Version --revision $SourceRevision
 if ($LASTEXITCODE -ne 0) { throw 'Shared payload preparation failed.' }
-$installer = Join-Path $output "neptune-windows-$Version-win-x64.msi"
+$installer = Join-Path $output "hyperion-windows-$Version-win-x64.msi"
 $uiExtension = Join-Path $output 'tools/ui/wixext4/WixToolset.UI.wixext.dll'
-$setupUI = Join-Path $PSScriptRoot '../packaging/windows/NeptuneSetup.wxs'
-& $DotnetPath $wix build (Join-Path $output 'Neptune.wxs') $setupUI -ext $uiExtension -culture en-us -arch x64 -o $installer -intermediateFolder (Join-Path $output 'intermediate') -wx
+$setupUI = Join-Path $PSScriptRoot '../packaging/windows/HyperionSetup.wxs'
+& $DotnetPath $wix build (Join-Path $output 'Hyperion.wxs') $setupUI -ext $uiExtension -culture en-us -arch x64 -o $installer -intermediateFolder (Join-Path $output 'intermediate') -wx
 if ($LASTEXITCODE -ne 0) { throw 'MSI compilation or validation failed.' }
-$decompiled = Join-Path $output 'verification/Neptune.wxs'
+$decompiled = Join-Path $output 'verification/Hyperion.wxs'
 New-Item -ItemType Directory -Path (Split-Path $decompiled) -Force | Out-Null
 # Extract the cabinet with WiX, without msiexec, registration, installation, or application launch.
 & $DotnetPath $wix msi decompile $installer -x (Join-Path $output 'verification/extracted') -o $decompiled
 if ($LASTEXITCODE -ne 0) { throw 'MSI payload extraction failed.' }
 & (Join-Path $PSScriptRoot 'verify-windows-msi.ps1') -InstallerPath $installer -Version $Version `
     -EvidencePath (Join-Path $output 'verification/msi-inspection.json')
-& $PythonPath $packager finalize --output $output --repository $Repository --tag "neptune-v$Version" --decompiled $decompiled
+& $PythonPath $packager finalize --output $output --repository $Repository --tag "hyperion-v$Version" --decompiled $decompiled
 if ($LASTEXITCODE -ne 0) { throw 'MSI/ZIP identity verification failed.' }
 & $PythonPath $packager verify --output $output --version $Version --repository $Repository --revision $SourceRevision
 if ($LASTEXITCODE -ne 0) { throw 'Windows release manifest verification failed.' }

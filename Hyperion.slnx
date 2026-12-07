@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Hyperion.Core/Hyperion.Core.csproj" />
+    <Project Path="src/Hyperion.Linux/Hyperion.Linux.csproj" />
+    <Project Path="src/Hyperion.Windows/Hyperion.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Hyperion.Windows.Tests/Hyperion.Windows.Tests.csproj" />
+    <Project Path="tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj" />
+    <Project Path="tests/Hyperion.Stage3.NativeHelper/Hyperion.Stage3.NativeHelper.csproj" />
+  </Folder>
+</Solution>

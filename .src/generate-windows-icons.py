@@ -1,4 +1,4 @@
-"""Generate the Windows Neptune icon family from the checked-in master PNG.
+"""Generate the Windows Hyperion icon family from the checked-in master PNG.
 
 Requires Pillow. The master is expected to be a full-bleed square RGBA image;
 this script keeps that square composition identical at every icon size.
@@ -10,8 +10,8 @@ from PIL import Image, ImageFilter
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MASTER = ROOT / "assets" / "windows" / "neptune-master.png"
-ICON = ROOT / "assets" / "windows" / "neptune.ico"
+MASTER = ROOT / "assets" / "windows" / "hyperion-master.png"
+ICON = ROOT / "assets" / "windows" / "hyperion.ico"
 PACKAGE = ROOT / "packaging" / "windows" / "Assets"
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
 
@@ -35,7 +35,7 @@ def main() -> None:
     with Image.open(MASTER) as source:
         master = source.convert("RGBA")
         if master.width != master.height:
-            raise ValueError("Neptune icon master must be square")
+            raise ValueError("Hyperion icon master must be square")
 
         master.save(ICON, format="ICO", sizes=[(size, size) for size in ICO_SIZES], bitmap_format="png")
         square(master, 44).save(PACKAGE / "Square44x44Logo.png")

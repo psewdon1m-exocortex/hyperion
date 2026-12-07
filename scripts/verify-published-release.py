@@ -17,33 +17,44 @@ import urllib.request
 METADATA_LIMIT = 2 * 1024 * 1024
 
 
+def legacy_verifier():
+    spec = importlib.util.spec_from_file_location("legacy_neptune_published", Path(__file__).resolve().parents[1] / "legacy/neptune/scripts/verify-published-release.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def identity(environment=os.environ, require_revision=True):
+    if environment["GITHUB_REF_NAME"].startswith("neptune-v"):
+        return legacy_verifier().identity(environment, require_revision)
     tag = environment["GITHUB_REF_NAME"]
     repository = environment["GITHUB_REPOSITORY"]
     revision = environment.get("GITHUB_SHA", "")
-    if not re.fullmatch(r"neptune-v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
-        raise ValueError("Invalid Neptune release tag")
+    if not re.fullmatch(r"hyperion-v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
+        raise ValueError("Invalid Hyperion release tag")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository):
-        raise ValueError("Invalid Neptune repository")
+        raise ValueError("Invalid Hyperion repository")
     if require_revision and not re.fullmatch(r"[a-f0-9]{40}", revision):
-        raise ValueError("Invalid Neptune source revision")
+        raise ValueError("Invalid Hyperion source revision")
     return tag, repository, revision
 
 
 def asset_names(tag):
-    version = tag.removeprefix("neptune-v")
-    spec = importlib.util.spec_from_file_location("neptune_release_targets", Path(__file__).with_name("verify-unified-release.py"))
+    if tag.startswith("neptune-v"):
+        return legacy_verifier().asset_names(tag)
+    version = tag.removeprefix("hyperion-v")
+    spec = importlib.util.spec_from_file_location("hyperion_release_targets", Path(__file__).with_name("verify-unified-release.py"))
     targets = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(targets)
     artifacts = targets.release_artifacts(tag)
-    names = ["neptune.pem"]
-    if any(product == "neptune-linux" for _, product, _, _ in artifacts):
+    names = ["hyperion.pem"]
+    if any(product == "hyperion-linux" for _, product, _, _ in artifacts):
         names.append("bootstrap.sh")
     for artifact, _, _, manifest in artifacts:
         names.extend([artifact, artifact + ".sha256", manifest, manifest + ".sig.json"])
-    installer = f"neptune-windows-{version}-win-x64.msi"
-    names.extend([installer, installer + ".sha256", "neptune-windows-bundle.json", "neptune-windows-bundle.json.sig.json",
-                  "neptune-windows-payload.json", "neptune-windows-package-evidence.json"])
+    installer = f"hyperion-windows-{version}-win-x64.msi"
+    names.extend([installer, installer + ".sha256", "hyperion-windows-bundle.json", "hyperion-windows-bundle.json.sig.json",
+                  "hyperion-windows-payload.json", "hyperion-windows-package-evidence.json"])
     return names
 
 
@@ -53,7 +64,7 @@ def download(url, output, maximum):
         raise ValueError("Anonymous download requires HTTPS")
     request = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json" if url.startswith("https://api.github.com/") else "application/octet-stream",
-        "User-Agent": "neptune-release-verifier",
+        "User-Agent": "hyperion-release-verifier",
     })
     deadline = time.monotonic() + 120
     with urllib.request.urlopen(request, timeout=30) as response:
@@ -95,9 +106,11 @@ def compare_reports(expected, actual):
 
 
 def verify_report(report_path, fetch=download):
+    if os.environ["GITHUB_REF_NAME"].startswith("neptune-v"):
+        return legacy_verifier().verify_report(report_path, fetch)
     tag, repository, revision = identity()
     expected = json.loads(report_path.read_bytes())
-    if expected.get("service") != "neptune" or expected.get("revision") != revision or expected.get("release_tag") != tag:
+    if expected.get("service") != "hyperion" or expected.get("revision") != revision or expected.get("release_tag") != tag:
         raise ValueError("Local qualification report/source identity mismatch")
     output = io.BytesIO()
     fetch(f"https://github.com/{repository}/releases/download/{tag}/known-problems-report.json", output, METADATA_LIMIT)
@@ -106,6 +119,8 @@ def verify_report(report_path, fetch=download):
 
 
 def verify(directory, fetch=download):
+    if os.environ["GITHUB_REF_NAME"].startswith("neptune-v"):
+        return legacy_verifier().verify(directory, fetch)
     tag, repository, revision = identity()
     base = f"https://github.com/{repository}/releases/download/{tag}/"
     api = f"https://api.github.com/repos/{repository}"
@@ -143,7 +158,7 @@ def verify(directory, fetch=download):
     unified = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(unified)
     unified.verify(directory)
-    with tempfile.TemporaryDirectory(prefix="neptune-anonymous-release-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="hyperion-anonymous-release-") as temporary:
         published = Path(temporary)
         for name in names:
             candidate = directory / name
@@ -159,7 +174,7 @@ def verify(directory, fetch=download):
         # Includes the embedded Windows trust root, MSI/ZIP and every signature
         # mandated by this tag's explicit legacy or Windows-only inventory.
         unified.verify(published)
-    print(f"PASS anonymous Neptune candidate: {tag}, revision {revision}, {len(names)} exact assets")
+    print(f"PASS anonymous Hyperion candidate: {tag}, revision {revision}, {len(names)} exact assets")
 
 
 if __name__ == "__main__":
@@ -176,5 +191,5 @@ if __name__ == "__main__":
         else:
             verify(args.directory)
     except Exception as error:
-        print(f"Neptune published release verification: {error}", file=sys.stderr)
+        print(f"Hyperion published release verification: {error}", file=sys.stderr)
         sys.exit(1)

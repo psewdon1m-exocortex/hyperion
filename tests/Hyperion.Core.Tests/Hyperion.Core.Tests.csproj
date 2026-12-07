@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Hyperion.Core/Hyperion.Core.csproj" />
+    <ProjectReference Include="../../src/Hyperion.Linux/Hyperion.Linux.csproj" />
+    <ProjectReference Include="../Hyperion.Stage3.NativeHelper/Hyperion.Stage3.NativeHelper.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup><None Update="TestData/**/*" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Hyperion.Windows/WindowsConnection.cs" Link="Windows/WindowsConnection.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsConnectionStore.cs" Link="Windows/WindowsConnectionStore.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsProfileContext.cs" Link="Windows/WindowsProfileContext.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsPreferencesStore.cs" Link="Windows/WindowsPreferencesStore.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.cs" Link="Windows/WindowsSyncService.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsMappingWorkCoordinator.cs" Link="Windows/WindowsMappingWorkCoordinator.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Mappings.cs" Link="Windows/WindowsSyncService.Mappings.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncMetadataClient.cs" Link="Windows/WindowsSyncMetadataClient.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Metadata.cs" Link="Windows/WindowsSyncService.Metadata.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncSelection.cs" Link="Windows/WindowsSyncSelection.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsIncrementalSyncScheduler.cs" Link="Windows/WindowsIncrementalSyncScheduler.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Incremental.cs" Link="Windows/WindowsSyncService.Incremental.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Admission.cs" Link="Windows/WindowsSyncService.Admission.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncProgress.cs" Link="Windows/WindowsSyncProgress.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncProgressDisplay.cs" Link="Windows/WindowsSyncProgressDisplay.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Exclusions.cs" Link="Windows/WindowsSyncService.Exclusions.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsFolderExclusions.cs" Link="Windows/WindowsFolderExclusions.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Review.cs" Link="Windows/WindowsSyncService.Review.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsProfileCommands.cs" Link="Windows/WindowsProfileCommands.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsProfileCommands.JournalRecovery.cs" Link="Windows/WindowsProfileCommands.JournalRecovery.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsUpdateTransaction.cs" Link="Windows/WindowsUpdateTransaction.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsUpdateIdentity.cs" Link="Windows/WindowsUpdateIdentity.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsHyperionMigrationFence.cs" Link="Windows/WindowsHyperionMigrationFence.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsProfileMigration.cs" Link="Windows/WindowsProfileMigration.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsBridgeHealth.cs" Link="Windows/WindowsBridgeHealth.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsLegacyIntegrationMigration.cs" Link="Windows/WindowsLegacyIntegrationMigration.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsUpdateService.cs" Link="Windows/WindowsUpdateService.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsUpdateTransaction.Startup.cs" Link="Windows/WindowsUpdateTransaction.Startup.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsInstallerTrust.cs" Link="Windows/WindowsInstallerTrust.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsLocalSnapshot.cs" Link="Windows/WindowsLocalSnapshot.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsGuardedCapabilities.cs" Link="Windows/WindowsGuardedCapabilities.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsGuardedMappingSession.cs" Link="Windows/WindowsGuardedMappingSession.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsGuardedSourceEligibility.cs" Link="Windows/WindowsGuardedSourceEligibility.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsMappingAnchorRemote.cs" Link="Windows/WindowsMappingAnchorRemote.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsGuardedStateLease.cs" Link="Windows/WindowsGuardedStateLease.cs" />
+    <Compile Include="../../src/Hyperion.Windows/UpdateApplyMode.cs" Link="Windows/UpdateApplyMode.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsPackagingPolicy.cs" Link="Windows/WindowsPackagingPolicy.cs" />
+  </ItemGroup>
+</Project>

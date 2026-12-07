@@ -4,16 +4,16 @@ This document specializes [Part 05 — CI, releases and local updates](https://g
 
 Existing public releases contain a self-contained Windows x64 portable ZIP.
 The PERF-01 packaging increment builds a per-user MSI and a portable ZIP from
-one `Neptune.Windows` publish. Both variants contain identical application,
+one `Hyperion.Windows` publish. Both variants contain identical application,
 Core, runtime and release-trust files; there is no separate portable project.
 MSI publication remains blocked until native install, installed update,
 profile migration and production signing acceptance are recorded. The
 checked-in MSIX manifest is retained but is not used by this MSI pipeline.
 The executable, Task Manager, taskbar, tray and window use the same
-multi-resolution, full-bleed square Neptune portrait icon family without a
+multi-resolution, full-bleed square Hyperion portrait icon family without a
 decorative outline.
 
-The checked-in icon family is derived from `assets/windows/neptune-master.png`:
+The checked-in icon family is derived from `assets/windows/hyperion-master.png`:
 
 ```powershell
 python .src/generate-windows-icons.py
@@ -23,8 +23,8 @@ python scripts/test-windows-icons.py
 Run independent local clients with separate protected state and identities:
 
 ```powershell
-Neptune.Windows.exe --profile work
-Neptune.Windows.exe --profile personal
+Hyperion.Windows.exe --profile work
+Hyperion.Windows.exe --profile personal
 ```
 
 Only one process may use a given profile at a time.
@@ -35,19 +35,19 @@ so enable the toggle again after moving the extracted application directory.
 Autostart launches the selected profile minimized and requires no administrator
 rights.
 
-Neptune keeps a notification-area icon for its whole lifetime. Closing or
+Hyperion keeps a notification-area icon for its whole lifetime. Closing or
 minimizing the window hides it to the tray; use the tray **Exit** command to stop
 the client. Portable updates are discovered from Kernel Register and GitHub
-Releases, verified against `neptune-windows-release.json` and its SHA-256, then
-applied in place by the downloaded Neptune executable after the running process
+Releases, verified against `hyperion-windows-release.json` and its SHA-256, then
+applied in place by the downloaded Hyperion executable after the running process
 has exited.
 
 ## Common payload and installer
 
-The per-user installer defaults to `%LOCALAPPDATA%\Programs\Exocortex\Neptune`
+The per-user installer defaults to `%LOCALAPPDATA%\Programs\Exocortex\Hyperion`
 and offers a directory browser, a Start menu shortcut, an optional desktop
-shortcut, and **Start Neptune when I sign in to Windows**. Setup can also launch
-Neptune from an unchecked option on its final page. Unattended installation
+shortcut, and **Start Hyperion when I sign in to Windows**. Setup can also launch
+Hyperion from an unchecked option on its final page. Unattended installation
 never launches the application. Reopening the MSI offers Change, Repair and
 Remove. Change edits shortcuts and autostart; moving an existing installation
 requires uninstall/reinstall; existing profiles are retained. During an MSI
@@ -56,14 +56,14 @@ An explicit different `INSTALLDIR` is refused before the installation transactio
 starts, rather than silently substituting another folder.
 
 Setup owns application files, installer registration, its shortcuts and only
-the default profile's HKCU Run value `Neptune`. It never owns profiles, SQLite
+the default profile's HKCU Run value `Hyperion`. It never owns profiles, SQLite
 databases or connection credentials. It leaves other profiles' startup values
 and update recovery entries alone. A disabled installer startup preference is
 an empty Run string, which does not execute a command; disabling startup inside
 the application deletes that string. Repair and upgrade read the live preference
 and preserve either disabled state. Uninstall removes the owned startup value,
 including one enabled later inside the application. Existing profiles remain
-under the same Neptune state location used by portable clients. Clean install,
+under the same Hyperion state location used by portable clients. Clean install,
 uninstall/reinstall, profile selection, tray and actual update behavior still
 require the W02–W10 native acceptance tests; package inspection is not that
 acceptance.
@@ -76,7 +76,7 @@ that requires trusted current and previous MSI packages. Implementation alone
 does not qualify automatic MSI updates for release: the signed native MSI
 install/update/rollback gate remains open.
 
-Before replacement, the candidate checks running Neptune executable paths using
+Before replacement, the candidate checks running Hyperion executable paths using
 Windows limited process-query access. A running copy of the target installation
 still blocks the update; an unrelated user's installation does not require
 module/VM inspection. Unknown process-inspection failures remain fatal.
@@ -84,7 +84,7 @@ module/VM inspection. Unknown process-inspection failures remain fatal.
 The candidate retains the previous payload and checks profile compatibility in
 a separate native process before admitting profile writers. New update journals
 use profile fingerprint version 2. Only a zero-byte WAL beside a recognized
-`neptune.db` or `guarded-sync/<namespace>/<mapping>/cycle.db` with a SQLite header
+`hyperion.db` or `guarded-sync/<namespace>/<mapping>/cycle.db` with a SQLite header
 is equivalent to an absent WAL. Nonempty WAL contents, database bytes and other
 profile files remain in the rollback fingerprint. Journals without a version use
 the original version-1 fingerprint; unknown versions are refused. The existing
@@ -114,7 +114,7 @@ Changing this pin requires renewed security/runtime/license qualification;
 licenses of newer WiX versions must not be assumed identical. The installer embeds
 only the UI library's x64 path validator and native dialogs, with no Burn engine
 or elevated/deferred custom action. The adapted dialog source is
-[NeptuneSetup.wxs](NeptuneSetup.wxs); its [MS-RL license](WIX-LICENSE.TXT) is also
+[HyperionSetup.wxs](HyperionSetup.wxs); its [MS-RL license](WIX-LICENSE.TXT) is also
 included in the common application payload under `third-party/WiX-LICENSE.txt`.
 The remaining custom actions set installer properties or launch the installed
 file only from the optional Finish-page control. The read-only MSI inspector
@@ -123,13 +123,13 @@ checks these exact actions and rejects broader registry or execution scope.
 Unattended examples (run as the intended Windows user, without elevation):
 
 ```powershell
-msiexec /i neptune-windows-0.1.21-win-x64.msi /qn INSTALLDIR="C:\My Apps\Neptune" NEPTUNE_DESKTOP_SHORTCUT=1 NEPTUNE_AUTOSTART=1
-msiexec /i neptune-windows-0.1.21-win-x64.msi /qn REINSTALL=ALL NEPTUNE_AUTOSTART=0 NEPTUNE_DESKTOP_SHORTCUT=0
+msiexec /i hyperion-windows-0.1.21-win-x64.msi /qn INSTALLDIR="C:\My Apps\Hyperion" HYPERION_DESKTOP_SHORTCUT=1 HYPERION_AUTOSTART=1
+msiexec /i hyperion-windows-0.1.21-win-x64.msi /qn REINSTALL=ALL HYPERION_AUTOSTART=0 HYPERION_DESKTOP_SHORTCUT=0
 ```
 
 Omitting these options preserves existing choices; a new installation defaults
 to no desktop shortcut and disabled autostart. The Start menu shortcut is always
-installed. Launching Neptune, manually or through the final-page option, can
+installed. Launching Hyperion, manually or through the final-page option, can
 create its default profile; MSI installation itself does not open it.
 
 Major upgrades apply the new installation script before removing the previous
@@ -144,11 +144,11 @@ For local review, publish once, add a disposable public trust key, and package
 that same directory. Keep the disposable private key outside the payload:
 
 ```powershell
-dotnet publish src/Neptune.Windows/Neptune.Windows.csproj -c Release -r win-x64 `
+dotnet publish src/Hyperion.Windows/Hyperion.Windows.csproj -c Release -r win-x64 `
   --self-contained true -p:PublishSingleFile=true -o artifacts/windows-payload
-node scripts/create-release-key.mjs neptune artifacts/package-test-key
+node scripts/create-release-key.mjs hyperion artifacts/package-test-key
 New-Item -ItemType Directory artifacts/windows-payload/release-trust -Force
-Copy-Item artifacts/package-test-key/neptune.pem artifacts/windows-payload/release-trust/neptune.pem
+Copy-Item artifacts/package-test-key/hyperion.pem artifacts/windows-payload/release-trust/hyperion.pem
 ./scripts/build-windows-packages.ps1 -PayloadDirectory artifacts/windows-payload `
   -OutputDirectory artifacts/windows-packages -Version 0.1.18 -SourceRevision (git rev-parse HEAD)
 python scripts/test-windows-packaging.py
@@ -163,11 +163,11 @@ file's SHA-256/length to the ZIP and common payload inventory. It never invokes
 `msiexec`, registers a product, launches the client or opens its profile.
 Installer registrations and upgrade authoring are validated by WiX ICE checks.
 
-Release assets include both packages/checksums, `neptune-windows-payload.json`,
-`neptune-windows-package-evidence.json` and the signed
-`neptune-windows-bundle.json`. The bundle binds source revision, protocol and
+Release assets include both packages/checksums, `hyperion-windows-payload.json`,
+`hyperion-windows-package-evidence.json` and the signed
+`hyperion-windows-bundle.json`. The bundle binds source revision, protocol and
 payload identity to both artifact hashes and extraction evidence. The existing
-signed `neptune-windows-release.json` remains a portable-v1 manifest understood
+signed `hyperion-windows-release.json` remains a portable-v1 manifest understood
 by released clients. Exact-asset verifiers require the new complete set and
 reject absent variants or mismatched payload/source/artifact identities.
 

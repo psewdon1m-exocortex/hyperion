@@ -3,7 +3,7 @@ import path from "node:path";
 import { createHash, generateKeyPairSync } from "node:crypto";
 
 const [service, directory] = process.argv.slice(2);
-if (!["kernel", "volt", "updater", "neptune", "gryphon"].includes(service) || !directory) throw new Error("Usage: create-release-key.mjs SERVICE PROTECTED_DIRECTORY");
+if (!["kernel", "volt", "updater", "neptune", "hyperion", "gryphon"].includes(service) || !directory) throw new Error("Usage: create-release-key.mjs SERVICE PROTECTED_DIRECTORY");
 fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
 const privatePath = path.join(directory, `${service}.private.pem`), publicPath = path.join(directory, `${service}.pem`);
 if (fs.existsSync(privatePath) || fs.existsSync(publicPath)) throw new Error("Release key files already exist; rotation requires an explicit separate destination");

@@ -1,0 +1,11 @@
+{
+  "schema": "exocortex.hyperion.windows-release-readiness.v1",
+  "installed_update_accepted": false,
+  "profile_migration_accepted": false,
+  "native_install_accepted": false,
+  "production_signing_accepted": false,
+  "source_revision": "PENDING_QUALIFIED_HYPERION030_MAIN",
+  "accepted_artifacts": {},
+  "reason": "Fresh actual signed Hyperion030 qualification required. No prior Neptune or synthetic handoff acceptance transfers.",
+  "scope": "Authentic Neptune025 MSI/portable handoff, readonly prewriter health, all-profile relocation, interrupted recovery, startup and GUI."
+}

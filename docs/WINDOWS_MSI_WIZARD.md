@@ -1,6 +1,6 @@
 # Windows MSI wizard
 
-Neptune 0.1.21 adds an installation wizard to the existing per-user MSI. It
+Hyperion 0.3.0 retains the installation wizard introduced in Neptune0.1.21. It
 offers a directory browser, an optional desktop shortcut and default-profile
 autostart, followed by confirmation, progress and an optional launch on Finish.
 The Start menu shortcut remains mandatory. Maintenance supports Change, Repair
@@ -26,7 +26,7 @@ checks, including the nine actual MSI operations below:
 3. Install the published, unchanged 0.1.20 MSI into the custom directory.
 4. Upgrade to 0.1.21 while retaining that directory and enabled startup. The
    previous MSI registration was removed inside the upgrade transaction.
-5. Delete the startup value as Neptune does when disabling it, then repair.
+5. Delete the startup value as Hyperion does when disabling it, then repair.
    Startup stayed disabled.
 6. Enable startup and the desktop shortcut through maintenance properties.
 7. Disable both with explicit zero-valued properties.
@@ -35,7 +35,7 @@ checks, including the nine actual MSI operations below:
    The owned startup value, application and shortcuts were removed. The unrelated
    profile's startup entry and external profile sentinels remained unchanged.
 
-No unattended operation launched Neptune or created its default profile.
+No unattended operation launched Hyperion or created its default profile.
 The owner subsequently completed the full GUI installation and reported that it
 worked. The Finish action actually started the installed default profile. The
 owner then requested removal; that installation was uninstalled while preserving

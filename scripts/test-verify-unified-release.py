@@ -19,7 +19,7 @@ REVISION = "a" * 40
 
 
 def windows_module():
-    spec = importlib.util.spec_from_file_location("windows_release", ROOT / "packaging/windows/windows_release.py")
+    spec = importlib.util.spec_from_file_location("windows_release", ROOT / "legacy/neptune/packaging/windows/windows_release.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

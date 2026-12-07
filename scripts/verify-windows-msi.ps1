@@ -37,11 +37,11 @@ $view.Execute()
 while ($row = $view.Fetch()) {
     $key = $row.StringData(3)
     $isRunValue = $key -eq 'Software\Microsoft\Windows\CurrentVersion\Run' -and
-        $row.StringData(4) -eq 'Neptune' -and $row.StringData(5) -eq '[NeptuneAutostartCommand]' -and
+        $row.StringData(4) -eq 'Hyperion' -and $row.StringData(5) -eq '[HyperionAutostartCommand]' -and
         $row.StringData(6) -eq 'InstallerRegistration'
     if ($isRunValue) { $runValues++ }
     if ($row.StringData(2) -ne '1' -or
-        (($key -ne 'Software\Exocortex\Neptune\Installer' -and $key -ne 'Software\Exocortex\Neptune\Installer\Files') -and !$isRunValue)) {
+        (($key -ne 'Software\Exocortex\Hyperion\Installer' -and $key -ne 'Software\Exocortex\Hyperion\Installer\Files') -and !$isRunValue)) {
         throw 'MSI registry ownership exceeds installer registration and the default profile startup value.'
     }
     if ($row.StringData(4) -eq 'InstallDirectory' -and $row.StringData(5) -eq '[INSTALLDIR]') { $registration = $true }
@@ -49,19 +49,22 @@ while ($row = $view.Fetch()) {
 $view.Close()
 if (!$registration -or $runValues -ne 1) { throw 'MSI update guard or default-profile startup ownership is invalid.' }
 $allowedActions = @{
-    InitializeAUTOSTART = @(51, 'NEPTUNE_AUTOSTART', '1')
-    InitializeDESKTOP_SHORTCUT = @(51, 'NEPTUNE_DESKTOP_SHORTCUT', '1')
-    InitializeINSTALLDIR = @(51, 'INSTALLDIR', '[NEPTUNE_PREVIOUS_INSTALLDIR]')
-    RejectUpgradeRelocation = @(19, '', 'Neptune upgrades keep the existing installation folder. To move Neptune, uninstall and reinstall; profiles and connections are preserved.')
-    SetAutostartCommand = @(51, 'NeptuneAutostartCommand', '')
-    LaunchNeptune = @(210, '', '--profile default')
+    InitializeAUTOSTART = @(51, 'HYPERION_AUTOSTART', '1')
+    InitializeDESKTOP_SHORTCUT = @(51, 'HYPERION_DESKTOP_SHORTCUT', '1')
+    InitializeINSTALLDIR = @(51, 'INSTALLDIR', '[HYPERION_PREVIOUS_INSTALLDIR]')
+    InitializeLegacyAUTOSTART = @(51, 'HYPERION_AUTOSTART', '1')
+    InitializeLegacyDESKTOP_SHORTCUT = @(51, 'HYPERION_DESKTOP_SHORTCUT', '1')
+    InitializeLegacyINSTALLDIR = @(51, 'INSTALLDIR', '[LEGACY_NEPTUNE_PREVIOUS_INSTALLDIR]')
+    RejectUpgradeRelocation = @(19, '', 'Hyperion upgrades keep the existing installation folder. To move Hyperion, uninstall and reinstall; profiles and connections are preserved.')
+    SetAutostartCommand = @(51, 'HyperionAutostartCommand', '')
+    LaunchHyperion = @(210, '', '--profile default')
     WixUIValidatePath_X64 = @(65, 'WixUiCa_X64', 'ValidatePath')
 }
 # Derive the stable file identifier using the same public path contract as authoring.
-$hash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('Neptune.Windows.exe'))
+$hash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('Hyperion.Windows.exe'))
 $fileId = 'F' + [Convert]::ToHexString($hash).ToLowerInvariant().Substring(0,30)
 $allowedActions.SetAutostartCommand[2] = '"[#' + $fileId + ']" --profile "default" --minimized'
-$allowedActions.LaunchNeptune[1] = $fileId
+$allowedActions.LaunchHyperion[1] = $fileId
 $actionCount = 0
 $view = $database.OpenView('SELECT * FROM CustomAction')
 $view.Execute()
@@ -72,7 +75,7 @@ while ($row = $view.Fetch()) {
         $row.StringData(3) -ne $expected[1] -or $row.StringData(4) -ne $expected[2]) {
         throw "Unexpected MSI custom action: $name"
     }
-    if ($name -in @('LaunchNeptune', 'WixUIValidatePath_X64') -and $sequences.ContainsKey($name)) {
+    if ($name -in @('LaunchHyperion', 'WixUIValidatePath_X64') -and $sequences.ContainsKey($name)) {
         throw 'UI-only launch and path validation must not execute during silent installation.'
     }
     $actionCount++
@@ -83,7 +86,7 @@ $launchBound = $false
 $view = $database.OpenView('SELECT * FROM ControlEvent')
 $view.Execute()
 while ($row = $view.Fetch()) {
-    if ($row.StringData(3) -eq 'DoAction' -and $row.StringData(4) -eq 'LaunchNeptune') {
+    if ($row.StringData(3) -eq 'DoAction' -and $row.StringData(4) -eq 'LaunchHyperion') {
         if ($row.StringData(1) -ne 'ExitDialog' -or $row.StringData(2) -ne 'Finish' -or
             $row.StringData(5) -ne 'WIXUI_EXITDIALOGOPTIONALCHECKBOX = "1" AND NOT Installed AND NOT REMOVE') {
             throw 'Launch must be an explicit Finish-page choice after installation.'
@@ -102,12 +105,12 @@ while ($row = $view.Fetch()) {
     $directories[$row.StringData(1)] = @{ parent = $row.StringData(2); name = $row.StringData(3).Split('|')[-1] }
 }
 $view.Close()
-if ($directories.INSTALLDIR.parent -ne 'ExocortexPrograms' -or $directories.INSTALLDIR.name -ne 'Neptune' -or
+if ($directories.INSTALLDIR.parent -ne 'ExocortexPrograms' -or $directories.INSTALLDIR.name -ne 'Hyperion' -or
     $directories.ExocortexPrograms.parent -ne 'UserPrograms' -or $directories.UserPrograms.parent -ne 'LocalAppDataFolder') {
     throw 'MSI application directory does not use the approved per-user application location.'
 }
 $evidence = @{
-    schema = 'exocortex.neptune.windows-msi-inspection.v1'
+    schema = 'exocortex.hyperion.windows-msi-inspection.v1'
     status = 'PASS'
     version = $Version
     product_code = $properties.ProductCode
@@ -116,7 +119,7 @@ $evidence = @{
     per_user = $true
     limited_privileges = $true
     rollback_sequence = $sequences.RemoveExistingProducts
-    registry_scope = 'HKCU installer registration and only Run/Neptune; no profiles, credentials or other startup values'
+    registry_scope = 'HKCU installer registration and only Run/Hyperion; no profiles, credentials or other startup values'
     custom_actions = $actionCount
     silent_launch = $false
     wizard = 'directory, desktop shortcut, default-profile autostart, optional Finish launch, maintenance'

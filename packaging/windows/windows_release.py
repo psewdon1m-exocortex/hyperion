@@ -13,10 +13,14 @@ import zipfile
 WIX = "http://wixtoolset.org/schemas/v4/wxs"
 NAMESPACE = uuid.UUID("1c2854bb-7d79-4fda-aa49-275bb5bf8a50")
 UPGRADE_CODE = "{D75C847C-C5AA-5E77-BC1F-24495C372245}"
-PAYLOAD_MANIFEST = "neptune-windows-payload.json"
-BUNDLE_MANIFEST = "neptune-windows-bundle.json"
-PACKAGE_EVIDENCE = "neptune-windows-package-evidence.json"
+PAYLOAD_MANIFEST = "hyperion-windows-payload.json"
+BUNDLE_MANIFEST = "hyperion-windows-bundle.json"
+PACKAGE_EVIDENCE = "hyperion-windows-package-evidence.json"
 HEX = re.compile(r"[a-f0-9]{64}")
+TRANSITION = {"schema":"exocortex.neptune-hyperion.transition.v1", "from_product":"neptune-windows",
+              "minimum_neptune_version":"0.2.5", "executable":"Hyperion.Windows.exe",
+              "health":"legacy-profiles-readonly-v1", "profile_layout":"neptune-v1",
+              "target_layout":"retain-install-directory", "canonical_profile_layout":"hyperion-v1"}
 
 
 def digest(path):
@@ -52,6 +56,8 @@ def validate_version(version):
     if not re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", version):
         raise ValueError("MSI packaging requires a stable three-part version")
     major, minor, patch = map(int, version.split("."))
+    if (major, minor, patch) < (0, 3, 0):
+        raise ValueError("Hyperion packaging starts at0.3.0; retain original Neptune packages for older releases")
     if major > 255 or minor > 255 or patch > 65535:
         raise ValueError("Version exceeds Windows Installer version bounds")
 
@@ -82,16 +88,16 @@ def make_inventory(payload, version, revision, protocol):
         if any(part.casefold() == "profiles" for part in PurePosixPath(name).parts) or name.lower().endswith((".db", ".db-wal", ".db-shm")):
             raise ValueError("Profile state must not be packaged with the application")
         records.append({"path": name, "sha256": digest(path), "size": path.stat().st_size})
-    if "Neptune.Windows.exe" not in [item["path"] for item in records] or "release-trust/neptune.pem" not in [item["path"] for item in records]:
-        raise ValueError("Payload must contain Neptune.Windows.exe and the release trust key")
-    inventory = {"schema": "exocortex.neptune.windows-payload.v1", "version": version,
+    if "Hyperion.Windows.exe" not in [item["path"] for item in records] or "release-trust/hyperion.pem" not in [item["path"] for item in records]:
+        raise ValueError("Payload must contain Hyperion.Windows.exe and the release trust key")
+    inventory = {"schema": "exocortex.hyperion.windows-payload.v1", "version": version,
                  "source_revision": revision, "protocol_version": protocol,
                  "runtime": "win-x64", "files": records}
     return {**inventory, "payload_id": hashlib.sha256(canonical(inventory)).hexdigest()}
 
 
 def validate_inventory(inventory):
-    if inventory.get("schema") != "exocortex.neptune.windows-payload.v1" or inventory.get("runtime") != "win-x64":
+    if inventory.get("schema") != "exocortex.hyperion.windows-payload.v1" or inventory.get("runtime") != "win-x64":
         raise ValueError("Invalid Windows payload schema")
     validate_version(inventory.get("version", ""))
     if not re.fullmatch(r"[a-f0-9]{40}", inventory.get("source_revision", "")) or inventory.get("protocol_version") != 1:
@@ -108,7 +114,7 @@ def validate_inventory(inventory):
         if name.casefold() in names or not HEX.fullmatch(item.get("sha256", "")) or type(item.get("size")) is not int or item["size"] < 0:
             raise ValueError("Invalid or duplicate payload record")
         names.add(name.casefold())
-    if not {"neptune.windows.exe", "release-trust/neptune.pem"}.issubset(names):
+    if not {"hyperion.windows.exe", "release-trust/hyperion.pem"}.issubset(names):
         raise ValueError("Required Windows payload files are absent")
 
 
@@ -119,11 +125,15 @@ def author_msi(payload, inventory, destination):
         return ET.SubElement(parent, f"{{{WIX}}}{tag}", attributes)
     root = ET.Element(f"{{{WIX}}}Wix")
     product_code = "{" + str(uuid.uuid5(NAMESPACE, "product:" + inventory["version"] + ":" + inventory["payload_id"])).upper() + "}"
-    package = element(root, "Package", Name="Neptune Windows", Manufacturer="Exocortex",
+    package = element(root, "Package", Name="Hyperion Windows", Manufacturer="Exocortex",
                       Version=inventory["version"], Language="1033", UpgradeCode=UPGRADE_CODE,
                       ProductCode=product_code, Scope="perUser", InstallerVersion="500", Compressed="yes")
-    element(package, "MajorUpgrade", DowngradeErrorMessage="A newer Neptune version is already installed.",
+    element(package, "MajorUpgrade", DowngradeErrorMessage="A newer Hyperion version is already installed.",
             AllowSameVersionUpgrades="yes", Schedule="afterInstallExecute")
+    legacy_upgrade=element(package,"Upgrade",Id=UPGRADE_CODE)
+    element(legacy_upgrade,"UpgradeVersion",Minimum="0.0.0",Maximum="0.2.5",IncludeMinimum="yes",IncludeMaximum="no",OnlyDetect="yes",Property="HYPERION_UNSUPPORTED_LEGACY")
+    element(package,"Launch",Condition="Installed OR NOT HYPERION_UNSUPPORTED_LEGACY",
+            Message="Update this installation to Neptune0.2.5 before migrating to Hyperion. Existing profiles and settings are retained.")
     # Keep the old product registered until the new installation script has
     # succeeded. Early removal can restore files yet fail to restore per-user
     # installer registration during rollback. Late removal remains inside the
@@ -131,35 +141,50 @@ def author_msi(payload, inventory, destination):
     element(package, "MediaTemplate", EmbedCab="yes", CompressionLevel="high")
     ui = "http://wixtoolset.org/schemas/v4/wxs/ui"
     ET.register_namespace("ui", ui)
-    ET.SubElement(package, f"{{{ui}}}WixUI", {"Id": "NeptuneSetup", "InstallDirectory": "INSTALLDIR"})
-    element(package, "Property", Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT", Value="Launch Neptune")
-    for option in ("NEPTUNE_AUTOSTART", "NEPTUNE_DESKTOP_SHORTCUT", "NEPTUNE_UI_CHOICES"):
+    ET.SubElement(package, f"{{{ui}}}WixUI", {"Id": "HyperionSetup", "InstallDirectory": "INSTALLDIR"})
+    element(package, "Property", Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT", Value="Launch Hyperion")
+    for option in ("HYPERION_AUTOSTART", "HYPERION_DESKTOP_SHORTCUT", "HYPERION_UI_CHOICES"):
         element(package, "Property", Id=option, Secure="yes")
     # Read the live app preference, not an installer snapshot. An explicit 0
     # from unattended setup and an unchecked wizard choice must remain off.
     for option, key, name in (
-        ("AUTOSTART", r"Software\Microsoft\Windows\CurrentVersion\Run", "Neptune"),
-        ("DESKTOP_SHORTCUT", r"Software\Exocortex\Neptune\Installer", "DesktopShortcut"),
+        ("AUTOSTART", r"Software\Microsoft\Windows\CurrentVersion\Run", "Hyperion"),
+        ("DESKTOP_SHORTCUT", r"Software\Exocortex\Hyperion\Installer", "DesktopShortcut"),
     ):
-        previous = element(package, "Property", Id="NEPTUNE_PREVIOUS_" + option, Hidden="yes")
+        previous = element(package, "Property", Id="HYPERION_PREVIOUS_" + option, Hidden="yes")
         element(previous, "RegistrySearch", Id="Previous" + option, Root="HKCU", Key=key,
                 Name=name, Type="raw", Bitness="always64")
         action = "Initialize" + option
-        element(package, "CustomAction", Id=action, Property="NEPTUNE_" + option, Value="1")
+        element(package, "CustomAction", Id=action, Property="HYPERION_" + option, Value="1")
         for sequence_name in ("InstallUISequence", "InstallExecuteSequence"):
             sequence = element(package, sequence_name)
             element(sequence, "Custom", Action=action, Before="CostInitialize",
-                    Condition="NEPTUNE_PREVIOUS_" + option + " AND NOT NEPTUNE_" + option + " AND NOT NEPTUNE_UI_CHOICES")
+                    Condition="HYPERION_PREVIOUS_" + option + " AND NOT HYPERION_" + option + " AND NOT HYPERION_UI_CHOICES")
+    # The bridge keeps the existing MSI directory and live opt-in choices.
+    # Legacy searches remain explicit compatibility inputs, never new outputs.
+    for option, key, name in (
+        ("AUTOSTART", r"Software\Microsoft\Windows\CurrentVersion\Run", "Neptune"),
+        ("DESKTOP_SHORTCUT", r"Software\Exocortex\Neptune\Installer", "DesktopShortcut"),
+    ):
+        prop = element(package, "Property", Id="LEGACY_NEPTUNE_PREVIOUS_" + option, Hidden="yes")
+        element(prop, "RegistrySearch", Id="LegacyPrevious" + option, Root="HKCU", Key=key,
+                Name=name, Type="raw", Bitness="always64")
+        action="InitializeLegacy"+option
+        element(package,"CustomAction",Id=action,Property="HYPERION_"+option,Value="1")
+        for sequence_name in ("InstallUISequence","InstallExecuteSequence"):
+            sequence=element(package,sequence_name)
+            element(sequence,"Custom",Action=action,Before="CostInitialize",
+                    Condition="NOT HYPERION_PREVIOUS_INSTALLDIR AND LEGACY_NEPTUNE_PREVIOUS_"+option+" AND NOT HYPERION_"+option+" AND NOT HYPERION_UI_CHOICES")
     # This private property is set only to a fixed, quoted installed-file path.
     # An empty REG_SZ represents disabled startup and is ignored by Windows.
     # Keeping ownership in the unconditional registration component lets MSI
-    # also remove the value if the user enabled it later inside Neptune.
-    element(package, "CustomAction", Id="SetAutostartCommand", Property="NeptuneAutostartCommand",
-            Value='"[#' + file_id("Neptune.Windows.exe") + ']" --profile "default" --minimized')
+    # also remove the value if the user enabled it later inside Hyperion.
+    element(package, "CustomAction", Id="SetAutostartCommand", Property="HyperionAutostartCommand",
+            Value='"[#' + file_id("Hyperion.Windows.exe") + ']" --profile "default" --minimized')
     execute = element(package, "InstallExecuteSequence")
     element(execute, "Custom", Action="SetAutostartCommand", After="CostFinalize",
-            Condition='NEPTUNE_AUTOSTART = "1" AND NOT REMOVE~="ALL"')
-    element(package, "CustomAction", Id="LaunchNeptune", FileRef=file_id("Neptune.Windows.exe"),
+            Condition='HYPERION_AUTOSTART = "1" AND NOT REMOVE~="ALL"')
+    element(package, "CustomAction", Id="LaunchHyperion", FileRef=file_id("Hyperion.Windows.exe"),
             ExeCommand="--profile default", Execute="immediate", Return="asyncNoWait", Impersonate="yes")
     element(package, "Property", Id="MSIDISABLERMRESTART", Value="1")
     # Same-version upgrades are allowed and product identity includes payload
@@ -170,30 +195,36 @@ def author_msi(payload, inventory, destination):
     # INSTALLDIR. Late removal requires existing components to keep their path;
     # reject a relocation before any installation transaction can begin.
     element(package, "Property", Id="INSTALLDIR", Secure="yes")
-    location = element(package, "Property", Id="NEPTUNE_PREVIOUS_INSTALLDIR", Secure="yes")
+    location = element(package, "Property", Id="HYPERION_PREVIOUS_INSTALLDIR", Secure="yes")
     element(location, "RegistrySearch", Id="PreviousInstallDirectory", Root="HKCU",
-            Key=r"Software\Exocortex\Neptune\Installer", Name="InstallDirectory", Type="raw", Bitness="always64")
-    element(package, "CustomAction", Id="InitializeINSTALLDIR", Property="INSTALLDIR", Value="[NEPTUNE_PREVIOUS_INSTALLDIR]")
-    relocation_message = "Neptune upgrades keep the existing installation folder. To move Neptune, uninstall and reinstall; profiles and connections are preserved."
+            Key=r"Software\Exocortex\Hyperion\Installer", Name="InstallDirectory", Type="raw", Bitness="always64")
+    legacy_location=element(package,"Property",Id="LEGACY_NEPTUNE_PREVIOUS_INSTALLDIR",Secure="yes")
+    element(legacy_location,"RegistrySearch",Id="LegacyPreviousInstallDirectory",Root="HKCU",
+            Key=r"Software\Exocortex\Neptune\Installer",Name="InstallDirectory",Type="raw",Bitness="always64")
+    element(package, "CustomAction", Id="InitializeINSTALLDIR", Property="INSTALLDIR", Value="[HYPERION_PREVIOUS_INSTALLDIR]")
+    element(package,"CustomAction",Id="InitializeLegacyINSTALLDIR",Property="INSTALLDIR",Value="[LEGACY_NEPTUNE_PREVIOUS_INSTALLDIR]")
+    relocation_message = "Hyperion upgrades keep the existing installation folder. To move Hyperion, uninstall and reinstall; profiles and connections are preserved."
     element(package, "CustomAction", Id="RejectUpgradeRelocation", Error=relocation_message)
-    relocation_condition = '(Installed OR WIX_UPGRADE_DETECTED) AND NEPTUNE_PREVIOUS_INSTALLDIR AND NOT (INSTALLDIR ~= NEPTUNE_PREVIOUS_INSTALLDIR)'
+    relocation_condition = '(Installed OR WIX_UPGRADE_DETECTED) AND ((HYPERION_PREVIOUS_INSTALLDIR AND NOT (INSTALLDIR ~= HYPERION_PREVIOUS_INSTALLDIR)) OR (NOT HYPERION_PREVIOUS_INSTALLDIR AND LEGACY_NEPTUNE_PREVIOUS_INSTALLDIR AND NOT (INSTALLDIR ~= LEGACY_NEPTUNE_PREVIOUS_INSTALLDIR)))'
     for sequence_name in ("InstallUISequence", "InstallExecuteSequence"):
         sequence = element(package, sequence_name)
         element(sequence, "Custom", Action="InitializeINSTALLDIR", Before="CostInitialize",
-                Condition="NEPTUNE_PREVIOUS_INSTALLDIR AND NOT INSTALLDIR")
+                Condition="HYPERION_PREVIOUS_INSTALLDIR AND NOT INSTALLDIR")
+        element(sequence,"Custom",Action="InitializeLegacyINSTALLDIR",After="InitializeINSTALLDIR",
+                Condition="NOT HYPERION_PREVIOUS_INSTALLDIR AND LEGACY_NEPTUNE_PREVIOUS_INSTALLDIR AND NOT INSTALLDIR")
         element(sequence, "Custom", Action="RejectUpgradeRelocation", After="CostFinalize", Condition=relocation_condition)
     build = element(package, "Property", Id="WINDOWSBUILD")
     element(build, "RegistrySearch", Id="WindowsBuildSearch", Root="HKLM",
             Key=r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", Name="CurrentBuildNumber", Type="raw", Bitness="always64")
     element(package, "Launch", Condition="Installed OR (VersionNT64 AND WINDOWSBUILD >= 10240)",
-            Message="Neptune requires Windows 10 or later on an x64 system.")
-    icon_source = Path(__file__).resolve().parents[2] / "assets/windows/neptune.ico"
-    icon = element(package, "Icon", Id="NeptuneIcon", SourceFile=str(icon_source))
+            Message="Hyperion requires Windows 10 or later on an x64 system.")
+    icon_source = Path(__file__).resolve().parents[2] / "assets/windows/hyperion.ico"
+    icon = element(package, "Icon", Id="HyperionIcon", SourceFile=str(icon_source))
     element(package, "Property", Id="ARPPRODUCTICON", Value=icon.attrib["Id"])
     local = element(package, "StandardDirectory", Id="LocalAppDataFolder")
     programs = element(local, "Directory", Id="UserPrograms", Name="Programs")
     vendor = element(programs, "Directory", Id="ExocortexPrograms", Name="Exocortex")
-    install = element(vendor, "Directory", Id="INSTALLDIR", Name="Neptune")
+    install = element(vendor, "Directory", Id="INSTALLDIR", Name="Hyperion")
     directory_map = {"": install}
     for item in inventory["files"]:
         parent_path = PurePosixPath(item["path"]).parent
@@ -213,36 +244,36 @@ def author_msi(payload, inventory, destination):
                             Guid="{" + str(uuid.uuid5(NAMESPACE, "file:" + name)).upper() + "}", Bitness="always64")
         element(component, "File", Id=file_id(name), Source=str(payload / name), Name=PurePosixPath(name).name)
         # Per-user components use HKCU key paths; no profile/state is owned by MSI.
-        element(component, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Neptune\Installer\Files",
+        element(component, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Hyperion\Installer\Files",
                 Name=wix_id("C", name), Value="[#" + file_id(name) + "]", Type="string", KeyPath="yes")
     registration = element(group, "Component", Id="InstallerRegistration", Directory="INSTALLDIR",
-                           Guid="{" + str(uuid.uuid5(NAMESPACE, "registration")).upper() + "}", Bitness="always64")
-    element(registration, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Neptune\Installer",
+                           Guid="{" + str(uuid.uuid5(NAMESPACE, "hyperion-registration")).upper() + "}", Bitness="always64")
+    element(registration, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Hyperion\Installer",
             Name="InstallDirectory", Value="[INSTALLDIR]", Type="string", KeyPath="yes")
     element(registration, "RegistryValue", Root="HKCU", Key=r"Software\Microsoft\Windows\CurrentVersion\Run",
-            Name="Neptune", Value="[NeptuneAutostartCommand]", Type="string")
+            Name="Hyperion", Value="[HyperionAutostartCommand]", Type="string")
     for directory in (programs, vendor, *directory_map.values()):
         element(registration, "RemoveFolder", Id="Remove" + directory.attrib["Id"], Directory=directory.attrib["Id"], On="uninstall")
     start_menu = element(package, "StandardDirectory", Id="ProgramMenuFolder")
-    shortcut_dir = element(start_menu, "Directory", Id="NeptuneStartMenu", Name="Neptune")
-    shortcuts = element(shortcut_dir, "Component", Id="NeptuneShortcut", Guid="{" + str(uuid.uuid5(NAMESPACE, "shortcut")).upper() + "}")
-    element(shortcuts, "Shortcut", Id="NeptuneStartShortcut", Name="Neptune", Target="[#" + file_id("Neptune.Windows.exe") + "]",
-            WorkingDirectory="INSTALLDIR", Icon="NeptuneIcon", Arguments="--profile default")
-    element(shortcuts, "RemoveFolder", Id="RemoveNeptuneStartMenu", On="uninstall")
-    element(shortcuts, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Neptune\Installer", Name="Shortcut", Value="1", Type="integer", KeyPath="yes")
+    shortcut_dir = element(start_menu, "Directory", Id="HyperionStartMenu", Name="Hyperion")
+    shortcuts = element(shortcut_dir, "Component", Id="HyperionShortcut", Guid="{" + str(uuid.uuid5(NAMESPACE, "hyperion-shortcut")).upper() + "}")
+    element(shortcuts, "Shortcut", Id="HyperionStartShortcut", Name="Hyperion", Target="[#" + file_id("Hyperion.Windows.exe") + "]",
+            WorkingDirectory="INSTALLDIR", Icon="HyperionIcon", Arguments="--profile default")
+    element(shortcuts, "RemoveFolder", Id="RemoveHyperionStartMenu", On="uninstall")
+    element(shortcuts, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Hyperion\Installer", Name="Shortcut", Value="1", Type="integer", KeyPath="yes")
     desktop = element(package, "StandardDirectory", Id="DesktopFolder")
-    desktop_component = element(desktop, "Component", Id="NeptuneDesktopShortcut",
-                                Guid="{" + str(uuid.uuid5(NAMESPACE, "desktop-shortcut")).upper() + "}",
-                                Transitive="yes", Condition='NEPTUNE_DESKTOP_SHORTCUT = "1"')
-    element(desktop_component, "Shortcut", Id="NeptuneDesktopLink", Name="Neptune",
-            Target="[#" + file_id("Neptune.Windows.exe") + "]", WorkingDirectory="INSTALLDIR",
-            Icon="NeptuneIcon", Arguments="--profile default")
-    element(desktop_component, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Neptune\Installer",
+    desktop_component = element(desktop, "Component", Id="HyperionDesktopShortcut",
+                                Guid="{" + str(uuid.uuid5(NAMESPACE, "hyperion-desktop-shortcut")).upper() + "}",
+                                Transitive="yes", Condition='HYPERION_DESKTOP_SHORTCUT = "1"')
+    element(desktop_component, "Shortcut", Id="HyperionDesktopLink", Name="Hyperion",
+            Target="[#" + file_id("Hyperion.Windows.exe") + "]", WorkingDirectory="INSTALLDIR",
+            Icon="HyperionIcon", Arguments="--profile default")
+    element(desktop_component, "RegistryValue", Root="HKCU", Key=r"Software\Exocortex\Hyperion\Installer",
             Name="DesktopShortcut", Value="1", Type="string", KeyPath="yes")
-    feature = element(package, "Feature", Id="Application", Title="Neptune Windows", Level="1")
+    feature = element(package, "Feature", Id="Application", Title="Hyperion Windows", Level="1")
     element(feature, "ComponentGroupRef", Id="PayloadComponents")
-    element(feature, "ComponentRef", Id="NeptuneShortcut")
-    element(feature, "ComponentRef", Id="NeptuneDesktopShortcut")
+    element(feature, "ComponentRef", Id="HyperionShortcut")
+    element(feature, "ComponentRef", Id="HyperionDesktopShortcut")
     ET.indent(root)
     ET.ElementTree(root).write(destination, encoding="utf-8", xml_declaration=True)
 
@@ -297,11 +328,11 @@ def artifact_descriptor(path, packaging, base_url):
 
 
 def finalize(directory, inventory, repository, tag, decompiled):
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository) or tag != "neptune-v" + inventory["version"]:
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository) or tag != "hyperion-v" + inventory["version"]:
         raise ValueError("Invalid release repository/tag identity")
     version = inventory["version"]
-    portable = directory / f"neptune-windows-{version}-win-x64.zip"
-    installer = directory / f"neptune-windows-{version}-win-x64.msi"
+    portable = directory / f"hyperion-windows-{version}-win-x64.zip"
+    installer = directory / f"hyperion-windows-{version}-win-x64.msi"
     verify_zip(portable, inventory)
     verify_extracted_msi(decompiled, inventory)
     base = f"https://github.com/{repository}/releases/download/{tag}/"
@@ -311,24 +342,24 @@ def finalize(directory, inventory, repository, tag, decompiled):
     if inspection is not None and (inspection.get("status") != "PASS" or inspection.get("installer_sha256") != variants[1]["sha256"]):
         raise ValueError("MSI inspection identity mismatch")
     # Keep exactly the contract understood by released portable clients.
-    write_json(directory / "neptune-windows-release.json", {
-        "schema": "exocortex.neptune.release.v1", "product": "neptune-windows",
+    write_json(directory / "hyperion-windows-release.json", {
+        "schema": "exocortex.hyperion.release.v1", "product": "hyperion-windows",
         "protocol_version": inventory["protocol_version"], "version": version,
         "runtime": "win-x64", "minimum_os": "Windows 10", **variants[0]})
     write_json(directory / PACKAGE_EVIDENCE, {
-        "schema": "exocortex.neptune.windows-package-evidence.v1", "status": "PASS",
+        "schema": "exocortex.hyperion.windows-package-evidence.v1", "status": "PASS",
         "check": "ZIP and MSI extracted payloads match the same inventory",
         "payload_id": inventory["payload_id"], "variants": variants,
         "builder": "WiX 4.0.6", "installed_runtime_tests": "NOT_RUN",
         "profiles_accessed": False, "install_performed": False, "msi_inspection": inspection})
     write_json(directory / BUNDLE_MANIFEST, {
-        "schema": "exocortex.neptune.windows-bundle.v1", "product": "neptune-windows",
+        "schema": "exocortex.hyperion.windows-bundle.v1", "product": "hyperion-windows", "transition":TRANSITION,
         "version": version, "runtime": "win-x64", "protocol_version": inventory["protocol_version"],
         "source_revision": inventory["source_revision"], "payload_id": inventory["payload_id"],
         "payload_manifest": {"artifact": PAYLOAD_MANIFEST, "sha256": digest(directory / PAYLOAD_MANIFEST)},
         "package_evidence": {"artifact": PACKAGE_EVIDENCE, "sha256": digest(directory / PACKAGE_EVIDENCE)},
         "compatibility": {"sync_protocol_min": 1, "sync_protocol_max": 1,
-                          "profile_migration": "additive-preserve-originals",
+                          "profile_migration": "copy-verify-atomic-relocate-retain-originals-v1",
                           "local_cycle_max": 7, "local_source_max": 2,
                           "client_evolution_max": 1,
                           "installed_update": "msi-transaction-health-v1",
@@ -337,7 +368,9 @@ def finalize(directory, inventory, repository, tag, decompiled):
 
 def verify_bundle(directory, version, repository, revision=None):
     bundle = json.loads((directory / BUNDLE_MANIFEST).read_bytes())
-    if (bundle.get("schema") != "exocortex.neptune.windows-bundle.v1" or bundle.get("product") != "neptune-windows"
+    if bundle.get("transition") != TRANSITION:
+        raise ValueError("Missing or altered qualified Neptune025-to-Hyperion transition")
+    if (bundle.get("schema") != "exocortex.hyperion.windows-bundle.v1" or bundle.get("product") != "hyperion-windows"
             or bundle.get("version") != version or bundle.get("runtime") != "win-x64" or bundle.get("protocol_version") != 1):
         raise ValueError("Windows bundle contract mismatch")
     for key, name in [("payload_manifest", PAYLOAD_MANIFEST), ("package_evidence", PACKAGE_EVIDENCE)]:
@@ -353,10 +386,10 @@ def verify_bundle(directory, version, repository, revision=None):
     variants = bundle.get("variants")
     if not isinstance(variants, list) or {item.get("packaging") for item in variants} != {"portable-zip", "per-user-msi"} or len(variants) != 2:
         raise ValueError("Both Windows packaging variants are required")
-    base = f"https://github.com/{repository}/releases/download/neptune-v{version}/"
+    base = f"https://github.com/{repository}/releases/download/hyperion-v{version}/"
     for variant in variants:
         extension = "zip" if variant["packaging"] == "portable-zip" else "msi"
-        name = f"neptune-windows-{version}-win-x64.{extension}"
+        name = f"hyperion-windows-{version}-win-x64.{extension}"
         path = directory / name
         sha = digest(path)
         if variant != {"packaging": variant["packaging"], "artifact": name, "sha256": sha, "size": path.stat().st_size, "url": base + name}:
@@ -369,12 +402,12 @@ def verify_bundle(directory, version, repository, revision=None):
                     raise ValueError("Installer is not a Windows Installer compound file")
         else:
             verify_zip(path, inventory)
-    legacy = json.loads((directory / "neptune-windows-release.json").read_bytes())
+    legacy = json.loads((directory / "hyperion-windows-release.json").read_bytes())
     portable = next(item for item in variants if item["packaging"] == "portable-zip")
-    if any(legacy.get(key) != value for key, value in portable.items()) or legacy.get("schema") != "exocortex.neptune.release.v1":
+    if any(legacy.get(key) != value for key, value in portable.items()) or legacy.get("schema") != "exocortex.hyperion.release.v1":
         raise ValueError("Legacy portable manifest differs from bundle")
     evidence = json.loads((directory / PACKAGE_EVIDENCE).read_bytes())
-    if evidence.get("schema") != "exocortex.neptune.windows-package-evidence.v1" or evidence.get("status") != "PASS" or evidence.get("payload_id") != inventory["payload_id"] or evidence.get("variants") != variants:
+    if evidence.get("schema") != "exocortex.hyperion.windows-package-evidence.v1" or evidence.get("status") != "PASS" or evidence.get("payload_id") != inventory["payload_id"] or evidence.get("variants") != variants:
         raise ValueError("Windows package verification evidence mismatch")
     return bundle
 
@@ -382,7 +415,7 @@ def verify_bundle(directory, version, repository, revision=None):
 def require_release_readiness(path):
     readiness = json.loads(path.read_bytes())
     gates = ("installed_update_accepted", "profile_migration_accepted", "native_install_accepted", "production_signing_accepted")
-    if readiness.get("schema") != "exocortex.neptune.windows-release-readiness.v1" or any(readiness.get(gate) is not True for gate in gates):
+    if readiness.get("schema") != "exocortex.hyperion.windows-release-readiness.v1" or any(readiness.get(gate) is not True for gate in gates):
         raise ValueError("Windows installed release is blocked: update, migration, native install and signing gates must be accepted")
 
 
@@ -402,8 +435,8 @@ def main():
         inventory = make_inventory(args.payload.resolve(), args.version, args.revision, args.protocol)
         args.output.mkdir(parents=True, exist_ok=True)
         write_json(args.output / PAYLOAD_MANIFEST, inventory)
-        author_msi(args.payload.resolve(), inventory, args.output / "Neptune.wxs")
-        zip_payload(args.payload.resolve(), inventory, args.output / f"neptune-windows-{args.version}-win-x64.zip")
+        author_msi(args.payload.resolve(), inventory, args.output / "Hyperion.wxs")
+        zip_payload(args.payload.resolve(), inventory, args.output / f"hyperion-windows-{args.version}-win-x64.zip")
     elif args.command == "finalize":
         finalize(args.output, json.loads((args.output / PAYLOAD_MANIFEST).read_bytes()), args.repository, args.tag, args.decompiled)
     elif args.command == "verify":

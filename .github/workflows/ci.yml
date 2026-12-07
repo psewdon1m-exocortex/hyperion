@@ -1,4 +1,4 @@
-name: Neptune CI
+name: Hyperion CI
 
 on:
   workflow_call:
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: neptune-ci-${{ github.ref }}
+  group: hyperion-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -47,27 +47,28 @@ jobs:
       - name: Resolve explicitly supported release targets
         run: |
           version="$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)"
-          python3 scripts/verify-unified-release.py --targets "neptune-v$version" >> "$GITHUB_ENV"
+          python3 scripts/verify-unified-release.py --targets "hyperion-v$version" >> "$GITHUB_ENV"
       - name: Build and test portable/native baseline (live qualification is separate)
         run: |
-          dotnet build src/Neptune.Linux/Neptune.Linux.csproj -c Release
-          dotnet test tests/Neptune.Core.Tests/Neptune.Core.Tests.csproj -c Release --filter "Lane!=Live" --logger trx --results-directory artifacts/test-results
+          dotnet build src/Hyperion.Linux/Hyperion.Linux.csproj -c Release
+          dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --filter "Lane!=Live" --logger trx --results-directory artifacts/test-results
       - name: Validate pinned Part 12 catalog and fail-closed gate
         run: |
           python3 scripts/test-known-problems-gate.py
           python3 scripts/test-verify-unified-release.py
           python3 scripts/test-verify-published-release.py
           python3 scripts/test-windows-packaging.py
+          python3 scripts/test-hyperion-release.py
           python3 scripts/known-problems-gate.py --phase structure
       - name: Check vulnerable runtime dependencies
-        run: dotnet list src/Neptune.Linux/Neptune.Linux.csproj package --vulnerable --include-transitive
+        run: dotnet list src/Hyperion.Linux/Hyperion.Linux.csproj package --vulnerable --include-transitive
       - name: Publish smoke test
         if: env.legacy_linux == 'true'
         run: |
-          dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/linux-x64
-          dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/linux-arm64
-          test -x artifacts/linux-x64/Neptune.Linux
-          test -x artifacts/linux-arm64/Neptune.Linux
+          dotnet publish src/Hyperion.Linux/Hyperion.Linux.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/linux-x64
+          dotnet publish src/Hyperion.Linux/Hyperion.Linux.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/linux-arm64
+          test -x artifacts/linux-x64/Hyperion.Linux
+          test -x artifacts/linux-arm64/Hyperion.Linux
 
       - name: Preserve exact qualified Linux payloads
         if: env.legacy_linux == 'true'
@@ -75,30 +76,30 @@ jobs:
         run: |
           set -euo pipefail
           for runtime in linux-x64 linux-arm64; do
-            tar -C "artifacts/$runtime" -czf "artifacts/neptune-qualified-$runtime.tar.gz" .
-            sha256sum "artifacts/neptune-qualified-$runtime.tar.gz" > "artifacts/neptune-qualified-$runtime.tar.gz.sha256"
+            tar -C "artifacts/$runtime" -czf "artifacts/hyperion-qualified-$runtime.tar.gz" .
+            sha256sum "artifacts/hyperion-qualified-$runtime.tar.gz" > "artifacts/hyperion-qualified-$runtime.tar.gz.sha256"
           done
       - name: Upload ordinary Linux review payloads
         if: ${{ inputs.qualification_source_manifest == '' && env.legacy_linux == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neptune-linux-review-${{ github.sha }}
-          path: artifacts/neptune-qualified-*
+          name: hyperion-linux-review-${{ github.sha }}
+          path: artifacts/hyperion-qualified-*
           if-no-files-found: error
           retention-days: 14
       - name: Upload qualified Linux payloads
         if: ${{ inputs.qualification_source_manifest != '' && env.legacy_linux == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: neptune-linux-qualified-${{ github.sha }}
-          path: artifacts/neptune-qualified-*
+          name: hyperion-linux-qualified-${{ github.sha }}
+          path: artifacts/hyperion-qualified-*
           if-no-files-found: error
           retention-days: 14
       - name: Preserve qualification Linux test results
         if: ${{ always() && inputs.qualification_source_manifest != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: neptune-core-results-linux-${{ github.sha }}
+          name: hyperion-core-results-linux-${{ github.sha }}
           path: artifacts/test-results/*.trx
           if-no-files-found: error
           retention-days: 14
@@ -122,8 +123,8 @@ jobs:
       - name: Build and test portable/native baseline (live qualification is separate)
         shell: pwsh
         run: |
-          dotnet build Neptune.slnx -c Release
-          dotnet test tests/Neptune.Core.Tests/Neptune.Core.Tests.csproj -c Release --filter "Lane!=Live" --no-build --logger trx --results-directory artifacts/test-results
+          dotnet build Hyperion.slnx -c Release
+          dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --filter "Lane!=Live" --no-build --logger trx --results-directory artifacts/test-results
       - name: Detach only the owned native qualification volume
         if: ${{ always() }}
         shell: pwsh
@@ -132,53 +133,53 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neptune-native-volume-${{ github.sha }}-${{ github.job }}
+          name: hyperion-native-volume-${{ github.sha }}-${{ github.job }}
           path: |
             ${{ runner.temp }}/package3-native-volume/**/*.json
             ${{ runner.temp }}/package3-native-volume/*.log
           if-no-files-found: error
           retention-days: 14
       - name: Check real desktop profile binding and in-memory WPF layout
-        run: dotnet test tests/Neptune.Windows.Tests/Neptune.Windows.Tests.csproj -c Release --logger trx --results-directory artifacts/test-results
+        run: dotnet test tests/Hyperion.Windows.Tests/Hyperion.Windows.Tests.csproj -c Release --logger trx --results-directory artifacts/test-results
       - name: Preserve qualification Windows test results
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: neptune-core-results-windows-${{ github.sha }}
+          name: hyperion-core-results-windows-${{ github.sha }}
           path: artifacts/test-results/*.trx
           if-no-files-found: error
           retention-days: 14
       - name: Check vulnerable runtime dependencies
-        run: dotnet list src/Neptune.Windows/Neptune.Windows.csproj package --vulnerable --include-transitive
+        run: dotnet list src/Hyperion.Windows/Hyperion.Windows.csproj package --vulnerable --include-transitive
       - name: Publish smoke test
         shell: pwsh
         run: |
-          dotnet publish src/Neptune.Windows/Neptune.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/win-x64
-          if (!(Test-Path artifacts/win-x64/Neptune.Windows.exe)) { throw 'Windows executable was not published.' }
+          dotnet publish src/Hyperion.Windows/Hyperion.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=10.0.11 -o artifacts/win-x64
+          if (!(Test-Path artifacts/win-x64/Hyperion.Windows.exe)) { throw 'Windows executable was not published.' }
       - name: Build both Windows packages from the one published payload
         shell: pwsh
         run: |
           python scripts/test-windows-packaging.py
           if ($LASTEXITCODE -ne 0) { throw 'Windows packaging contract tests failed.' }
-          node scripts/create-release-key.mjs neptune artifacts/package-test-key
+          node scripts/create-release-key.mjs hyperion artifacts/package-test-key
           if ($LASTEXITCODE -ne 0) { throw 'Disposable packaging key generation failed.' }
           New-Item -ItemType Directory -Path artifacts/win-x64/release-trust -Force | Out-Null
-          Copy-Item artifacts/package-test-key/neptune.pem artifacts/win-x64/release-trust/neptune.pem
+          Copy-Item artifacts/package-test-key/hyperion.pem artifacts/win-x64/release-trust/hyperion.pem
           [xml]$props = Get-Content Directory.Build.props
           ./scripts/build-windows-packages.ps1 -PayloadDirectory artifacts/win-x64 -OutputDirectory artifacts/windows-packages `
             -Version $props.Project.PropertyGroup.VersionPrefix -SourceRevision $env:GITHUB_SHA
       - name: Upload Windows package review artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neptune-windows-packages-${{ github.sha }}
-          path: artifacts/windows-packages/neptune-*
+          name: hyperion-windows-packages-${{ github.sha }}
+          path: artifacts/windows-packages/hyperion-*
           if-no-files-found: error
           retention-days: 14
       - name: Upload Windows test build
         if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neptune-windows-${{ github.sha }}
+          name: hyperion-windows-${{ github.sha }}
           path: artifacts/win-x64
           if-no-files-found: error
           retention-days: 14
@@ -199,7 +200,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ always() }}
         with:
-          name: neptune-pre-push-gate-${{ github.sha }}
+          name: hyperion-pre-push-gate-${{ github.sha }}
           path: .pre-push-gate-report.json
           include-hidden-files: true
           if-no-files-found: error
