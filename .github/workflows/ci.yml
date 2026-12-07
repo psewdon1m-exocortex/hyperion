@@ -58,6 +58,7 @@ jobs:
           python3 scripts/test-verify-unified-release.py
           python3 scripts/test-verify-published-release.py
           python3 scripts/test-windows-packaging.py
+          python3 scripts/test-hyperion-release.py
           python3 scripts/known-problems-gate.py --phase structure
       - name: Check vulnerable runtime dependencies
         run: dotnet list src/Hyperion.Linux/Hyperion.Linux.csproj package --vulnerable --include-transitive

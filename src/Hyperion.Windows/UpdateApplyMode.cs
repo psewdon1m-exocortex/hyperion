@@ -41,7 +41,7 @@ public static class UpdateApplyMode
 
     internal static ProcessStartInfo CreateRelaunchStartInfo(string target, string profile, string executableName="Hyperion.Windows.exe")
     {
-        if(executableName is not("Hyperion.Windows.exe" or "Hyperion.Windows.exe"))throw new InvalidDataException("Unknown update executable.");
+        if(executableName is not("Neptune.Windows.exe" or "Hyperion.Windows.exe"))throw new InvalidDataException("Unknown update executable.");
         var executable = Path.Combine(target, executableName);
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = target };
         start.ArgumentList.Add("--profile"); start.ArgumentList.Add(profile);

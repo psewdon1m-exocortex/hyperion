@@ -33,8 +33,8 @@ internal static partial class WindowsUpdateTransaction
     private static void Save(WindowsUpdateJournal journal)=>WindowsProfileCommands.WriteJsonAsync(JournalPath(journal.Target),journal).GetAwaiter().GetResult();
     private static void RequireClosedProfiles(string target)
     {
-        var executables=new[]{"Hyperion.Windows.exe","Hyperion.Windows.exe"}.Select(name=>Path.Combine(Path.GetFullPath(target),name)).ToArray();
-        foreach(var process in new[]{"Hyperion.Windows","Hyperion.Windows"}.SelectMany(Process.GetProcessesByName))
+        var executables=new[]{"Neptune.Windows.exe","Hyperion.Windows.exe"}.Select(name=>Path.Combine(Path.GetFullPath(target),name)).ToArray();
+        foreach(var process in new[]{"Neptune.Windows","Hyperion.Windows"}.SelectMany(Process.GetProcessesByName))
         {
             using(process)
             {
