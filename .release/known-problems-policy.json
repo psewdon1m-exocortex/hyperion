@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "service": "neptune",
+  "service": "hyperion",
   "catalog_revision": "3415ca3eac2191b623928733d3f7ee996f505c84",
   "catalog_sha256": "413cd04e0a7c082a9d1cd3b33236230f4047338321e5f5f44230e8f356c45d65",
   "remote_path": "PART_12_KNOWN_DEPLOYMENT_AND_OPERATIONS_PROBLEMS.md",
@@ -59,58 +59,58 @@
   ],
   "not_applicable": {
     "TRUST-02": {
-      "reason": "Neptune does not implement an SFTP or SSH client or store a host-key trust database; remote storage transport and fingerprint verification are owned by Saturn.",
+      "reason": "Hyperion does not implement an SFTP or SSH client or store a host-key trust database; remote storage transport and fingerprint verification are owned by Saturn.",
       "paths": [
-        "src/Neptune.Linux/BackupWorker.cs",
+        "src/Hyperion.Linux/BackupWorker.cs",
         "README.md"
       ]
     },
     "TRUST-07": {
-      "reason": "Neptune consumes typed project and producer credentials but does not register an external provider webhook or pass a webhook secret to a provider; those trust boundaries belong to the provider integration service.",
+      "reason": "Hyperion consumes typed project and producer credentials but does not register an external provider webhook or pass a webhook secret to a provider; those trust boundaries belong to the provider integration service.",
       "paths": [
-        "src/Neptune.Linux/Program.cs",
+        "src/Hyperion.Linux/Program.cs",
         "README.md"
       ]
     },
     "HLT-07": {
-      "reason": "Neptune does not own the remote storage credential or root and cannot perform an SFTP read-write-delete canary; Saturn owns that storage capability probe while Neptune reports transfer outcomes separately.",
+      "reason": "Hyperion does not own the remote storage credential or root and cannot perform an SFTP read-write-delete canary; Saturn owns that storage capability probe while Hyperion reports transfer outcomes separately.",
       "paths": [
-        "src/Neptune.Linux/BackupWorker.cs",
+        "src/Hyperion.Linux/BackupWorker.cs",
         "README.md"
       ]
     },
     "INT-09": {
-      "reason": "Neptune is a backup and synchronization agent with a local socket API; it does not own a chat command gateway, provider command menu, reply keyboard, aliases, or conversational state machine.",
+      "reason": "Hyperion is a backup and synchronization agent with a local socket API; it does not own a chat command gateway, provider command menu, reply keyboard, aliases, or conversational state machine.",
       "paths": [
-        "src/Neptune.Linux/Program.cs",
+        "src/Hyperion.Linux/Program.cs",
         "README.md"
       ]
     },
     "INT-10": {
-      "reason": "Neptune polls Saturn over outbound HTTPS and does not register Telegram or other external-provider webhooks; it owns no provider callback activation lifecycle.",
+      "reason": "Hyperion polls Saturn over outbound HTTPS and does not register Telegram or other external-provider webhooks; it owns no provider callback activation lifecycle.",
       "paths": [
-        "src/Neptune.Linux/RemoteControlWorker.cs",
+        "src/Hyperion.Linux/RemoteControlWorker.cs",
         "README.md"
       ]
     },
     "INT-11": {
-      "reason": "Neptune accepts scoped commands through an authenticated Saturn poll and has no external webhook ingestion queue, repository or tenant filter, provider delivery worker, or callback ping.",
+      "reason": "Hyperion accepts scoped commands through an authenticated Saturn poll and has no external webhook ingestion queue, repository or tenant filter, provider delivery worker, or callback ping.",
       "paths": [
-        "src/Neptune.Linux/RemoteControlWorker.cs",
+        "src/Hyperion.Linux/RemoteControlWorker.cs",
         "README.md"
       ]
     },
     "DATA-05": {
-      "reason": "Neptune sends archives to Saturn over authenticated HTTP and owns no storage account or namespace in which to execute a remote write-read-delete canary; Saturn performs the storage capability probe.",
+      "reason": "Hyperion sends archives to Saturn over authenticated HTTP and owns no storage account or namespace in which to execute a remote write-read-delete canary; Saturn performs the storage capability probe.",
       "paths": [
-        "src/Neptune.Linux/BackupWorker.cs",
+        "src/Hyperion.Linux/BackupWorker.cs",
         "README.md"
       ]
     },
     "DATA-10": {
-      "reason": "Independent storage accounts and failure domains are external Saturn deployment resources; Neptune exports one scoped archive and cannot establish remote storage independence by itself.",
+      "reason": "Independent storage accounts and failure domains are external Saturn deployment resources; Hyperion exports one scoped archive and cannot establish remote storage independence by itself.",
       "paths": [
-        "src/Neptune.Linux/BackupWorker.cs",
+        "src/Hyperion.Linux/BackupWorker.cs",
         "README.md"
       ]
     }

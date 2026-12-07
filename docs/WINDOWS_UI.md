@@ -1,4 +1,4 @@
-# Neptune Windows UI contract — 0.2.0
+# Hyperion Windows UI contract — 0.2.0
 
 The approved Dev File Sync design replaces the previous portrait interface.
 Its frozen source/font provenance is recorded in `desktop-ui-source.json`.
@@ -65,9 +65,9 @@ The historical portrait assertions below are superseded, not new UI PASS.
 
 ## Historical interface before 0.2.0
 
-# Neptune Windows UI contract
+# Hyperion Windows UI contract
 
-The workspace-wide Part 00 and Part 01 documents remain normative. This file records the Neptune-specific composition requested by the operator on 2026-10-05.
+The workspace-wide Part 00 and Part 01 documents remain normative. This file records the Hyperion-specific composition requested by the operator on 2026-10-05.
 
 ## Window geometry
 
@@ -108,7 +108,7 @@ The connection dialog is a portrait `500 × 640` form. It keeps the native Windo
 
 ## Compact native adaptation
 
-Part 01's `250px` browser sidebar and `80px` page heading describe a full desktop web shell and do not fit a `500px` native agent window. Neptune therefore has no browser sidebar and uses a `38px` display heading. This is a deliberate compact-platform adaptation authorized by the requested portrait window, not a second web-shell standard. Information order, palette, two-level outlines, typography roles, spacing rhythm, status semantics and interaction states remain aligned with Part 01.
+Part 01's `250px` browser sidebar and `80px` page heading describe a full desktop web shell and do not fit a `500px` native agent window. Hyperion therefore has no browser sidebar and uses a `38px` display heading. This is a deliberate compact-platform adaptation authorized by the requested portrait window, not a second web-shell standard. Information order, palette, two-level outlines, typography roles, spacing rhythm, status semantics and interaction states remain aligned with Part 01.
 
 ## Acceptance
 
@@ -117,7 +117,7 @@ Part 01's `250px` browser sidebar and `80px` page heading describe a full deskto
 - Long profile IDs, client IDs and folder names must trim or wrap without horizontal overflow.
 - Empty, configured, paused, synchronizing, cancelled and failed states retain explicit text; color is never the only state signal.
 - Switching theme, Saturn palette synchronization, global synchronization or an entity switch persists across restart for the selected profile.
-- `dotnet build Neptune.slnx` and the complete Core test suite must pass.
+- `dotnet build Hyperion.slnx` and the complete Core test suite must pass.
 
 ## Synchronization progress (2026-10-16)
 

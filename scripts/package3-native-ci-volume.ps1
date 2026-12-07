@@ -2,10 +2,10 @@ param([ValidateSet('Start','Stop')][string]$Mode)
 $ErrorActionPreference='Stop'
 # Ordinary hosted CI needs the same volume isolation as release qualification.
 # Shared runner journals can contain unrelated hard-link events.
-$ordinaryRef=($env:GITHUB_REF -eq 'refs/heads/main' -or $env:GITHUB_REF -match '^refs/tags/(?:neptune-)?v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?$')
+$ordinaryRef=($env:GITHUB_REF -eq 'refs/heads/main' -or $env:GITHUB_REF -match '^refs/tags/(?:(?:neptune|hyperion)-)?v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?$')
 $ordinaryNativeCI=($env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and $env:GITHUB_JOB -eq 'windows' -and (($env:GITHUB_EVENT_NAME -eq 'push' -and $ordinaryRef) -or ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $env:GITHUB_REF -match '^refs/pull/[0-9]+/merge$')))
 $qualificationRef=($env:GITHUB_REF -like 'refs/heads/release-qualification/package3-*' -or $env:GITHUB_REF -like 'refs/heads/release-qualification/package5-*' -or $env:GITHUB_REF -like 'refs/heads/release-qualification/package6-*' -or $env:GITHUB_REF -eq 'refs/heads/release-qualification/package7-neptune-performance')
-if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REPOSITORY -ne 'psewdon1m-exocortex/neptune' -or (-not $ordinaryNativeCI -and -not $qualificationRef) -or $env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$'){throw 'Owned Windows native CI only'}
+if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REPOSITORY -ne 'psewdon1m-exocortex/hyperion' -or (-not $ordinaryNativeCI -and -not $qualificationRef) -or $env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$'){throw 'Owned Windows native CI only'}
 $root=Join-Path $env:RUNNER_TEMP 'package3-native-volume';$statePath=Join-Path $root 'ownership.json'
 function Save($s){[IO.File]::WriteAllText($statePath,($s|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))}
 if($Mode -eq 'Start'){
@@ -80,12 +80,12 @@ if($Mode -eq 'Start'){
   foreach($who in @($owner.Value,'S-1-5-18')){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($who),[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit',[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow))}
   Set-Acl -LiteralPath $fixtures -AclObject $acl
   $evidence=Join-Path $root 'native-evidence';$null=New-Item -ItemType Directory -Path $evidence
-  "NEPTUNE_FRESH_CYCLE_TEST_ROOT=$fixtures"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-  "NEPTUNE_FRESH_CYCLE_EVIDENCE_ROOT=$evidence"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  "HYPERION_FRESH_CYCLE_TEST_ROOT=$fixtures"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  "HYPERION_FRESH_CYCLE_EVIDENCE_ROOT=$evidence"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
   # Local coherence reads the volume-wide journal too. Keep its actual
   # filesystem and evidence on the same owned native qualification volume.
-  "NEPTUNE_LOCAL_COHERENCE_TEST_ROOT=$fixtures"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-  "NEPTUNE_LOCAL_COHERENCE_EVIDENCE_ROOT=$evidence"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  "HYPERION_LOCAL_COHERENCE_TEST_ROOT=$fixtures"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  "HYPERION_LOCAL_COHERENCE_EVIDENCE_ROOT=$evidence"|Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
   $s.localCoherenceFixtureRoot=$fixtures;$s.localCoherenceEvidenceRoot=$evidence
   $s.status='READY_PRIVATE_NTFS_WITH_OWN_USN_JOURNAL';$s.fixtureRoot=$fixtures;$s.fixtureOwnerSID=$owner.Value;$s.isolation='Separate native volume; all journal/hardlink/UNKNOWN guards and assertions unchanged';Save $s
   Write-Output ($s|ConvertTo-Json -Depth 8 -Compress)

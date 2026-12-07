@@ -65,7 +65,7 @@ grace remains in force before retiring an old local record.
 
 Explicit `Lane=Live` tests additionally exercise physical 100k files, production
 metadata reads over HTTPS, and real Windows update health. Their required
-`INCREMENTAL_*`, `NEPTUNE_FRESH_CYCLE_*` and `ENDURANCE_WINDOWS_PAYLOAD` inputs are
+`INCREMENTAL_*`, `HYPERION_FRESH_CYCLE_*` and `ENDURANCE_WINDOWS_PAYLOAD` inputs are
 owned isolated fixtures. Missing inputs are NOT_RUN, never acceptance PASS.
 Full acceptance also requires the new desktop shell/service integration,
 interactive checks and the signed release/upgrade cycle recorded in the main

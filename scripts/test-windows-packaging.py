@@ -16,29 +16,29 @@ spec.loader.exec_module(windows)
 
 class WindowsPackagingTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="neptune-windows-payload-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="hyperion-windows-payload-")
         self.directory = Path(self.temporary.name)
         self.payload = self.directory / "payload"
         (self.payload / "release-trust").mkdir(parents=True)
-        (self.payload / "Neptune.Windows.exe").write_bytes(b"synthetic payload")
-        (self.payload / "release-trust/neptune.pem").write_bytes(b"test trust fixture")
-        self.inventory = windows.make_inventory(self.payload, "0.1.18", "a" * 40, 1)
+        (self.payload / "Hyperion.Windows.exe").write_bytes(b"synthetic payload")
+        (self.payload / "release-trust/hyperion.pem").write_bytes(b"test trust fixture")
+        self.inventory = windows.make_inventory(self.payload, "0.3.0", "a" * 40, 1)
 
     def tearDown(self):
         self.temporary.cleanup()
 
     def test_per_user_package_owns_application_and_only_default_profile_autostart(self):
-        authoring = self.directory / "Neptune.wxs"
+        authoring = self.directory / "Hyperion.wxs"
         windows.author_msi(self.payload, self.inventory, authoring)
         tree = ET.parse(authoring)
         package = tree.find(f"{{{windows.WIX}}}Package")
         self.assertEqual(package.attrib["Scope"], "perUser")
         self.assertEqual(package.attrib["UpgradeCode"], windows.UPGRADE_CODE)
         actions = {item.attrib["Id"]: item.attrib for item in tree.iter(f"{{{windows.WIX}}}CustomAction")}
-        self.assertEqual(set(actions), {"InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT", "SetAutostartCommand", "LaunchNeptune", "InitializeINSTALLDIR", "RejectUpgradeRelocation"})
-        self.assertEqual(actions["LaunchNeptune"]["ExeCommand"], "--profile default")
+        self.assertEqual(set(actions), {"InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT", "InitializeLegacyAUTOSTART", "InitializeLegacyDESKTOP_SHORTCUT", "InitializeLegacyINSTALLDIR", "SetAutostartCommand", "LaunchHyperion", "InitializeINSTALLDIR", "RejectUpgradeRelocation"})
+        self.assertEqual(actions["LaunchHyperion"]["ExeCommand"], "--profile default")
         execute = list(tree.iter(f"{{{windows.WIX}}}InstallExecuteSequence"))
-        self.assertFalse(any(item.attrib.get("Action") == "LaunchNeptune" for seq in execute for item in seq))
+        self.assertFalse(any(item.attrib.get("Action") == "LaunchHyperion" for seq in execute for item in seq))
         self.assertTrue(list(tree.iter(f"{{{windows.WIX}}}MajorUpgrade")))
         files = list(tree.iter(f"{{{windows.WIX}}}File"))
         self.assertEqual({item.attrib["Id"] for item in files}, {windows.file_id(item["path"]) for item in self.inventory["files"]})
@@ -48,40 +48,40 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertFalse(any("profiles" in item.attrib["Key"].lower() for item in registrations))
         startup = [item for item in registrations if item.attrib["Key"] == r"Software\Microsoft\Windows\CurrentVersion\Run"]
         self.assertEqual(len(startup), 1)
-        self.assertEqual(startup[0].attrib["Name"], "Neptune")
-        self.assertEqual(startup[0].attrib["Value"], "[NeptuneAutostartCommand]")
+        self.assertEqual(startup[0].attrib["Name"], "Hyperion")
+        self.assertEqual(startup[0].attrib["Value"], "[HyperionAutostartCommand]")
 
     def test_wizard_and_unattended_options_preserve_user_choices(self):
-        authoring = self.directory / "Neptune.wxs"
+        authoring = self.directory / "Hyperion.wxs"
         windows.author_msi(self.payload, self.inventory, authoring)
         tree = ET.parse(authoring)
         customs = [item.attrib for item in tree.iter(f"{{{windows.WIX}}}Custom")]
         initializers = [item for item in customs if item["Action"] in ("InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT")]
         self.assertEqual(len(initializers), 4)
-        self.assertTrue(all("NOT NEPTUNE_UI_CHOICES" in item["Condition"] for item in initializers))
-        self.assertTrue(all("NOT NEPTUNE_" in item["Condition"] for item in initializers))
-        desktop = tree.find(f".//{{{windows.WIX}}}Component[@Id='NeptuneDesktopShortcut']")
+        self.assertTrue(all("NOT HYPERION_UI_CHOICES" in item["Condition"] for item in initializers))
+        self.assertTrue(all("NOT HYPERION_" in item["Condition"] for item in initializers))
+        desktop = tree.find(f".//{{{windows.WIX}}}Component[@Id='HyperionDesktopShortcut']")
         self.assertEqual(desktop.attrib["Transitive"], "yes")
-        self.assertEqual(desktop.attrib["Condition"], 'NEPTUNE_DESKTOP_SHORTCUT = "1"')
-        ui = ET.parse(ROOT / "packaging/windows/NeptuneSetup.wxs")
+        self.assertEqual(desktop.attrib["Condition"], 'HYPERION_DESKTOP_SHORTCUT = "1"')
+        ui = ET.parse(ROOT / "packaging/windows/HyperionSetup.wxs")
         publishes = [item.attrib for item in ui.iter(f"{{{windows.WIX}}}Publish")]
-        launch = [item for item in publishes if item.get("Value") == "LaunchNeptune"]
+        launch = [item for item in publishes if item.get("Value") == "LaunchHyperion"]
         self.assertEqual(len(launch), 1)
         self.assertEqual((launch[0]["Dialog"], launch[0]["Control"]), ("ExitDialog", "Finish"))
         self.assertEqual(launch[0]["Condition"], 'WIXUI_EXITDIALOGOPTIONALCHECKBOX = "1" AND NOT Installed AND NOT REMOVE')
-        self.assertTrue(any(item.get("Value") == "NeptuneOptionsDlg" and item.get("Dialog") == "NeptuneInstallDirDlg" for item in publishes))
-        self.assertTrue(any(item.get("Control") == "ChangeButton" and item.get("Value") == "NeptuneOptionsDlg" for item in publishes))
+        self.assertTrue(any(item.get("Value") == "HyperionOptionsDlg" and item.get("Dialog") == "HyperionInstallDirDlg" for item in publishes))
+        self.assertTrue(any(item.get("Control") == "ChangeButton" and item.get("Value") == "HyperionOptionsDlg" for item in publishes))
 
     def test_upgrade_recovers_registered_install_directory(self):
-        authoring = self.directory / "Neptune.wxs"
+        authoring = self.directory / "Hyperion.wxs"
         windows.author_msi(self.payload, self.inventory, authoring)
         tree = ET.parse(authoring)
-        location = tree.find(f".//{{{windows.WIX}}}Property[@Id='NEPTUNE_PREVIOUS_INSTALLDIR']")
+        location = tree.find(f".//{{{windows.WIX}}}Property[@Id='HYPERION_PREVIOUS_INSTALLDIR']")
         self.assertIsNotNone(location)
         self.assertEqual(location.attrib.get("Secure"), "yes")
         search = location.find(f"{{{windows.WIX}}}RegistrySearch")
         self.assertEqual(search.attrib["Root"], "HKCU")
-        self.assertEqual(search.attrib["Key"], r"Software\Exocortex\Neptune\Installer")
+        self.assertEqual(search.attrib["Key"], r"Software\Exocortex\Hyperion\Installer")
         self.assertEqual(search.attrib["Name"], "InstallDirectory")
         self.assertEqual(search.attrib["Bitness"], "always64")
         reinstall = tree.find(f".//{{{windows.WIX}}}Property[@Id='REINSTALLMODE']")
@@ -90,25 +90,25 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertEqual(upgrade.attrib["Schedule"], "afterInstallExecute")
 
     def test_upgrade_directory_is_visible_locked_and_not_silently_replaced(self):
-        authoring = self.directory / "Neptune.wxs"
+        authoring = self.directory / "Hyperion.wxs"
         windows.author_msi(self.payload, self.inventory, authoring)
         tree = ET.parse(authoring)
         init = [item.attrib for item in tree.iter(f"{{{windows.WIX}}}Custom") if item.attrib.get("Action") == "InitializeINSTALLDIR"]
         self.assertEqual(len(init), 2)
-        self.assertTrue(all(item["Condition"] == "NEPTUNE_PREVIOUS_INSTALLDIR AND NOT INSTALLDIR" for item in init))
+        self.assertTrue(all(item["Condition"] == "HYPERION_PREVIOUS_INSTALLDIR AND NOT INSTALLDIR" for item in init))
         guard = [item.attrib for item in tree.iter(f"{{{windows.WIX}}}Custom") if item.attrib.get("Action") == "RejectUpgradeRelocation"]
         self.assertEqual(len(guard), 2)
-        self.assertTrue(all(item["After"] == "CostFinalize" and "INSTALLDIR ~= NEPTUNE_PREVIOUS_INSTALLDIR" in item["Condition"] for item in guard))
-        ui = ET.parse(ROOT / "packaging/windows/NeptuneSetup.wxs")
-        dialog = ui.find(f".//{{{windows.WIX}}}Dialog[@Id='NeptuneInstallDirDlg']")
+        self.assertTrue(all(item["After"] == "CostFinalize" and "INSTALLDIR ~= HYPERION_PREVIOUS_INSTALLDIR" in item["Condition"] for item in guard))
+        ui = ET.parse(ROOT / "packaging/windows/HyperionSetup.wxs")
+        dialog = ui.find(f".//{{{windows.WIX}}}Dialog[@Id='HyperionInstallDirDlg']")
         for name in ("Folder", "ChangeFolder"):
             self.assertEqual(dialog.find(f"{{{windows.WIX}}}Control[@Id='{name}']").attrib["DisableCondition"], "WIX_UPGRADE_DETECTED")
 
     def test_late_upgrade_keeps_component_guids_and_key_paths_stable(self):
         old_authoring = self.directory / "old.wxs"
         windows.author_msi(self.payload, self.inventory, old_authoring)
-        (self.payload / "Neptune.Windows.exe").write_bytes(b"a changed release executable")
-        current = windows.make_inventory(self.payload, "0.1.21", "b" * 40, 1)
+        (self.payload / "Hyperion.Windows.exe").write_bytes(b"a changed release executable")
+        current = windows.make_inventory(self.payload, "0.3.1", "b" * 40, 1)
         new_authoring = self.directory / "new.wxs"
         windows.author_msi(self.payload, current, new_authoring)
         def identities(path):
@@ -130,19 +130,19 @@ class WindowsPackagingTests(unittest.TestCase):
         windows.zip_payload(self.payload, self.inventory, archive)
         windows.verify_zip(archive, self.inventory)
         with zipfile.ZipFile(archive, "a") as bundle:
-            bundle.writestr("profiles/default/neptune.db", b"must not be shipped")
+            bundle.writestr("profiles/default/hyperion.db", b"must not be shipped")
         with self.assertRaisesRegex(ValueError, "inventory differs"):
             windows.verify_zip(archive, self.inventory)
-        (self.payload / "Neptune.Windows.exe").write_bytes(b"replaced payload!")
+        (self.payload / "Hyperion.Windows.exe").write_bytes(b"replaced payload!")
         windows.zip_payload(self.payload, self.inventory, archive)
         with self.assertRaisesRegex(ValueError, "payload (hash|size) mismatch"):
             windows.verify_zip(archive, self.inventory)
 
     def test_profile_state_and_case_collision_are_rejected(self):
-        state = self.payload / "neptune.db"
+        state = self.payload / "hyperion.db"
         state.write_bytes(b"state")
         with self.assertRaisesRegex(ValueError, "Profile state"):
-            windows.make_inventory(self.payload, "0.1.18", "a" * 40, 1)
+            windows.make_inventory(self.payload, "0.3.0", "a" * 40, 1)
         state.unlink()
         # Explicit records exercise the rule on both case-sensitive and insensitive filesystems.
         tampered = {**self.inventory, "files": [*self.inventory["files"], {**self.inventory["files"][0], "path": self.inventory["files"][0]["path"].upper()}]}
@@ -154,7 +154,7 @@ class WindowsPackagingTests(unittest.TestCase):
         for name in ["../x", "/absolute", "a\\b", "file:stream", "CON.txt", "file.", "dir//file"]:
             with self.subTest(name=name), self.assertRaises(ValueError):
                 windows.safe_path(name)
-        for version in ["0.1.18-preview", "0.1.18.1", "256.1.0", "1.0.65536"]:
+        for version in ["0.3.0-preview", "0.3.0.1", "256.1.0", "1.0.65536"]:
             with self.subTest(version=version), self.assertRaises(ValueError):
                 windows.validate_version(version)
 
@@ -165,13 +165,13 @@ class WindowsPackagingTests(unittest.TestCase):
             ET.SubElement(wix, f"{{{windows.WIX}}}File", {"Id": windows.file_id(item["path"]), "Source": str(self.payload / item["path"])})
         ET.ElementTree(wix).write(extracted)
         windows.verify_extracted_msi(extracted, self.inventory)
-        (self.payload / "Neptune.Windows.exe").write_bytes(b"substituted installer content")
+        (self.payload / "Hyperion.Windows.exe").write_bytes(b"substituted installer content")
         with self.assertRaisesRegex(ValueError, "MSI payload hash/size mismatch"):
             windows.verify_extracted_msi(extracted, self.inventory)
 
     def test_release_does_not_accept_packaging_as_update_or_install_acceptance(self):
         readiness = self.directory / "readiness.json"
-        gates = {"schema": "exocortex.neptune.windows-release-readiness.v1",
+        gates = {"schema": "exocortex.hyperion.windows-release-readiness.v1",
                  "installed_update_accepted": True, "profile_migration_accepted": True,
                  "native_install_accepted": True, "production_signing_accepted": True}
         readiness.write_text(json.dumps(gates), encoding="utf-8")

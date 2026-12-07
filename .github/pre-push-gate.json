@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "service": "neptune",
+  "service": "hyperion",
   "exposure_modes": [
     "private",
     "concealed"
@@ -9,19 +9,19 @@
     "backup_restore": {
       "applicable": true,
       "evidence": [
-        "DEPLOYMENT_READINESS.md",
-        "src/Neptune.Linux/BackupWorker.cs",
-        "src/Neptune.Linux/MirrorWorker.cs",
-        "src/Neptune.Windows/WindowsSyncService.cs",
-        "tests/Neptune.Core.Tests/CommandCompletionTests.cs"
+        "HYPERION_DEPLOYMENT_READINESS.md",
+        "src/Hyperion.Linux/BackupWorker.cs",
+        "src/Hyperion.Linux/MirrorWorker.cs",
+        "src/Hyperion.Windows/WindowsSyncService.cs",
+        "tests/Hyperion.Core.Tests/CommandCompletionTests.cs"
       ]
     },
     "service_update": {
       "applicable": true,
       "evidence": [
-        "DEPLOYMENT_READINESS.md",
-        "src/Neptune.Core/ReleaseSignature.cs",
-        "tests/Neptune.Core.Tests/ReleaseSignatureTests.cs"
+        "HYPERION_DEPLOYMENT_READINESS.md",
+        "src/Hyperion.Core/ReleaseSignature.cs",
+        "tests/Hyperion.Core.Tests/ReleaseSignatureTests.cs"
       ]
     },
     "internal_documentation": {
@@ -32,14 +32,14 @@
       "applicable": true,
       "evidence": [
         "README.md",
-        "DEPLOYMENT_READINESS.md"
+        "HYPERION_DEPLOYMENT_READINESS.md"
       ]
     },
     "security": {
       "applicable": true,
       "evidence": [
-        "src/Neptune.Linux/Program.cs",
-        "tests/Neptune.Core.Tests/RetentionTests.cs"
+        "src/Hyperion.Linux/Program.cs",
+        "tests/Hyperion.Core.Tests/RetentionTests.cs"
       ]
     },
     "public_seo_geo": {
@@ -49,9 +49,9 @@
     "private_concealed": {
       "applicable": true,
       "evidence": [
-        "DEPLOYMENT_READINESS.md",
-        "src/Neptune.Linux/Program.cs",
-        "tests/Neptune.Core.Tests/RetentionTests.cs"
+        "HYPERION_DEPLOYMENT_READINESS.md",
+        "src/Hyperion.Linux/Program.cs",
+        "tests/Hyperion.Core.Tests/RetentionTests.cs"
       ]
     }
   }

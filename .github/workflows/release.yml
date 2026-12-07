@@ -1,13 +1,13 @@
-name: Release Neptune
+name: Release Hyperion
 
 on:
   push:
-    tags: ["neptune-v*"]
+    tags: ["hyperion-v*"]
 
 permissions:
   contents: write
 concurrency:
-  group: neptune-release-${{ github.ref }}
+  group: hyperion-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -54,15 +54,15 @@ jobs:
         run: npm ci --prefix .kernel-contract
       - name: Record exact candidate checks
         run: |
-          python3 scripts/known-problems-gate.py --record unit --command dotnet test tests/Neptune.Core.Tests/Neptune.Core.Tests.csproj -c Release
+          python3 scripts/known-problems-gate.py --record unit --command dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release
           python3 scripts/known-problems-gate.py --record linux-package --command bash scripts/verify-linux-package.sh
-          python3 scripts/known-problems-gate.py --record windows-package --command dotnet build Neptune.slnx -c Release -p:EnableWindowsTargeting=true
+          python3 scripts/known-problems-gate.py --record windows-package --command dotnet build Hyperion.slnx -c Release -p:EnableWindowsTargeting=true
           python3 scripts/known-problems-gate.py --record kernel-register-contract --command bash -lc 'cd .kernel-contract && node --test tests/wyvern-machine-enrollment.test.js tests/outdoor-tokens.test.js tests/hyperion-outdoor-transition.test.js && KERNEL_CONTRACT_ROOT=. node --test ../scripts/test-kernel040-compat.mjs'
           python3 scripts/known-problems-gate.py --phase pre-signing
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: neptune-policy-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hyperion-policy-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .release-evidence/
             known-problems-report.json
@@ -88,8 +88,8 @@ jobs:
         id: release
         shell: bash
         run: |
-          version="${GITHUB_REF_NAME#neptune-v}"
-          [[ "$GITHUB_REF_NAME" == "neptune-v${version}" ]]
+          version="${GITHUB_REF_NAME#hyperion-v}"
+          [[ "$GITHUB_REF_NAME" == "hyperion-v${version}" ]]
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
           test "$version" = "$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -100,34 +100,34 @@ jobs:
           version="${{ steps.release.outputs.version }}"
           runtime="${{ matrix.runtime }}"
           output="artifacts/${runtime}"
-          dotnet publish src/Neptune.Linux/Neptune.Linux.csproj -c Release -r "$runtime" \
+          dotnet publish src/Hyperion.Linux/Hyperion.Linux.csproj -c Release -r "$runtime" \
             --self-contained true -p:PublishSingleFile=true -p:Version="$version" -o "$output"
-          mv "$output/Neptune.Linux" "$output/neptuned"
-          cp packaging/linux/install.sh packaging/linux/neptune.service packaging/linux/neptunectl \
-            src/Neptune.Linux/appsettings.json "$output/"
-          chmod 0755 "$output/neptuned" "$output/install.sh" "$output/neptunectl"
-          artifact="neptune-linux-${version}-${runtime}.tar.gz"
+          mv "$output/Hyperion.Linux" "$output/hyperiond"
+          cp packaging/linux/install.sh packaging/linux/hyperion.service packaging/linux/hyperionctl \
+            src/Hyperion.Linux/appsettings.json "$output/"
+          chmod 0755 "$output/hyperiond" "$output/install.sh" "$output/hyperionctl"
+          artifact="hyperion-linux-${version}-${runtime}.tar.gz"
           tar -C "$output" -czf "artifacts/$artifact" .
           checksum="$(sha256sum "artifacts/$artifact" | cut -d' ' -f1)"
           size="$(stat -c%s "artifacts/$artifact")"
           printf '%s  %s\n' "$checksum" "$artifact" > "artifacts/${artifact}.sha256"
-          printf '{"schema":"exocortex.neptune.release.v1","product":"neptune-linux","protocol_version":1,"version":"%s","runtime":"%s","artifact":"%s","sha256":"%s","size":%s,"minimum_os":"Linux","url":"https://github.com/%s/releases/download/%s/%s"}\n' \
+          printf '{"schema":"exocortex.hyperion.release.v1","product":"hyperion-linux","protocol_version":1,"version":"%s","runtime":"%s","artifact":"%s","sha256":"%s","size":%s,"minimum_os":"Linux","url":"https://github.com/%s/releases/download/%s/%s"}\n' \
             "$version" "$runtime" "$artifact" "$checksum" "$size" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$artifact" \
-            > "artifacts/neptune-linux-release-${runtime}.json"
+            > "artifacts/hyperion-linux-release-${runtime}.json"
       - name: Sign trusted Linux manifest
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         shell: bash
         run: |
           if [[ "${{ matrix.runtime }}" == "linux-x64" ]]; then
-            node scripts/sign-release.mjs --export-public-key artifacts/neptune.pem \
-              artifacts/neptune-linux-release-${{ matrix.runtime }}.json
+            node scripts/sign-release.mjs --export-public-key artifacts/hyperion.pem \
+              artifacts/hyperion-linux-release-${{ matrix.runtime }}.json
           else
-            node scripts/sign-release.mjs artifacts/neptune-linux-release-${{ matrix.runtime }}.json
+            node scripts/sign-release.mjs artifacts/hyperion-linux-release-${{ matrix.runtime }}.json
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neptune-release-${{ matrix.runtime }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hyperion-release-${{ matrix.runtime }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             artifacts/*.tar.gz
             artifacts/*.sha256
@@ -149,9 +149,9 @@ jobs:
         id: release
         shell: pwsh
         run: |
-          $version = $env:GITHUB_REF_NAME.Replace('neptune-v', '')
-          if ($env:GITHUB_REF_NAME -ne "neptune-v$version" -or $version -notmatch '^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$') {
-            throw 'Invalid Neptune release tag.'
+          $version = $env:GITHUB_REF_NAME.Replace('hyperion-v', '')
+          if ($env:GITHUB_REF_NAME -ne "hyperion-v$version" -or $version -notmatch '^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$') {
+            throw 'Invalid Hyperion release tag.'
           }
           [xml]$props = Get-Content Directory.Build.props
           if ($props.Project.PropertyGroup.VersionPrefix -ne $version) { throw 'Tag version does not match VersionPrefix.' }
@@ -162,21 +162,21 @@ jobs:
         shell: pwsh
         run: |
           $version = '${{ steps.release.outputs.version }}'
-          dotnet publish src/Neptune.Windows/Neptune.Windows.csproj -c Release -r win-x64 --self-contained true `
+          dotnet publish src/Hyperion.Windows/Hyperion.Windows.csproj -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:Version=$version -o artifacts/win-x64
-          if (!(Test-Path artifacts/win-x64/Neptune.Windows.exe)) { throw 'Windows executable was not published.' }
-          node scripts/sign-release.mjs --export-public-key artifacts/win-x64/release-trust/neptune.pem
+          if (!(Test-Path artifacts/win-x64/Hyperion.Windows.exe)) { throw 'Windows executable was not published.' }
+          node scripts/sign-release.mjs --export-public-key artifacts/win-x64/release-trust/hyperion.pem
           if ($LASTEXITCODE -ne 0) { throw 'Release trust key could not be exported.' }
-          Copy-Item artifacts/win-x64/release-trust/neptune.pem artifacts/neptune.pem
+          Copy-Item artifacts/win-x64/release-trust/hyperion.pem artifacts/hyperion.pem
           # Fail closed until native install, installed update/migration and signing are accepted.
           ./scripts/build-windows-packages.ps1 -PayloadDirectory artifacts/win-x64 -OutputDirectory artifacts/windows-packages `
             -Version $version -SourceRevision $env:GITHUB_SHA -Repository $env:GITHUB_REPOSITORY -ForRelease
-          Get-ChildItem artifacts/windows-packages/neptune-* -File | Copy-Item -Destination artifacts
-          node scripts/sign-release.mjs artifacts/neptune-windows-release.json artifacts/neptune-windows-bundle.json
+          Get-ChildItem artifacts/windows-packages/hyperion-* -File | Copy-Item -Destination artifacts
+          node scripts/sign-release.mjs artifacts/hyperion-windows-release.json artifacts/hyperion-windows-bundle.json
           if ($LASTEXITCODE -ne 0) { throw 'Windows release manifests could not be signed.' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neptune-release-win-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hyperion-release-win-x64-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             artifacts/*.zip
             artifacts/*.msi
@@ -199,10 +199,10 @@ jobs:
           node-version: "24"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: neptune-policy-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hyperion-policy-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: neptune-release-*-${{ github.run_id }}-${{ github.run_attempt }}
+          pattern: hyperion-release-*-${{ github.run_id }}-${{ github.run_attempt }}
           path: release
           merge-multiple: true
       - name: Require a pinned Updater with host dependency support
@@ -217,7 +217,7 @@ jobs:
           printf '%s  %s\n' "$(cat .release/updater.sha256)" "updater-input/updater-${updater_version}-install.tar.gz" | sha256sum -c -
           tar -xzf "updater-input/updater-${updater_version}-install.tar.gz" -C updater-input
           updater-input/updater/updater-linux-amd64 host capabilities | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("schema")=="exocortex.updater.host-dependencies.v1" and d.get("api_version")==1'
-          python3 scripts/build-host-bootstrap.py neptune "${GITHUB_REF_NAME#neptune-v}" release/neptune.pem release/bootstrap.sh
+          python3 scripts/build-host-bootstrap.py hyperion "${GITHUB_REF_NAME#hyperion-v}" release/hyperion.pem release/bootstrap.sh
           sh -n release/bootstrap.sh
       - name: Verify unified release set
         run: python3 scripts/verify-unified-release.py release
@@ -230,8 +230,8 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             test "$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '[.isDraft,.isPrerelease] | join(",")')" = "false,true"
           else
-            python3 scripts/verify-published-release.py --asset-names > "$RUNNER_TEMP/neptune-assets.txt"
-            mapfile -t names < "$RUNNER_TEMP/neptune-assets.txt"
+            python3 scripts/verify-published-release.py --asset-names > "$RUNNER_TEMP/hyperion-assets.txt"
+            mapfile -t names < "$RUNNER_TEMP/hyperion-assets.txt"
             assets=()
             for name in "${names[@]}"; do assets+=("release/$name"); done
             gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
@@ -264,7 +264,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neptune-final-qualification-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hyperion-final-qualification-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .release-evidence/
             known-problems-report.json

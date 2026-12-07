@@ -23,7 +23,7 @@ def ico_sizes(path: Path) -> set[tuple[int, int]]:
     data = path.read_bytes()
     reserved, image_type, count = struct.unpack("<HHH", data[:6])
     if reserved != 0 or image_type != 1 or count == 0:
-        raise AssertionError("neptune.ico has an invalid directory")
+        raise AssertionError("hyperion.ico has an invalid directory")
     sizes: set[tuple[int, int]] = set()
     for index in range(count):
         offset = 6 + index * 16
@@ -33,14 +33,14 @@ def ico_sizes(path: Path) -> set[tuple[int, int]]:
         width = width or 256
         height = height or 256
         if reserved != 0 or bits != 32 or image_offset + length > len(data):
-            raise AssertionError(f"neptune.ico entry {index} is invalid")
+            raise AssertionError(f"hyperion.ico entry {index} is invalid")
         sizes.add((width, height))
     return sizes
 
 
 def main() -> None:
     expected_pngs = {
-        ROOT / "assets" / "windows" / "neptune-master.png": (1024, 1024),
+        ROOT / "assets" / "windows" / "hyperion-master.png": (1024, 1024),
         ASSETS / "Square44x44Logo.png": (44, 44),
         ASSETS / "Square150x150Logo.png": (150, 150),
         ASSETS / "StoreLogo.png": (50, 50),
@@ -56,9 +56,9 @@ def main() -> None:
             raise AssertionError(f"{path.relative_to(ROOT)} is {actual}, expected {expected}")
 
     expected_ico = {(size, size) for size in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)}
-    actual_ico = ico_sizes(ROOT / "assets" / "windows" / "neptune.ico")
+    actual_ico = ico_sizes(ROOT / "assets" / "windows" / "hyperion.ico")
     if actual_ico != expected_ico:
-        raise AssertionError(f"neptune.ico sizes are {sorted(actual_ico)}, expected {sorted(expected_ico)}")
+        raise AssertionError(f"hyperion.ico sizes are {sorted(actual_ico)}, expected {sorted(expected_ico)}")
 
     print(f"Validated {len(expected_pngs)} PNG assets and {len(actual_ico)} ICO sizes.")
 
