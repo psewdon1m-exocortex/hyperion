@@ -42,7 +42,7 @@ jobs:
       - name: Validate packaging scripts
         run: |
           sh -n packaging/linux/install.sh
-          grep -Fx 'RuntimeDirectoryPreserve=yes' packaging/linux/hyperion.service
+          grep -Fx 'RuntimeDirectoryPreserve=yes' packaging/linux/neptune.service
           python3 scripts/test-windows-icons.py
       - name: Resolve explicitly supported release targets
         run: |
