@@ -211,12 +211,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          updater_version="$(cat .release/updater.version)"
+          updater_version="$(cat .release/servitor.version)"
           mkdir -p updater-input
           servitor_tag="$(tr -d '[:space:]' < .release/servitor.tag)"
           [[ "$servitor_tag" == "servitor-v$updater_version" || "$servitor_tag" == "updater-v$updater_version" ]]
           gh release download "$servitor_tag" --repo psewdon1m-exocortex/servitor --dir updater-input --pattern "updater-${updater_version}-install.tar.gz"
-          printf '%s  %s\n' "$(cat .release/updater.sha256)" "updater-input/updater-${updater_version}-install.tar.gz" | sha256sum -c -
+          printf '%s  %s\n' "$(cat .release/servitor.sha256)" "updater-input/updater-${updater_version}-install.tar.gz" | sha256sum -c -
           tar -xzf "updater-input/updater-${updater_version}-install.tar.gz" -C updater-input
           updater-input/updater/updater-linux-amd64 host capabilities | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("schema")=="exocortex.updater.host-dependencies.v1" and d.get("api_version")==1'
           python3 scripts/build-host-bootstrap.py hyperion "${GITHUB_REF_NAME#hyperion-v}" release/hyperion.pem release/bootstrap.sh
