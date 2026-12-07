@@ -192,11 +192,25 @@ internal static partial class WindowsUpdateTransaction
     internal static ProcessStartInfo CreateInstallerStartInfo(string package,bool remove,string target)
     {
         var start=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"msiexec.exe")){UseShellExecute=false,CreateNoWindow=true};
-        start.ArgumentList.Add(remove?"/x":"/i");start.ArgumentList.Add(package);start.ArgumentList.Add("/qn");start.ArgumentList.Add("/norestart");
-        // Rollback removes the newer package (and its registry location) first.
-        // The retained installer must therefore receive the original location.
-        if(!remove)start.ArgumentList.Add("INSTALLDIR="+Path.GetFullPath(target));
+        // msiexec parses PROPERTY="value", not "PROPERTY=value". ArgumentList
+        // quotes the whole property when its value contains spaces, causing
+        // error1639 for both update and rollback. No shell is involved here.
+        start.Arguments=(remove?"/x ":"/i ")+InstallerPath(package)+" /qn /norestart";
+        // Rollback must retain the original location after removing the newer
+        // package and its registration. Validate before starting any installer.
+        if(!remove)start.Arguments+=" INSTALLDIR="+InstallerPath(target,directory:true);
         return start;
+    }
+    private static string InstallerPath(string path,bool directory=false)
+    {
+        if(path.IndexOfAny(['"','\r','\n','\0'])>=0)throw new InvalidDataException("Invalid Windows Installer path.");
+        path=Path.GetFullPath(path);
+        if(directory)
+        {
+            path=Path.TrimEndingDirectorySeparator(path);
+            if(Path.EndsInDirectorySeparator(path))path+=".";
+        }
+        return "\""+path+"\"";
     }
     private static void RunInstaller(string package,bool remove,string target)
     {

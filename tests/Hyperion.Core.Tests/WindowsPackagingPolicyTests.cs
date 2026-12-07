@@ -14,10 +14,19 @@ public sealed class WindowsPackagingPolicyTests
         var package=Path.Combine(Path.GetTempPath(),"retained package.msi");
         var start=WindowsUpdateTransaction.CreateInstallerStartInfo(package,remove,target);
         Assert.False(start.UseShellExecute);
-        Assert.Equal(remove?"/x":"/i",start.ArgumentList[0]);
-        Assert.Equal(package,start.ArgumentList[1]);
-        if(remove)Assert.DoesNotContain(start.ArgumentList,a=>a.StartsWith("INSTALLDIR=",StringComparison.Ordinal));
-        else Assert.Equal("INSTALLDIR="+Path.GetFullPath(target),Assert.Single(start.ArgumentList,a=>a.StartsWith("INSTALLDIR=",StringComparison.Ordinal)));
+        Assert.Empty(start.ArgumentList);
+        var expected=(remove?"/x ":"/i ")+"\""+Path.GetFullPath(package)+"\" /qn /norestart";
+        if(!remove)expected+=" INSTALLDIR=\""+Path.GetFullPath(target)+"\"";
+        Assert.Equal(expected,start.Arguments);
+    }
+    [Theory]
+    [InlineData("bad\"path")]
+    [InlineData("bad\rpath")]
+    [InlineData("bad\npath")]
+    public void InvalidInstallerPathsCannotBecomeAdditionalProperties(string path)
+    {
+        Assert.Throws<InvalidDataException>(()=>WindowsUpdateTransaction.CreateInstallerStartInfo(path,false,Application));
+        Assert.Throws<InvalidDataException>(()=>WindowsUpdateTransaction.CreateInstallerStartInfo("package.msi",false,path));
     }
     private static string Application => Path.Combine(Path.GetTempPath(), "neptune-packaging-policy", "installed");
 

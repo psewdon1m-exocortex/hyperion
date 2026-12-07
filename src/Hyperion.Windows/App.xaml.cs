@@ -51,6 +51,7 @@ public partial class App : System.Windows.Application
         {
             if(!e.Args.Contains("--update-health",StringComparer.Ordinal))
             {
+                WindowsBridgeHealth.RequireReadyInstallationForMigrationAt(AppContext.BaseDirectory);
                 WindowsBridgeHealth.RequireLegacyWritersClosed();
                 await WindowsProfileMigration.EnsureAtAsync(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),WindowsBridgeHealth.ValidateCanonicalCloneAsync);
                 WindowsLegacyIntegrationMigration.Apply(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),AppContext.BaseDirectory);

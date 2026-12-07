@@ -1,5 +1,14 @@
 # Hyperion profile migration and update contract
 
+Neptune0.2.5's immutable MSI helper passes a path with spaces as a quoted whole
+property instead of `INSTALLDIR="value"`; Windows Installer returns1639 for both
+apply and restoration. Use the verified signed MSI directly for these old
+installations, retaining the existing directory and backing up all profiles.
+Do not repeatedly retry the old in-app helper or delete a pending recovery journal.
+Hyperion's helper fixes the property quoting. An unfinished old binary transaction
+or retained recovery-helper directory blocks profile migration until reviewed
+recovery is complete; this historical failure is not recorded as PASS.
+
 The supported source is the real signed Neptune0.2.5 bridge. New product,
 executable and manifests are Hyperion Windows / Hyperion.Windows.exe /
 hyperion-windows*.json with the unchanged publisher identity and MSI UpgradeCode.

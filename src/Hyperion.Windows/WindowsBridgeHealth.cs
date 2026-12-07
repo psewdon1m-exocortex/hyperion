@@ -7,6 +7,25 @@ namespace Hyperion.Windows;
 
 internal static class WindowsBridgeHealth
 {
+    internal static void RequireReadyInstallationForMigrationAt(string installation)
+    {
+        installation=Path.TrimEndingDirectorySeparator(Path.GetFullPath(installation));
+        WindowsGuardedCapabilities.RequirePlainAncestors(installation);
+        if(File.Exists(Path.Combine(installation,"update-recovery-target.json")))
+            throw new InvalidOperationException("A retained update helper cannot migrate profiles. Complete recovery before starting the installed application.");
+        var path=installation+".neptune-update.json";
+        if(!File.Exists(path))return;
+        WindowsGuardedCapabilities.RequirePlainAncestors(path);
+        using var input=File.OpenRead(path);
+        if(input.Length>64*1024)throw new InvalidDataException("Legacy update journal exceeds limit.");
+        using var document=JsonDocument.Parse(input);var root=document.RootElement;
+        if(root.GetProperty("Schema").GetString()!="neptune.windows-update.v1" ||
+            !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.GetProperty("Target").GetString()!)),installation,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Legacy update journal identity differs from this installation.");
+        if(root.GetProperty("Phase").GetString() is not("healthy" or "rolled-back"))
+            throw new InvalidOperationException("The Neptune update is unfinished. Preserve its previous payload and recovery journal; complete reviewed recovery before migrating profiles.");
+    }
+
     internal static void RequireLegacyWritersClosed()
     {
         if(!OperatingSystem.IsWindows()) return;
