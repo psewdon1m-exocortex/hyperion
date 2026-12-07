@@ -232,7 +232,10 @@ internal static partial class WindowsProfileCommands
     {
         path=Path.GetFullPath(path);Directory.CreateDirectory(Path.GetDirectoryName(path)!);WindowsGuardedCapabilities.RequirePlainAncestors(path);
         var temp=path+"."+Guid.NewGuid().ToString("N")+".partial";
-        try{await using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){await JsonSerializer.SerializeAsync(file,value,cancellationToken:ct);file.Flush(true);}File.Move(temp,path,true);}
+        // Migration/update paths also call this durable primitive synchronously
+        // from WPF startup. Neither serialization continuation nor disposal may
+        // require that blocked UI context. Keep flush-to-disk before rename.
+        try{using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){await JsonSerializer.SerializeAsync(file,value,cancellationToken:ct).ConfigureAwait(false);file.Flush(true);}File.Move(temp,path,true);}
         finally{if(File.Exists(temp))File.Delete(temp);}
     }
 }
