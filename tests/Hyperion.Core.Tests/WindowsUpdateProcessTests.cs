@@ -29,6 +29,21 @@ public sealed class WindowsUpdateProcessTests
     }
 
     [Fact]
+    public void OfflineHealthRequiresTheExpectedExecutableVersion()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows executable metadata"); return; }
+        var executable = Environment.ProcessPath!;
+        var metadata = FileVersionInfo.GetVersionInfo(executable);
+        var running = new Version(metadata.FileMajorPart, metadata.FileMinorPart, metadata.FileBuildPart);
+        WindowsUpdateTransaction.RequireCandidateVersion(executable, running.ToString());
+
+        var selectedRelease = new Version(running.Major, running.Minor, running.Build + 1);
+        var failure = Assert.Throws<InvalidDataException>(() =>
+            WindowsUpdateTransaction.RequireCandidateVersion(executable, selectedRelease.ToString()));
+        Assert.Contains($"Expected {selectedRelease}.", failure.Message);
+    }
+
+    [Fact]
     public void InvalidProcessIdentityIsNotSilentlyIgnored()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows process inventory"); return; }

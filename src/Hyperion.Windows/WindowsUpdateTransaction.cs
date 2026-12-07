@@ -220,12 +220,21 @@ internal static partial class WindowsUpdateTransaction
     }
     internal static void RequireHash(string path,string expected)
     {WindowsGuardedCapabilities.RequirePlainAncestors(path);using var file=File.OpenRead(path);if(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(file))!=expected)throw new InvalidDataException("Staged package digest changed.");}
+    internal static void RequireCandidateVersion(string executable, string expectedVersion)
+    {
+        var metadata = FileVersionInfo.GetVersionInfo(executable);
+        var actual = new Version(metadata.FileMajorPart, metadata.FileMinorPart, metadata.FileBuildPart);
+        if (!Version.TryParse(expectedVersion, out var expected) || actual != expected)
+            throw new InvalidDataException($"The installed executable is {actual}. Expected {expectedVersion}.");
+    }
+
     private static void RequireHealthy(WindowsUpdateJournal journal,bool relaunch=true)
     {
         var health=JournalPath(journal.Target)+".health-"+journal.HealthToken;
         WindowsGuardedCapabilities.RequirePlainAncestors(health);
         if(File.Exists(health))File.Delete(health);
         var start=UpdateApplyMode.CreateRelaunchStartInfo(journal.Target,journal.Profile,journal.Installer?.Executable??"Hyperion.Windows.exe");
+        if(journal.Installer is { } candidate)RequireCandidateVersion(start.FileName,candidate.Version);
         start.ArgumentList.Add("--update-health");start.ArgumentList.Add(journal.HealthToken);
         if(journal.Schema=="neptune.windows-update.v1")
         {start.ArgumentList.Add("--update-origin");start.ArgumentList.Add(journal.Target);}
@@ -248,6 +257,8 @@ internal static partial class WindowsUpdateTransaction
         var target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));var path=JournalPath(target);
         var journal=JsonSerializer.Deserialize<WindowsUpdateJournal>(await File.ReadAllTextAsync(path))??throw new InvalidDataException("Update journal missing.");
         Validate(journal,target);if(journal.HealthToken!=token||journal.Profile!=profile.ProfileId||journal.Phase!="installed")throw new InvalidDataException("Unexpected update health identity.");
+        if(journal.Installer is { } candidate)RequireCandidateVersion(
+            Environment.ProcessPath ?? throw new InvalidOperationException("The running update executable is unavailable."),candidate.Version);
         // Read-only: no new writer/migration before binary rollback is possible.
         await WindowsProfileCommands.ValidateCompatibilityAsync(profile);
         var profiles=Path.GetDirectoryName(profile.StateDirectory)!;var count=0;
