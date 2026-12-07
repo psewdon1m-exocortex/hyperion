@@ -23,7 +23,7 @@ internal static class WindowsBridgeHealth
             !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.GetProperty("Target").GetString()!)),installation,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Legacy update journal identity differs from this installation.");
         if(root.GetProperty("Phase").GetString() is not("healthy" or "rolled-back"))
-            throw new InvalidOperationException("The Neptune update is unfinished. Preserve its previous payload and recovery journal; complete reviewed recovery before migrating profiles.");
+            throw new InvalidOperationException("The previous client update is unfinished. Preserve its payload and recovery journal, then complete reviewed recovery before migrating profiles.");
     }
 
     internal static void RequireLegacyWritersClosed()
@@ -34,7 +34,7 @@ internal static class WindowsBridgeHealth
         {
             var pids=OwnedLegacyProcesses();if(pids.Count==0)return;
             if(deadline.Elapsed>TimeSpan.FromSeconds(15))
-                throw new IOException("Close installed, portable and development Neptune profiles for this Windows account before migrating to Hyperion. No process was terminated.");
+                throw new IOException("Close every installed, portable and development instance of the previous client for this Windows account before migrating to Hyperion.");
             foreach(var pid in pids)
             {
                 try{using var process=Process.GetProcessById(pid);process.WaitForExit(100);}

@@ -17,7 +17,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Image Source="hyperion.png" Width="52" Height="52" Stretch="UniformToFill" HorizontalAlignment="Left" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
-                    <TextBlock Text="neptune" FontFamily="{DynamicResource DisplayFont}" FontSize="30" FontWeight="Bold" LineHeight="32" Foreground="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" FontFamily="{DynamicResource DisplayFont}" FontSize="30" FontWeight="Bold" LineHeight="32" Foreground="{DynamicResource AccentBrush}" />
                     <TextBlock x:Name="ProfileLabel" FontSize="10" Foreground="{DynamicResource White80Brush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">

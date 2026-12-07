@@ -1,5 +1,11 @@
 # Hyperion
 
+Windows client for synchronizing selected folders through Saturn.
+
+**Exocortex status** · Production core
+
+[Documentation](docs/README.md) · [Releases](https://github.com/psewdon1m-exocortex/hyperion/releases)
+
 Hyperion is the Windows synchronization client for Saturn, formerly Neptune.
 Version **0.3.0** is the accepted second migration stage and the
 [current stable release](https://github.com/psewdon1m-exocortex/hyperion/releases/tag/hyperion-v0.3.0).

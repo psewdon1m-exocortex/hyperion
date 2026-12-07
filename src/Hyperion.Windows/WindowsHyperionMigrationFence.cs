@@ -18,7 +18,7 @@ internal static class WindowsHyperionMigrationFence
         try { _ = File.GetAttributes(marker); }
         catch (FileNotFoundException) { return; }
         catch (DirectoryNotFoundException) { return; }
-        throw new InvalidOperationException("Hyperion migration has claimed these profiles. Old Neptune access is blocked; use Hyperion recovery and do not remove the migration marker.");
+        throw new InvalidOperationException("Hyperion migration has claimed these profiles. Use Hyperion recovery and keep the migration marker in place.");
     }
 
     internal static FileStream EnterLegacyAccessAt(string root)

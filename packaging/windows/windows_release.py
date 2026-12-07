@@ -133,7 +133,7 @@ def author_msi(payload, inventory, destination):
     legacy_upgrade=element(package,"Upgrade",Id=UPGRADE_CODE)
     element(legacy_upgrade,"UpgradeVersion",Minimum="0.0.0",Maximum="0.2.5",IncludeMinimum="yes",IncludeMaximum="no",OnlyDetect="yes",Property="HYPERION_UNSUPPORTED_LEGACY")
     element(package,"Launch",Condition="Installed OR NOT HYPERION_UNSUPPORTED_LEGACY",
-            Message="Update this installation to Neptune0.2.5 before migrating to Hyperion. Existing profiles and settings are retained.")
+            Message="Install the 0.2.5 transition release before migrating to Hyperion. The transition preserves this installation's profiles and settings.")
     # Keep the old product registered until the new installation script has
     # succeeded. Early removal can restore files yet fail to restore per-user
     # installer registration during rollback. Late removal remains inside the
