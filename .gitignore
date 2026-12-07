@@ -3,6 +3,7 @@ artifacts/
 !.release/known-problems-policy.json
 !.release/known-problems-supplement.json
 !.release/updater.version
+!.release/servitor.tag
 !.release/updater.sha256
 !.release/updater-bootstrap.sha256
 .release-evidence/
