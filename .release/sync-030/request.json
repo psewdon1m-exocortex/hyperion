@@ -1,0 +1,115 @@
+{
+  "schema": "exocortex.hyperion.wizard-release-admission.v1",
+  "repository": "psewdon1m-exocortex/hyperion",
+  "branch": "refs/heads/codex/hyperion030-qualified-publication",
+  "version": "0.3.0",
+  "sourceRevision": "8b4800e34600963664fc91859d45450d6aacadae",
+  "requiredCI": {
+    "runId": 47841742024,
+    "attempt": 1
+  },
+  "expectedKeyId": "dbd1ce8bd7d1074c8c5e896cad42571e99a71752be967518f771d42f48296c1b",
+  "expectedPublicPEMSHA256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+  "metadataFiles": [
+    {
+      "name": "hyperion-windows-release.json",
+      "bytes": 449,
+      "sha256": "1a9ef3d9a3d19afd84b841e09d5abf2113e9a9edc9f9aa8e07a98a8965bbcc7a"
+    },
+    {
+      "name": "hyperion-windows-bundle.json",
+      "bytes": 2063,
+      "sha256": "a5dc3c43e83b1f9abf350f035a17349fe772406117b0982ecf7968bc48d763a6"
+    },
+    {
+      "name": "hyperion-windows-payload.json",
+      "bytes": 1541,
+      "sha256": "561854ecfc4a339439dee173ec17dd87f52b17d2567dd50cfa56bd6960138874"
+    },
+    {
+      "name": "hyperion-windows-package-evidence.json",
+      "bytes": 11039,
+      "sha256": "e242c5b3a06ad11f570c88ee748ef6f397e3bcc13805537c2dc6b309db22d945"
+    },
+    {
+      "name": "native-admission.json",
+      "bytes": 8610,
+      "sha256": "3242254ed836ca190477ec13efaf0e5934d8c90e56c1a395579144426ffd8584"
+    },
+    {
+      "name": "gui-admission.json",
+      "bytes": 2084,
+      "sha256": "d031ddf4f1e787a9636640e11828d8a42dcd2b2ddaea38984bc01a8c588c4aa2"
+    },
+    {
+      "name": "windows-ci-accounting.json",
+      "bytes": 3926,
+      "sha256": "ea03e404e8efef821fc19927acc31324fe528210fd001dd5145e2b6ecb5ea4ad"
+    }
+  ],
+  "toolFiles": [],
+  "allowedMetadataDelta": [
+    ".github/workflows/hyperion030-publication.yml",
+    ".release/sync-030/gui-admission.json",
+    ".release/sync-030/hyperion-windows-bundle.json",
+    ".release/sync-030/hyperion-windows-package-evidence.json",
+    ".release/sync-030/hyperion-windows-payload.json",
+    ".release/sync-030/hyperion-windows-release.json",
+    ".release/sync-030/native-admission.json",
+    ".release/sync-030/request.json",
+    ".release/sync-030/windows-ci-accounting.json"
+  ],
+  "manifestsToSign": [
+    "hyperion-windows-release.json",
+    "hyperion-windows-bundle.json"
+  ],
+  "assetPins": [
+    {
+      "name": "hyperion.pem",
+      "bytes": 625,
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    },
+    {
+      "name": "hyperion-windows-0.3.0-win-x64.zip",
+      "bytes": 83622630,
+      "sha256": "aa36e65d81bb70cf6d378bebd54113dad3f5835bb83c946da874dce2fca43f0a"
+    },
+    {
+      "name": "hyperion-windows-0.3.0-win-x64.zip.sha256",
+      "bytes": 102,
+      "sha256": "6d6d3467d8e2df7dc4202b301689bdec790510fdda986eafdf5d1b6b35ffb1e5"
+    },
+    {
+      "name": "hyperion-windows-release.json",
+      "bytes": 449,
+      "sha256": "1a9ef3d9a3d19afd84b841e09d5abf2113e9a9edc9f9aa8e07a98a8965bbcc7a"
+    },
+    {
+      "name": "hyperion-windows-0.3.0-win-x64.msi",
+      "bytes": 66027520,
+      "sha256": "2a5e0e482aac9e915f81b24f68e2194068623061c73294bc6e757ec885213062"
+    },
+    {
+      "name": "hyperion-windows-0.3.0-win-x64.msi.sha256",
+      "bytes": 102,
+      "sha256": "3f88d0517e60e34c7846224a117dff4e988de35e5bba81ac7d94225c7f3fe936"
+    },
+    {
+      "name": "hyperion-windows-bundle.json",
+      "bytes": 2063,
+      "sha256": "a5dc3c43e83b1f9abf350f035a17349fe772406117b0982ecf7968bc48d763a6"
+    },
+    {
+      "name": "hyperion-windows-payload.json",
+      "bytes": 1541,
+      "sha256": "561854ecfc4a339439dee173ec17dd87f52b17d2567dd50cfa56bd6960138874"
+    },
+    {
+      "name": "hyperion-windows-package-evidence.json",
+      "bytes": 11039,
+      "sha256": "e242c5b3a06ad11f570c88ee748ef6f397e3bcc13805537c2dc6b309db22d945"
+    }
+  ],
+  "marker": "hyperion-stage2-0.3.0-8b4800e",
+  "releaseBody": "Hyperion 0.3.0 completes the Windows product rename from Neptune. Application, executable, assemblies, installer, shortcuts, tray, autostart and active documentation now use Hyperion. The same GitHub repository retains its history, historical Neptune releases and publisher identity. Linux host backup remains with Servitor; this release contains Windows MSI and portable ZIP only.\n\nUpgrade requires Neptune 0.2.5. At first launch Hyperion takes an exclusive migration lease, retains the original Neptune profile tree and an independent verified backup, stages all profiles and commits the canonical Hyperion tree with a durable migration journal. Original credentials, preferences, unknown files, pending upload receipts and source/device/root identities are preserved. A permanent fence prevents the old bridge from reopening the migrated graph. Interrupted work resumes or refuses safely; automatic binary downgrade after profile migration is not supported. Retained originals are recovery data, not a live second client.\n\nMigration also preserves legacy spool references without rewriting stored upload authority, and moves only owned autostart registrations. Unrelated/development startup entries are retained. An unfinished previous binary update is refused before migration. A completed startup migration remains historical and does not block a later qualified portable/reinstall launch from another directory.\n\nThe real migration exercise exposed a WPF startup deadlock in durable JSON persistence. Writes no longer capture the UI synchronization context; flush-to-disk and atomic rename guarantees remain. The Hyperion MSI update helper also quotes property values correctly for installation paths containing spaces. The already-published Neptune 0.2.5 helper cannot be retroactively changed: for its custom installation paths containing spaces, use the verified manual MSI route. A failed historical automatic attempt remains recorded as FAIL.\n\nRuntime source `8b4800e34600963664fc91859d45450d6aacadae`; exact full main CI: https://github.com/psewdon1m-exocortex/hyperion/actions/runs/47841742024. Windows results are 1,893 Core and 35 WPF PASS. Nine existing archival NotExecuted cases remain separate; no skipped case is promoted to PASS. Actual signed genuine025-to030 migration preserved all three original valid-client profiles and their DPAPI/IDs/spools/UNKNOWN. MSI lifecycle17, controlled after-FileCopy rollback7 and actual signed portable update/health1 passed. Three current Light UI screens were independently observed; the owner explicitly accepted the remaining UI for this release. Dark/DPI/tray/Settings/Activity interactions and the product Quit button are not claimed as independently tested. Exact singular Restart Manager flags0 drained the tray process without force. Precise evidence scopes and limitations are included in the package evidence.\n\nBoth publisher manifests retain the DBD1 RSA key. PE/MSI use existing self-signed Authenticode certificate `ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B` with RFC3161 timestamps. Default trust and tamper refusal are checked in the previously approved isolated standard account with no new Root import. Public CA and SmartScreen approval are not claimed.\n\nEleven immutable payload/metadata/key/signature assets plus the same-run final qualification report are required. Stable/latest follows anonymous byte verification and final policy acceptance. This release does not itself update production Kernel, Saturn or Register.\n\nPublication marker: hyperion-stage2-0.3.0-8b4800e.\n"
+}

@@ -1,0 +1,41 @@
+{
+  "status": "PASS",
+  "execution": "PASS",
+  "version": "0.3.0",
+  "bound_runtime_commit": "8b4800e34600963664fc91859d45450d6aacadae",
+  "source_tree": "b2ed9d4d9d97fc8159b714fd8515a5c5a3ca7a80",
+  "executable_sha256": "e0ca61eae27a3346298af11a3b4bbf67117cd175ed5eb297dcdaf734941aba05",
+  "gui_pass_claimed": true,
+  "independent_gui_execution_claimed": true,
+  "scope": "Only the three listed current signed UI observations were independently executed; owner explicitly accepted the remainder for this release.",
+  "cases": [
+    {
+      "check": "folders-original-path-paused-light-canonical-brand",
+      "status": "PASS",
+      "method": "Actual current signed Windows UI observed with Computer Use",
+      "at": "2026-12-07T16:08:43.901Z"
+    },
+    {
+      "check": "canonical-exclusions-dialog-file-folder-controls-no-edit",
+      "status": "PASS",
+      "method": "Actual current signed Windows UI observed with Computer Use",
+      "at": "2026-12-07T16:08:50.553Z"
+    },
+    {
+      "check": "overview-current-signed030-original-light-syncdisabled",
+      "status": "PASS",
+      "method": "Actual current signed Windows UI observed with Computer Use",
+      "at": "2026-12-07T16:09:39.918Z"
+    }
+  ],
+  "owner_waiver_inherited": false,
+  "current_owner_acceptance": {
+    "quote": "если ты сейчас используешь computer use для проверки интерфейса - считай его пройденным ,утверждаю, все ок",
+    "scope": "Current Hyperion0.3.0 UI; remainder accepted by owner, not independently executed"
+  },
+  "limitations": [
+    "Light Overview/Folders/Exclusions were observed; remaining UI, Dark-theme interactions, exhaustive DPI, tray interactions and Settings/Activity were accepted by owner, not independently executed in this session.",
+    "Owner closed the window; the remaining tray process was drained with exact singular Windows Restart Manager flags0. No product Quit-button PASS claimed."
+  ],
+  "private_evidence_sha256": "915171fbe2bf6900008100d09c55d5fa52bf37e60a83ab77623e10c57432ccef"
+}

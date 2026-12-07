@@ -1,0 +1,53 @@
+{
+  "compatibility": {
+    "client_evolution_max": 1,
+    "installed_update": "msi-transaction-health-v1",
+    "local_cycle_max": 7,
+    "local_source_max": 2,
+    "portable_update": "staged-swap-health-v1",
+    "profile_migration": "copy-verify-atomic-relocate-retain-originals-v1",
+    "sync_protocol_max": 1,
+    "sync_protocol_min": 1
+  },
+  "package_evidence": {
+    "artifact": "hyperion-windows-package-evidence.json",
+    "sha256": "e242c5b3a06ad11f570c88ee748ef6f397e3bcc13805537c2dc6b309db22d945"
+  },
+  "payload_id": "ed6d2974ac6c1c55df407a4bb0dd1493fb62bfa78fc334f56e455b5127a587c9",
+  "payload_manifest": {
+    "artifact": "hyperion-windows-payload.json",
+    "sha256": "561854ecfc4a339439dee173ec17dd87f52b17d2567dd50cfa56bd6960138874"
+  },
+  "product": "hyperion-windows",
+  "protocol_version": 1,
+  "runtime": "win-x64",
+  "schema": "exocortex.hyperion.windows-bundle.v1",
+  "source_revision": "8b4800e34600963664fc91859d45450d6aacadae",
+  "transition": {
+    "canonical_profile_layout": "hyperion-v1",
+    "executable": "Hyperion.Windows.exe",
+    "from_product": "neptune-windows",
+    "health": "legacy-profiles-readonly-v1",
+    "minimum_neptune_version": "0.2.5",
+    "profile_layout": "neptune-v1",
+    "schema": "exocortex.neptune-hyperion.transition.v1",
+    "target_layout": "retain-install-directory"
+  },
+  "variants": [
+    {
+      "artifact": "hyperion-windows-0.3.0-win-x64.zip",
+      "packaging": "portable-zip",
+      "sha256": "aa36e65d81bb70cf6d378bebd54113dad3f5835bb83c946da874dce2fca43f0a",
+      "size": 83622630,
+      "url": "https://github.com/psewdon1m-exocortex/hyperion/releases/download/hyperion-v0.3.0/hyperion-windows-0.3.0-win-x64.zip"
+    },
+    {
+      "artifact": "hyperion-windows-0.3.0-win-x64.msi",
+      "packaging": "per-user-msi",
+      "sha256": "2a5e0e482aac9e915f81b24f68e2194068623061c73294bc6e757ec885213062",
+      "size": 66027520,
+      "url": "https://github.com/psewdon1m-exocortex/hyperion/releases/download/hyperion-v0.3.0/hyperion-windows-0.3.0-win-x64.msi"
+    }
+  ],
+  "version": "0.3.0"
+}
