@@ -1,9 +1,10 @@
 # Hyperion
 
 Hyperion is the Windows synchronization client for Saturn, formerly Neptune.
-Version **0.3.0** is the second migration stage. This source is a release candidate;
-native, protected publisher and public-release admission are required before it
-is announced as released. See [current readiness](HYPERION_DEPLOYMENT_READINESS.md).
+Version **0.3.0** is the accepted second migration stage and the
+[current stable release](https://github.com/psewdon1m-exocortex/hyperion/releases/tag/hyperion-v0.3.0).
+Its source, signed artifacts, migration checks and acceptance limits are recorded
+in [current readiness](HYPERION_DEPLOYMENT_READINESS.md).
 
 The supported upgrade starts at the genuine **Neptune 0.2.5 bridge**. Kernel
 0.4.1 and Saturn 0.2.20 supply the compatible discovery and wire contracts. Linux
