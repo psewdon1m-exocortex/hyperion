@@ -9,7 +9,7 @@
 - [Neptune 0.2.5: Hyperion transition bridge](./HYPERION_STAGE1.md)
 - [Windows incremental synchronization](./INCREMENTAL_SYNC.md)
 - [Package 3 candidate qualification](./PACKAGE3_QUALIFICATION.md)
-- [Подключение проекта к Hyperion Linux](./PROJECT_INTEGRATION.md)
+- [Резервирование Linux-сервисов через Servitor](./PROJECT_INTEGRATION.md)
 - [Neptune 0.2.4 integration](./RELEASE_024_INTEGRATION.md)
 - [Neptune 0.1.22](./RELEASE_NOTES_0.1.22.md)
 - [Service-owned backup policy](./service-owned-policy.md)
