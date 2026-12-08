@@ -145,7 +145,7 @@ internal static partial class WindowsUpdateTransaction
     private static string ProfileStateFingerprint(int version)
     {
         if(version is not(1 or 2))throw new InvalidDataException("Unknown update profile fingerprint version.");
-        var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Hyperion","profiles");
+        var root=Path.Combine(WindowsProfileLocation.RootAt(WindowsProfileLocation.LocalDataRoot(),"Hyperion"),"profiles");
         return FingerprintTree(root,true,normalizeEmptyWal:version==2);
     }
 

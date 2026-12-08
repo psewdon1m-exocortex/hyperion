@@ -129,7 +129,7 @@ internal static partial class WindowsUpdateTransaction
         target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
         bool Sibling(string value,string suffix)=>string.Equals(value,Path.GetFullPath(value),StringComparison.OrdinalIgnoreCase)&&value.StartsWith(target+suffix,StringComparison.OrdinalIgnoreCase)&&Guid.TryParseExact(value[(target.Length+suffix.Length)..],"N",out _);
         if(journal.Schema!="hyperion.windows-update.v1"||!string.Equals(Path.GetFullPath(journal.Target),Path.GetFullPath(target),StringComparison.OrdinalIgnoreCase)
-            ||WindowsProfileContext.FromArguments(["--profile",journal.Profile]).ProfileId!=journal.Profile
+            ||WindowsProfileContext.NormalizeProfileId(journal.Profile)!=journal.Profile
             ||!Sibling(journal.Previous,".previous-")||!Sibling(journal.Candidate,".candidate-")
             ||journal.RecoveryHelper is not null&&!Sibling(journal.RecoveryHelper,".recovery-")
             ||journal.Phase is not("prepared" or "previous-retained" or "installed" or "rollback-pending" or "healthy" or "rolled-back")
