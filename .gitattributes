@@ -1,1 +1,2 @@
 tests/Hyperion.Core.Tests/TestData/** -text
+tests/Hyperion.Windows.Tests/TestData/*.cer -text

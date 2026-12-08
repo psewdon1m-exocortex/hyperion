@@ -29,8 +29,7 @@ internal static class WindowsLegacyIntegrationMigration
         var changes=new List<Change>();
         foreach(var profile in profiles)
         {
-            var validated=WindowsProfileContext.FromArguments(["--profile",profile]);
-            if(validated.ProfileId!=profile)throw new InvalidDataException("Noncanonical startup profile.");
+            if(WindowsProfileContext.NormalizeProfileId(profile)!=profile)throw new InvalidDataException("Noncanonical startup profile.");
             var oldName=profile=="default"?"Neptune":"Neptune-"+profile;
             if(!entries.TryGetValue(oldName,out var oldValue)||string.IsNullOrEmpty(oldValue))continue;
             var expected=$"\"{Path.Combine(installation,"Neptune.Windows.exe")}\" --profile \"{profile}\" --minimized";
@@ -50,7 +49,7 @@ internal static class WindowsLegacyIntegrationMigration
         if(!OperatingSystem.IsWindows())return;
         var migration=WindowsProfileMigration.CommittedMigrationIdAt(local);
         if(migration is null)return;
-        var path=Path.Combine(Path.GetFullPath(local),"Hyperion.migration","startup.json");
+        var path=Path.Combine(WindowsProfileLocation.ControlAt(Path.GetFullPath(local)),"startup.json");
         WindowsGuardedCapabilities.RequirePlainAncestors(path);
         var lease=path+".lock";WindowsGuardedCapabilities.RequirePlainAncestors(lease);
         using var gate=new FileStream(lease,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);

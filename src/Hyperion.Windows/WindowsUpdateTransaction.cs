@@ -9,7 +9,8 @@ namespace Hyperion.Windows;
 
 internal sealed record WindowsStagedUpdate(string Packaging,string Package,string Sha256,string Version,string? PreviousPackage=null,string? PreviousSha256=null,
     string Product="hyperion-windows",string Executable="Hyperion.Windows.exe",string? PayloadDirectory=null);
-internal sealed record WindowsUpdateJournal(string Schema,string Target,string Previous,string Candidate,string Profile,string HealthToken,string Phase,string Packaging,WindowsStagedUpdate? Installer=null,string? RecoveryHelper=null,string? ProfileStateSha256=null,string? PreviousPayloadSha256=null,int ProfileFingerprintVersion=1);
+internal sealed record WindowsInstallerChoices(bool Autostart,bool DesktopShortcut);
+internal sealed record WindowsUpdateJournal(string Schema,string Target,string Previous,string Candidate,string Profile,string HealthToken,string Phase,string Packaging,WindowsStagedUpdate? Installer=null,string? RecoveryHelper=null,string? ProfileStateSha256=null,string? PreviousPayloadSha256=null,int ProfileFingerprintVersion=1,WindowsInstallerChoices? InstallerChoices=null);
 
 internal static partial class WindowsUpdateTransaction
 {
@@ -100,7 +101,7 @@ internal static partial class WindowsUpdateTransaction
             RequirePreviousPayload(journal,journal.Previous);
             Save(journal with{Phase="rollback-pending"});
             RunInstaller(installer.Package,true,target);
-            RunInstaller(installer.PreviousPackage,false,target);
+            RunInstaller(installer.PreviousPackage,false,target,journal.InstallerChoices);
             if(!WindowsPackagingPolicy.IsInstalled(target))
                 throw new IOException("Windows Installer did not restore registration for the previous installation.");
             RequirePreviousPayload(journal,target);
@@ -129,7 +130,7 @@ internal static partial class WindowsUpdateTransaction
         target=Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
         bool Sibling(string value,string suffix)=>string.Equals(value,Path.GetFullPath(value),StringComparison.OrdinalIgnoreCase)&&value.StartsWith(target+suffix,StringComparison.OrdinalIgnoreCase)&&Guid.TryParseExact(value[(target.Length+suffix.Length)..],"N",out _);
         if(journal.Schema!="hyperion.windows-update.v1"||!string.Equals(Path.GetFullPath(journal.Target),Path.GetFullPath(target),StringComparison.OrdinalIgnoreCase)
-            ||WindowsProfileContext.FromArguments(["--profile",journal.Profile]).ProfileId!=journal.Profile
+            ||WindowsProfileContext.NormalizeProfileId(journal.Profile)!=journal.Profile
             ||!Sibling(journal.Previous,".previous-")||!Sibling(journal.Candidate,".candidate-")
             ||journal.RecoveryHelper is not null&&!Sibling(journal.RecoveryHelper,".recovery-")
             ||journal.Phase is not("prepared" or "previous-retained" or "installed" or "rollback-pending" or "healthy" or "rolled-back")
@@ -189,7 +190,7 @@ internal static partial class WindowsUpdateTransaction
         }
         UnregisterRecovery(journal);gate.Dispose();migrationLease.Dispose();Process.Start(UpdateApplyMode.CreateRelaunchStartInfo(target,profile,update.Executable));
     }
-    internal static ProcessStartInfo CreateInstallerStartInfo(string package,bool remove,string target)
+    internal static ProcessStartInfo CreateInstallerStartInfo(string package,bool remove,string target,WindowsInstallerChoices? choices=null)
     {
         var start=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"msiexec.exe")){UseShellExecute=false,CreateNoWindow=true};
         // msiexec parses PROPERTY="value", not "PROPERTY=value". ArgumentList
@@ -199,6 +200,11 @@ internal static partial class WindowsUpdateTransaction
         // Rollback must retain the original location after removing the newer
         // package and its registration. Validate before starting any installer.
         if(!remove)start.Arguments+=" INSTALLDIR="+InstallerPath(target,directory:true);
+        if(choices is not null)
+        {
+            if(remove)throw new InvalidDataException("Installer choices cannot be applied to package removal.");
+            start.Arguments+=" HYPERION_UI_CHOICES=1 HYPERION_AUTOSTART="+(choices.Autostart?"1":"0")+" HYPERION_DESKTOP_SHORTCUT="+(choices.DesktopShortcut?"1":"0");
+        }
         return start;
     }
     private static string InstallerPath(string path,bool directory=false)
@@ -212,9 +218,9 @@ internal static partial class WindowsUpdateTransaction
         }
         return "\""+path+"\"";
     }
-    private static void RunInstaller(string package,bool remove,string target)
+    private static void RunInstaller(string package,bool remove,string target,WindowsInstallerChoices? choices=null)
     {
-        var start=CreateInstallerStartInfo(package,remove,target);
+        var start=CreateInstallerStartInfo(package,remove,target,choices);
         using var process=Process.Start(start)??throw new IOException("Windows Installer did not start.");process.WaitForExit();
         if(process.ExitCode is not(0 or 3010)&&!(remove&&process.ExitCode is 1605 or 1614))throw new IOException("Windows Installer transaction failed: "+process.ExitCode);
     }

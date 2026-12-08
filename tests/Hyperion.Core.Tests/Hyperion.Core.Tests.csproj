@@ -19,6 +19,7 @@
     <Compile Include="../../src/Hyperion.Windows/WindowsConnection.cs" Link="Windows/WindowsConnection.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsConnectionStore.cs" Link="Windows/WindowsConnectionStore.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsProfileContext.cs" Link="Windows/WindowsProfileContext.cs" />
+    <Compile Include="../../src/Hyperion.Windows/WindowsProfileLocation.cs" Link="Windows/WindowsProfileLocation.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsPreferencesStore.cs" Link="Windows/WindowsPreferencesStore.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.cs" Link="Windows/WindowsSyncService.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsMappingWorkCoordinator.cs" Link="Windows/WindowsMappingWorkCoordinator.cs" />

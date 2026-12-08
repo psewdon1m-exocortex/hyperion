@@ -12,10 +12,11 @@ internal static class WindowsProfileMigration
     internal sealed record Journal(string Schema, string Id, string Source, string Target, string Phase, Inventory Inventory);
     private const string Schema = "exocortex.hyperion.profile-layout-migration.v1";
 
-    internal static string CanonicalRoot(string local) => Path.Combine(Path.GetFullPath(local), "Hyperion");
-    private static string Control(string local) => Path.Combine(Path.GetFullPath(local), "Hyperion.migration");
+    internal static string CanonicalRoot(string local) => WindowsProfileLocation.RootAt(Path.GetFullPath(local),"Hyperion");
+    private static string LegacyRoot(string local)=>WindowsProfileLocation.RootAt(Path.GetFullPath(local),"Neptune");
+    private static string Control(string local) => WindowsProfileLocation.ControlAt(Path.GetFullPath(local));
     private static string Marker(string source) => Path.Combine(source, "profiles", WindowsHyperionMigrationFence.MarkerName);
-    private static string AccessPath(string local) => Path.Combine(Path.GetFullPath(local), ".hyperion-profile-access.lock");
+    private static string AccessPath(string local) => WindowsProfileLocation.AccessAt(Path.GetFullPath(local));
     private static void Plain(string path) => WindowsGuardedCapabilities.RequirePlainAncestors(path);
     private static string Hash(string file)
     {
@@ -102,9 +103,17 @@ internal static class WindowsProfileMigration
         if (new FileInfo(path).Length > 32 * 1024 * 1024) throw new InvalidDataException("Migration journal exceeds bound.");
         var journal = JsonSerializer.Deserialize<Journal>(File.ReadAllText(path)) ?? throw new InvalidDataException("Invalid migration journal.");
         if (journal.Schema != Schema || !Guid.TryParseExact(journal.Id, "N", out _) ||
-            journal.Source != Path.Combine(Path.GetFullPath(local), "Neptune") || journal.Target != CanonicalRoot(local) ||
             journal.Phase is not ("prepared" or "fenced" or "backed-up" or "staged" or "committed"))
             throw new InvalidDataException("Unrecognized migration ownership or phase.");
+        var source=LegacyRoot(local);var target=CanonicalRoot(local);
+        if(journal.Source!=source||journal.Target!=target)
+        {
+            if(!WindowsProfileLocation.QualifiedCommittedAlias(local,journal.Source,journal.Target,journal.Phase))
+                throw new InvalidDataException("Unrecognized migration ownership or phase.");
+            // Preserve the durable journal byte-for-byte. A verified directory
+            // alias only changes how its committed paths are opened for reads.
+            journal=journal with{Source=source,Target=target};
+        }
         foreach (var pathPart in journal.Inventory.Directories.Concat(journal.Inventory.Files.Select(x => x.Path)))
             if (Path.IsPathRooted(pathPart) || pathPart.Split('/', '\\').Any(x => x is "" or "." or "..") || pathPart.Contains(':'))
                 throw new InvalidDataException("Unsafe migration inventory path.");
@@ -122,7 +131,7 @@ internal static class WindowsProfileMigration
     internal static async Task EnsureAtAsync(string local, Func<string, Task> validateReadOnly, Action<string>? checkpoint = null)
     {
         local = Path.GetFullPath(local); Plain(local); Directory.CreateDirectory(local);
-        var original = Path.Combine(local, "Neptune"); var target = CanonicalRoot(local);
+        var original = LegacyRoot(local); var target = CanonicalRoot(local);
         var journal = ReadJournal(local);
         if (journal?.Phase == "committed")
         {
@@ -194,7 +203,7 @@ internal static class WindowsProfileMigration
     internal static FileStream EnterCanonicalAccessAt(string local)
     {
         var journal = ReadJournal(local);
-        if(journal is null&&Directory.Exists(Path.Combine(Path.GetFullPath(local),"Neptune","profiles")))
+        if(journal is null&&Directory.Exists(Path.Combine(LegacyRoot(local),"profiles")))
             throw new IOException("Legacy profiles require the qualified migration before canonical profile access.");
         if (journal is not null) { if (journal.Phase != "committed") throw new IOException("Profile migration is incomplete; resume before opening a writer."); RequireMarker(journal); RequireCommittedProfilePresence(journal); }
         var path = AccessPath(local); Plain(path);
@@ -224,7 +233,7 @@ internal static class WindowsProfileMigration
 
     internal static void RequireLegacyCopyCapacityAt(string local)
     {
-        var original=Path.Combine(Path.GetFullPath(local),"Neptune");
+        var original=LegacyRoot(local);
         if(Directory.Exists(original))RequirePhysicalCapacity(Snapshot(original),CanonicalRoot(local));
     }
     private static void RequirePhysicalCapacity(Inventory inventory,string target)

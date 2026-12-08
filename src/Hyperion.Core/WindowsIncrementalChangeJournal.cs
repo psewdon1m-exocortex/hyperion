@@ -46,6 +46,10 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
                 prior = null;
             }
             if (subscriptionReady is not null) await subscriptionReady(prior is not null, ct);
+            // A bounded admission pass can resume partially retired metadata;
+            // it never clears the durable queue or old gapped subscriptions.
+            for(var batch=0;batch<128;batch++)
+                if((await session.RetireReadOnlyChangeHistoryBatchAsync(ct)).ChangedRows==0)break;
             var anchor = prior is null ? await coordinator.BuildAnchorAsync(session, cancellationToken: ct) : null;
             if (anchor is not null && (anchor.Status != LocalCoherenceStatus.Anchored || anchor.Unresolved != 0))
                 throw new LocalSourceGapException("ReadOnlyNamespaceUncertain", "A fresh native namespace is not yet qualified; full verification remains required.");
@@ -83,7 +87,11 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
             while (true)
             {
                 var page = await _session.ReadChangedPathsAsync(_coherence, _after, _node, ct);
-                if (page.Count == 0) return true;
+                if (page.Count == 0)
+                {
+                    await _session.RetireReadOnlyChangeHistoryBatchAsync(ct);
+                    return true;
+                }
                 if (page.Any(value => value.Directory || value.Path.Length == 0))
                 {
                     // Replaying the same directory observation forever cannot

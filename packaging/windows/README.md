@@ -44,6 +44,85 @@ has exited.
 
 ## Common payload and installer
 
+### Self-signed publisher trust
+
+Windows Authenticode trust and the RSA-signed release manifest are separate
+checks. A self-signed Hyperion publisher must be approved for the Windows user
+who applies MSI updates; a certificate trusted by a test account does not make
+it trusted by another account. An untrusted publisher blocks installation
+before the update transaction and now reports `CERT_E_UNTRUSTEDROOT` together
+with the exact Windows trust code. A valid timestamp does not add publisher
+trust.
+
+The interactive installation wizard offers **Trust the Hyperion publisher for
+updates (this user only)**. This option is unchecked by default and runs only
+after Finish with full UI. It starts the installed, signed Hyperion executable
+with a fixed publisher-setup action before any optional application launch.
+The action validates its own Authenticode signature and the exact pinned
+code-signing certificate, adds only that certificate to CurrentUser/Root, and
+proves default Windows trust in a fresh verification process. Windows can ask
+the user for its standard security confirmation. No command-line setup is
+needed on this path. Cancelling trust leaves the application installed while
+automatic MSI updates remain blocked; reopen Change and select the option to
+retry. Silent install, repair without the choice and uninstall never enroll
+a publisher. Uninstall retains an explicitly approved signing identity which
+may be shared by other Hyperion installations. Windows trust applies to code
+signed by this publisher, not just to one Hyperion version.
+
+Always verify the release manifest and package digest before running setup.
+The enrollment helper checks its own signature, the exact certificate SHA-256,
+current validity and code-signing usage. It never changes the machine root
+store, accepts an arbitrary downloaded certificate or disables WinVerifyTrust.
+Only approve the certificate whose SHA-256 is
+`B664B9E406083372765D9703D1C1E21D0A3B1EB4F6ABBBC2CD99D1F4F16982E5`.
+Its historic Subject `Exocortex Neptune self-signed publisher` is retained to
+keep the signing identity stable. Public CA trust and SmartScreen reputation
+are not claimed. After approval, retry the normal update. Revoked, altered,
+expired or unsigned packages remain failures.
+
+### Profile paths and native history
+
+Hyperion binds guarded state to both the physical directory name returned by
+Windows and its native volume/file/creation identity. Initial legitimate
+AppData redirection is supported without moving or copying a profile. Later
+rename, replacement and reparse ancestors still fail closed.
+
+The first successful desktop startup records the existing physical Hyperion
+root and its native identity in `%USERPROFILE%/.hyperion/profile-location.json`.
+This small locator is outside both AppData and the virtualized HKCU view, so an
+ordinary Explorer/autostart launch uses the same profiles as a packaged
+launcher. Read-only update health and profile commands do not create it. An
+ordinary first launch without a locator discovers one existing canonical root
+in the user's package caches before considering retained legacy sources. It
+refuses multiple canonical roots. Legacy data and migration control directories
+are bound separately because Windows may redirect each AppData leaf differently.
+The locator records their existing native identities rather than assuming they
+are physical siblings.
+
+An
+unavailable/replaced bound root or two distinct visible roots blocks startup
+instead of creating an empty profile or merging trees. The original migration
+journal remains byte-identical; only a committed journal with an exact,
+identity-verified directory alias can be read through that alias. Stored spool
+paths are translated only within the same qualified profile; originals,
+pending operations and UNKNOWN records are not rewritten.
+
+Back up both the locator and the physical data root it identifies, together
+with the separately bound retained legacy and migration recovery directories. A locator is not a data
+backup. Existing packaged-launch data is deliberately retained in its original
+physical directory; moving it out of a launcher's package cache is a separate
+coherent migration, and removing that package must not remove the retained
+Hyperion data. This release does not silently relocate profiles.
+
+The optional legacy change reader limits live namespace/coherence candidates
+per subscription generation. Archived gap generations keep their exact
+cursors and raw/UNKNOWN evidence and continue to count against global byte
+quotas. Bounded maintenance retires only superseded, unpinned metadata of the
+current reader; it does not retire writer graphs or unresolved anchors.
+Exhausted physical/logical quotas or the retained-generation safety limit
+still require explicit attention and a complete byte audit remains required
+after a journal gap.
+
 The per-user installer defaults to `%LOCALAPPDATA%\Programs\Exocortex\Hyperion`
 and offers a directory browser, a Start menu shortcut, an optional desktop
 shortcut, and **Start Hyperion when I sign in to Windows**. Setup can also launch

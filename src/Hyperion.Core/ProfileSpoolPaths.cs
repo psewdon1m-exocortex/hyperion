@@ -21,9 +21,22 @@ public static class ProfileSpoolPaths
         if(Path.GetFileName(legacy)!="Neptune"||Path.GetFileName(canonical)!="Hyperion"||
             !string.Equals(Path.GetDirectoryName(legacy),Path.GetDirectoryName(canonical),Comparison))
             throw new InvalidDataException("Spool compatibility requires the exact sibling legacy/canonical profile roots.");
+        return Register(legacy,canonical);
+    }
+    // Caller has verified the persisted root binding and committed migration.
+    // This translates spool fields only, never namespace or writer authority.
+    public static IDisposable RegisterVerifiedDirectoryAlias(string sourceRoot,string canonicalRoot)
+    {
+        var source=Full(sourceRoot);var canonical=Full(canonicalRoot);
+        if(Path.GetFileName(source) is not("Neptune" or "Hyperion")||Path.GetFileName(canonical)!="Hyperion")
+            throw new InvalidDataException("Unexpected qualified profile directory alias.");
+        return Register(source,canonical);
+    }
+    private static IDisposable Register(string legacy,string canonical)
+    {
         lock(Gate)
         {
-            var existing=Mappings.SingleOrDefault(x=>string.Equals(x.Canonical,canonical,Comparison));
+            var existing=Mappings.SingleOrDefault(x=>string.Equals(x.Canonical,canonical,Comparison)&&string.Equals(x.Legacy,legacy,Comparison));
             if(existing is not null){existing.Readers++;return new Lease(existing);}
             var mapping=new Mapping(legacy,canonical);Mappings.Add(mapping);return new Lease(mapping);
         }

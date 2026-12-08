@@ -110,7 +110,7 @@ internal static class WindowsBridgeHealth
             if(!string.Equals(legacy.StateDirectory,directory,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Unexpected legacy profile location.");
             await WindowsProfileCommands.ValidateCompatibilityAsync(legacy);
         }
-        WindowsProfileMigration.RequireLegacyCopyCapacityAt(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        WindowsProfileMigration.RequireLegacyCopyCapacityAt(WindowsProfileLocation.LocalDataRoot());
         // No migration or profile write is allowed before this receipt. The
         // original helper independently rechecks every legacy profile digest.
         await File.WriteAllTextAsync(path+".health-"+token,token);

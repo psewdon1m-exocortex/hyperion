@@ -5,7 +5,7 @@ using Xunit;
 namespace Hyperion.Core.Tests;
 
 [Collection("Native fresh cycle")]
-public sealed class WindowsReadOnlyJournalRecoveryTests
+public sealed partial class WindowsReadOnlyJournalRecoveryTests
 {
     private static CancellationToken Ct=>TestContext.Current.CancellationToken;
     private sealed class Fixture:IAsyncDisposable
@@ -202,7 +202,7 @@ public sealed class WindowsReadOnlyJournalRecoveryTests
         var ownershipPath=Environment.GetEnvironmentVariable("HYPERION_RECOVERY_OWNED_VOLUME");
         if(!OperatingSystem.IsWindows()||ownershipPath is null){Assert.Skip("Explicit owned NTFS volume required; shared host journal must not be aged");return;}
         using var ownership=System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(ownershipPath,Ct));var owner=ownership.RootElement;
-        Assert.Equal("neptune-journal-recovery-20261206",owner.GetProperty("owner").GetString());
+        Assert.Contains(owner.GetProperty("owner").GetString(),new[]{"neptune-journal-recovery-20261206","hyperion032-local-native-20261208"});
         Assert.Equal("R",owner.GetProperty("drive").GetString());
         var fixtureRoot=Path.GetFullPath(owner.GetProperty("fixture").GetString()!).TrimEnd(Path.DirectorySeparatorChar);
         Assert.Equal("R:\\",Path.GetPathRoot(fixtureRoot),StringComparer.OrdinalIgnoreCase);

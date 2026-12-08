@@ -43,7 +43,8 @@ Hyperion modifications: no placeholder EULA; options, maintenance and launch. --
       <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" Order="2" />
       <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" Order="2" />
       <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchHyperion" Order="1" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = &quot;1&quot; AND NOT Installed AND NOT REMOVE" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="TrustHyperionPublisher" Order="1" Condition="HYPERION_TRUST_PUBLISHER = &quot;1&quot; AND UILevel = 5 AND NOT REMOVE" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchHyperion" Order="2" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = &quot;1&quot; AND NOT Installed AND NOT REMOVE" />
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
       <Dialog Id="HyperionInstallDirDlg" Width="370" Height="270" Title="[ProductName] Setup">
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
@@ -66,7 +67,9 @@ Hyperion modifications: no placeholder EULA; options, maintenance and launch. --
         <Control Id="Summary" Type="Text" X="25" Y="50" Width="320" Height="30" Text="A Start menu shortcut will be created for this Windows user." />
         <Control Id="DesktopShortcut" Type="CheckBox" X="25" Y="90" Width="320" Height="18" Property="HYPERION_DESKTOP_SHORTCUT" CheckBoxValue="1" Text="Create a &amp;desktop shortcut" />
         <Control Id="Autostart" Type="CheckBox" X="25" Y="120" Width="320" Height="18" Property="HYPERION_AUTOSTART" CheckBoxValue="1" Text="Start Hyperion when I &amp;sign in to Windows" />
-        <Control Id="ProfileNotice" Type="Text" X="25" Y="155" Width="320" Height="60" Text="Autostart opens the default profile minimized in the notification area. Existing profiles, connections and data are preserved. You can change autostart later in Hyperion." />
+        <Control Id="TrustPublisher" Type="CheckBox" X="25" Y="150" Width="320" Height="18" Property="HYPERION_TRUST_PUBLISHER" CheckBoxValue="1" Text="Trust the Hyperion publisher for &amp;updates (this user only)" />
+        <Control Id="TrustNotice" Type="Text" X="25" Y="174" Width="320" Height="24" Text="Optional: adds the pinned code-signing certificate to your trusted roots after Finish. Windows may ask you to confirm." />
+        <Control Id="ProfileNotice" Type="Text" X="25" Y="202" Width="320" Height="24" Text="Existing profiles, connections and data are preserved. Autostart opens the default profile minimized." />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
           <Publish Event="NewDialog" Value="HyperionInstallDirDlg" Condition="NOT Installed" />
           <Publish Event="NewDialog" Value="MaintenanceTypeDlg" Condition="Installed" />

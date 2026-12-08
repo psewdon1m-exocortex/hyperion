@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Hyperion.Core.Tests;
 
-public sealed class ReadOnlyChangeRecoveryTests
+public sealed partial class ReadOnlyChangeRecoveryTests
 {
     [Theory]
     [InlineData(1,2)][InlineData(2,4)][InlineData(3,300)][InlineData(10,300)]
