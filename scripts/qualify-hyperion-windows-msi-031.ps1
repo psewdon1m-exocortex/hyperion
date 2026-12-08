@@ -145,7 +145,10 @@ $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'Aa!4') -A
 $account = $null
 $certStores = @()
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer'
-$oldDisableMsi = Get-ItemPropertyValue -LiteralPath $policy -Name DisableMSI -ErrorAction SilentlyContinue
+$policyKey = Get-Item -LiteralPath $policy -ErrorAction SilentlyContinue
+$oldDisableMsi = if ($policyKey) { $policyKey.GetValue('DisableMSI') }
+$alwaysElevated = if ($policyKey) { $policyKey.GetValue('AlwaysInstallElevated', 0) } else { 0 }
+if ($alwaysElevated -ne 0) { throw 'The runner must preserve ordinary application privilege.' }
 $policyChanged = $false
 try {
     foreach ($item in @($baseline, $candidate)) {
@@ -173,7 +176,7 @@ try {
         $policyChanged = $true
     }
     [ordered]@{scope = 'throwaway GitHub-hosted VM'; priorDisableMsi = $oldDisableMsi; activeDisableMsi = 0;
-        alwaysInstallElevated = (Get-ItemPropertyValue -LiteralPath $policy -Name AlwaysInstallElevated -ErrorAction SilentlyContinue)} |
+        alwaysInstallElevated = $alwaysElevated} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Evidence 'runner-msi-policy.json') -Encoding utf8NoBOM
     $account = New-LocalUser -Name $user -Password $password -Description 'Disposable Hyperion exact MSI qualification'
     $users = [Security.Principal.SecurityIdentifier]'S-1-5-32-545'
