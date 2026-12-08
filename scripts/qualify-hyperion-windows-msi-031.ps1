@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Runner')][string]$Assets,
     [Parameter(Mandatory, ParameterSetName = 'Runner')][string]$Evidence,
     [Parameter(Mandatory, ParameterSetName = 'Fixture')][string]$Fixture,
-    [Parameter(Mandatory, ParameterSetName = 'Fixture')][string]$ExpectedSid
+    [Parameter(Mandatory, ParameterSetName = 'Fixture')][string]$ExpectedSid,
+    [ValidateSet('Install', 'Legacy')][string]$Scenario = 'Install'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,6 +22,15 @@ $candidate = @{
     Exe = '4a806e5ee1a856a194bb0a2c0fbe08dd00c0f76a732ce3a3987388bdea4a169c'
     Version = '0.3.1'
 }
+
+$legacy = @{
+    Name = 'neptune-windows-0.2.5-win-x64.msi'
+    MSI = '6496789374f09080840e79eba75ff4cbc33c4608184b9f919eddd02793a1b5c9'
+    Exe = '0a476ff66bccc2d0dcdc422d4893be1931eaeb4cf35ef899a71f5bd3977a69b2'
+    Version = '0.2.5'
+}
+$packages = @($baseline, $candidate)
+if ($Scenario -eq 'Legacy') { $packages += $legacy }
 
 function Assert-Hash([string]$File, [string]$Sha256) {
     if ((Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ine $Sha256) {
@@ -56,6 +66,16 @@ if ($PSCmdlet.ParameterSetName -eq 'Fixture') {
     $env:TEMP = Join-Path $local 'Temp'
     $env:TMP = $env:TEMP
     New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+    if ($Scenario -eq 'Legacy') {
+        try {
+            & (Join-Path $Fixture 'native-legacy.ps1') -Case $Fixture -ExpectedSid $ExpectedSid -ExpectedProfile $userRoot
+            exit 0
+        } catch {
+            $_.Exception.Message | Set-Content -LiteralPath (Join-Path $log 'failure.txt') -Encoding utf8NoBOM
+            throw
+        }
+    }
+
     $registration = 'HKCU:\Software\Exocortex\Hyperion\Installer'
     $install = Join-Path $local 'Programs\Exocortex\Hyperion'
     $exe = Join-Path $install 'Hyperion.Windows.exe'
@@ -234,7 +254,7 @@ $alwaysElevated = if ($policyKey) { $policyKey.GetValue('AlwaysInstallElevated',
 if ($alwaysElevated -ne 0) { throw 'The runner must preserve ordinary application privilege.' }
 $policyChanged = $false
 try {
-    foreach ($item in @($baseline, $candidate)) {
+    foreach ($item in $packages) {
         Assert-Hash (Join-Path $Assets $item.Name) $item.MSI
         Copy-Item -LiteralPath (Join-Path $Assets $item.Name) -Destination $fixturePath
     }
@@ -251,7 +271,7 @@ try {
             $certStores += $item
         }
     }
-    foreach ($item in @($baseline, $candidate)) { Assert-Signer (Join-Path $fixturePath $item.Name) }
+    foreach ($item in $packages) { Assert-Signer (Join-Path $fixturePath $item.Name) }
     if ($oldDisableMsi -eq 2) { throw 'The hosted image explicitly forbids all MSI installation.' }
     if ($oldDisableMsi -ne 0) {
         if (!(Test-Path -LiteralPath $policy)) { New-Item -Path $policy -Force | Out-Null }
@@ -271,12 +291,25 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Failed to authorize the dedicated test user to write its own receipts.' }
     $script = Join-Path $fixturePath 'native-msi.ps1'
     Copy-Item -LiteralPath $PSCommandPath -Destination $script
-    $arguments = '-NoProfile -NonInteractive -File "{0}" -Fixture "{1}" -ExpectedSid {2}' -f $script, $fixturePath, $account.SID.Value
+    if ($Scenario -eq 'Legacy') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'qualify-hyperion-legacy-profiles-031.ps1') -Destination (Join-Path $fixturePath 'native-legacy.ps1')
+    }
+    $arguments = '-NoProfile -NonInteractive -File "{0}" -Fixture "{1}" -ExpectedSid {2} -Scenario {3}' -f $script, $fixturePath, $account.SID.Value, $Scenario
     $child = Start-Process -FilePath (Get-Command pwsh.exe).Source -ArgumentList $arguments -WorkingDirectory $fixturePath `
         -Credential ([pscredential]::new($login, $password)) -LoadUserProfile -PassThru `
         -RedirectStandardOutput (Join-Path $Evidence 'child.stdout.log') -RedirectStandardError (Join-Path $Evidence 'child.stderr.log')
-    if (!$child.WaitForExit(660000)) { throw 'The dedicated Windows qualification process did not exit.' }
+    if (!$child.WaitForExit(840000)) { throw 'The dedicated Windows qualification process did not exit.' }
     if ($child.ExitCode -ne 0) { throw "The dedicated Windows qualification process exited $($child.ExitCode)." }
+    if ($Scenario -eq 'Legacy') {
+        $legacyResult = Get-Content -Raw -LiteralPath (Join-Path $fixtureEvidence 'migration-result.json') | ConvertFrom-Json
+        if ($legacyResult.status -ne 'PASS' -or $legacyResult.candidate -ne $source -or
+            $legacyResult.candidateMsiSha256 -ne $candidate.MSI -or $legacyResult.sourceMsiSha256 -ne $legacy.MSI -or
+            $legacyResult.syntheticProfiles -ne 12 -or !$legacyResult.sqliteRenamedAndBytePreserved -or
+            !$legacyResult.dpapiReadable -or !$legacyResult.originalLegacyTreePreserved -or $legacyResult.legacyFenceExit -eq 0) {
+            throw 'The legacy result does not establish migration of all fixture profiles on the pinned candidate.'
+        }
+        return
+    }
     $result = Get-Content -Raw -LiteralPath (Join-Path $fixtureEvidence 'native-msi-result.json') | ConvertFrom-Json
     if ($result.status -ne 'PASS_NATIVE_MSI_SCOPE' -or $result.source -ne $source -or
         $result.candidateMsiSha256 -ne $candidate.MSI -or !$result.standardUser) {

@@ -11,7 +11,13 @@ jobs:
   native-msi:
     if: github.repository == 'psewdon1m-exocortex/hyperion'
     runs-on: windows-2025
-    timeout-minutes: 16
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [Install, Legacy]
+    env:
+      QUALIFICATION_SCENARIO: ${{ matrix.scenario }}
     permissions:
       contents: write
     steps:
@@ -47,16 +53,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Qualification draft download failed' }
           gh release download 'hyperion-v0.3.0' --repo $repository --pattern $baseline --dir $folder
           if ($LASTEXITCODE -ne 0) { throw 'Published baseline download failed' }
-      - name: Install and upgrade under a disposable Windows standard user
+          if ($env:QUALIFICATION_SCENARIO -eq 'Legacy') {
+            gh release download 'neptune-v0.2.5' --repo $repository --pattern 'neptune-windows-0.2.5-win-x64.msi' --dir $folder
+            if ($LASTEXITCODE -ne 0) { throw 'Signed legacy bridge download failed' }
+          }
+      - name: Run the native checks under a disposable Windows standard user
         shell: pwsh
         run: |
           ./scripts/qualify-hyperion-windows-msi-031.ps1 -Assets (Join-Path $env:RUNNER_TEMP 'hyperion-exact-msi') `
-            -Evidence (Join-Path $env:RUNNER_TEMP 'hyperion-native-msi-evidence')
+            -Evidence (Join-Path $env:RUNNER_TEMP 'hyperion-native-msi-evidence') -Scenario $env:QUALIFICATION_SCENARIO
       - name: Preserve actual Windows Installer receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: hyperion-031-exact-msi-native-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hyperion-031-exact-msi-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/hyperion-native-msi-evidence/
           if-no-files-found: warn
           retention-days: 14
