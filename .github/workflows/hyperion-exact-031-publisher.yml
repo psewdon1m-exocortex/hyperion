@@ -160,12 +160,13 @@ jobs:
           unset GH_TOKEN GITHUB_TOKEN
           python3 scripts/verify-published-release.py --verify-report known-problems-report.json
       - name: Promote only the verified immutable candidate to stable latest
+        working-directory: candidate
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          gh release edit "$QUALIFIED_TAG" --prerelease=false --latest=true
+          gh release edit "$QUALIFIED_TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest=true
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$QUALIFIED_TAG"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
