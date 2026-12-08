@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Runner')][string]$Evidence,
     [Parameter(Mandatory, ParameterSetName = 'Fixture')][string]$Fixture,
     [Parameter(Mandatory, ParameterSetName = 'Fixture')][string]$ExpectedSid,
-    [ValidateSet('Install', 'Legacy')][string]$Scenario = 'Install'
+    [ValidateSet('Install', 'Legacy', 'Portable')][string]$Scenario = 'Install'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +31,11 @@ $legacy = @{
 }
 $packages = @($baseline, $candidate)
 if ($Scenario -eq 'Legacy') { $packages += $legacy }
+
+$portable = [ordered]@{
+    'hyperion-windows-0.3.0-win-x64.zip' = 'aa36e65d81bb70cf6d378bebd54113dad3f5835bb83c946da874dce2fca43f0a'
+    'hyperion-windows-0.3.1-win-x64.zip' = 'e69236d6836c66b38fdaa630598d96a3f9e1ec6fc490abbe32b13aafb9548862'
+}
 
 function Assert-Hash([string]$File, [string]$Sha256) {
     if ((Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ine $Sha256) {
@@ -66,6 +71,16 @@ if ($PSCmdlet.ParameterSetName -eq 'Fixture') {
     $env:TEMP = Join-Path $local 'Temp'
     $env:TMP = $env:TEMP
     New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+    if ($Scenario -eq 'Portable') {
+        try {
+            & (Join-Path $Fixture 'native-portable.ps1') -Fixture $Fixture -LocalProfile $local
+            exit 0
+        } catch {
+            $_.Exception.Message | Set-Content -LiteralPath (Join-Path $log 'failure.txt') -Encoding utf8NoBOM
+            throw
+        }
+    }
+
     if ($Scenario -eq 'Legacy') {
         try {
             & (Join-Path $Fixture 'native-legacy.ps1') -Case $Fixture -ExpectedSid $ExpectedSid -ExpectedProfile $userRoot
@@ -258,6 +273,12 @@ try {
         Assert-Hash (Join-Path $Assets $item.Name) $item.MSI
         Copy-Item -LiteralPath (Join-Path $Assets $item.Name) -Destination $fixturePath
     }
+    if ($Scenario -eq 'Portable') {
+        foreach ($name in $portable.Keys) {
+            Assert-Hash (Join-Path $Assets $name) $portable[$name]
+            Copy-Item -LiteralPath (Join-Path $Assets $name) -Destination $fixturePath
+        }
+    }
     $prior = Get-AuthenticodeSignature -LiteralPath (Join-Path $fixturePath $baseline.Name)
     if ($prior.SignerCertificate.Thumbprint -ne $signer -or !$prior.TimeStamperCertificate) {
         throw 'The checksum-pinned stable MSI does not have the accepted signing certificate.'
@@ -291,6 +312,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Failed to authorize the dedicated test user to write its own receipts.' }
     $script = Join-Path $fixturePath 'native-msi.ps1'
     Copy-Item -LiteralPath $PSCommandPath -Destination $script
+    if ($Scenario -eq 'Portable') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'qualify-hyperion-portable-031.ps1') -Destination (Join-Path $fixturePath 'native-portable.ps1')
+    }
     if ($Scenario -eq 'Legacy') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'qualify-hyperion-legacy-profiles-031.ps1') -Destination (Join-Path $fixturePath 'native-legacy.ps1')
     }
@@ -300,6 +324,16 @@ try {
         -RedirectStandardOutput (Join-Path $Evidence 'child.stdout.log') -RedirectStandardError (Join-Path $Evidence 'child.stderr.log')
     if (!$child.WaitForExit(840000)) { throw 'The dedicated Windows qualification process did not exit.' }
     if ($child.ExitCode -ne 0) { throw "The dedicated Windows qualification process exited $($child.ExitCode)." }
+    if ($Scenario -eq 'Portable') {
+        $portableResult = Get-Content -Raw -LiteralPath (Join-Path $fixtureEvidence 'portable-apply-result.json') | ConvertFrom-Json
+        if ($portableResult.status -ne 'PASS_NATIVE_PORTABLE_APPLY_SCOPE' -or $portableResult.source -ne $source -or
+            $portableResult.candidateZipSha256 -ne $portable['hyperion-windows-0.3.1-win-x64.zip'] -or
+            $portableResult.installedCandidateSha256 -ne $candidate.Exe -or !$portableResult.healthAcknowledged -or
+            $portableResult.originalProfileFiles -ne 24) {
+            throw 'The native portable update result does not match the pinned payload or profile scope.'
+        }
+        return
+    }
     if ($Scenario -eq 'Legacy') {
         $legacyResult = Get-Content -Raw -LiteralPath (Join-Path $fixtureEvidence 'migration-result.json') | ConvertFrom-Json
         if ($legacyResult.status -ne 'PASS' -or $legacyResult.candidate -ne $source -or

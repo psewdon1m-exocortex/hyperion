@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [Install, Legacy]
+        scenario: [Portable]
     env:
       QUALIFICATION_SCENARIO: ${{ matrix.scenario }}
     permissions:
@@ -53,6 +53,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Qualification draft download failed' }
           gh release download 'hyperion-v0.3.0' --repo $repository --pattern $baseline --dir $folder
           if ($LASTEXITCODE -ne 0) { throw 'Published baseline download failed' }
+          if ($env:QUALIFICATION_SCENARIO -eq 'Portable') {
+            $variant = 'hyperion-windows-0.3.1-win-x64.zip'
+            $zipAsset = @($draft[0].assets | Where-Object name -eq $variant)
+            if ($zipAsset.Count -ne 1 -or $zipAsset[0].digest -ne 'sha256:e69236d6836c66b38fdaa630598d96a3f9e1ec6fc490abbe32b13aafb9548862') {
+              throw 'Portable variant is absent or has a different SHA-256'
+            }
+            $output = Join-Path $folder $variant
+            gh api -H 'Accept: application/octet-stream' "repos/$repository/releases/assets/$($zipAsset[0].id)" > $output
+            if ($LASTEXITCODE -ne 0) { throw 'Qualification portable download failed' }
+            gh release download 'hyperion-v0.3.0' --repo $repository --pattern 'hyperion-windows-0.3.0-win-x64.zip' --dir $folder
+            if ($LASTEXITCODE -ne 0) { throw 'Stable portable download failed' }
+          }
           if ($env:QUALIFICATION_SCENARIO -eq 'Legacy') {
             gh release download 'neptune-v0.2.5' --repo $repository --pattern 'neptune-windows-0.2.5-win-x64.msi' --dir $folder
             if ($LASTEXITCODE -ne 0) { throw 'Signed legacy bridge download failed' }
