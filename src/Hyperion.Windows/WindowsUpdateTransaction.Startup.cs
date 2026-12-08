@@ -66,7 +66,28 @@ internal static partial class WindowsUpdateTransaction
         var helper=journal.Target+".recovery-"+journal.HealthToken;
         CopyPayload(AppContext.BaseDirectory,helper);
         WriteRecoveryEntry(helper,journal);
-        return journal with{RecoveryHelper=helper,ProfileStateSha256=ProfileStateFingerprint(2),PreviousPayloadSha256=FingerprintTree(journal.Target,false),ProfileFingerprintVersion=2};
+        return journal with{RecoveryHelper=helper,ProfileStateSha256=ProfileStateFingerprint(2),PreviousPayloadSha256=FingerprintTree(journal.Target,false),ProfileFingerprintVersion=2,
+            InstallerChoices=journal.Packaging=="per-user-msi"?CaptureInstallerChoices(journal.Target):null};
+    }
+
+    internal static WindowsInstallerChoices QualifyInstallerChoices(string target,object? autostart,object? desktopShortcut)
+    {
+        var expected=$"\"{Path.Combine(Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)),"Hyperion.Windows.exe")}\" --profile \"default\" --minimized";
+        if(autostart is not null&&autostart is not string||desktopShortcut is not null&&desktopShortcut is not string)
+            throw new InvalidDataException("Unsupported Windows installation choices; no update started.");
+        var command=(string?)autostart;
+        if(!string.IsNullOrEmpty(command)&&!string.Equals(command,expected,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Unrecognized Hyperion startup command; existing settings retained.");
+        var desktop=(string?)desktopShortcut;
+        if(desktop is not(null or "" or "0" or "1"))throw new InvalidDataException("Unrecognized desktop shortcut preference; existing settings retained.");
+        return new(!string.IsNullOrEmpty(command),desktop=="1");
+    }
+    private static WindowsInstallerChoices CaptureInstallerChoices(string target)
+    {
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Installed MSI choices require Windows.");
+        using var run=Registry.CurrentUser.OpenSubKey(RecoveryRegistryPath,false);
+        using var installed=Registry.CurrentUser.OpenSubKey(@"Software\Exocortex\Hyperion\Installer",false);
+        return QualifyInstallerChoices(target,run?.GetValue("Hyperion",null,RegistryValueOptions.DoNotExpandEnvironmentNames),installed?.GetValue("DesktopShortcut",null,RegistryValueOptions.DoNotExpandEnvironmentNames));
     }
 
     private static string RecoveryValue(WindowsUpdateJournal journal)=>"Hyperion.Update."+journal.HealthToken;

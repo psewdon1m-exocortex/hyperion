@@ -52,6 +52,16 @@ reputation claim. Signature errors identify the exact Windows result.
 
 ## Qualification required before publication
 
+The 0.3.2 helper also records the recognized default-profile autostart and
+desktop-shortcut choices in its durable MSI recovery journal and passes both
+explicitly when restoring the previous MSI. It refuses an unfamiliar startup
+command instead of replaying arbitrary registry text. Earlier helpers did not
+record these choices: a failed automatic update run by the published 0.3.0
+helper was observed to preserve all profile files but reset both Windows
+integration choices. Installing 0.3.2 with its MSI avoids using that old apply
+implementation. The old helper's behavior is not a passing rollback claim.
+Already published helper bytes are not changed by this release.
+
 Qualify source tests, one exact signed payload in ZIP and MSI, native install,
 installed update, preserved profiles/settings, denied direct downgrade and
 controlled rollback. Include genuine published 0.3.0 and the retained 0.2.5 bridge
