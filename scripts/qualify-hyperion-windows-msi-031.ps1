@@ -139,6 +139,73 @@ if ($PSCmdlet.ParameterSetName -eq 'Fixture') {
             legacyProfileMigration = 'NOT_RUN'
             deployment = $false
         } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $log 'native-msi-result.json') -Encoding utf8NoBOM
+
+        Invoke-Installer 'baseline-install-for-product-update' '/i' $baseline 0
+        Assert-Installed $baseline
+        $stage = Join-Path $local 'Exocortex-Hyperion-Qualified-Update'
+        New-Item -ItemType Directory -Path $stage | Out-Null
+        $helper = Join-Path $stage 'Hyperion.Windows.exe'
+        Copy-Item -LiteralPath $exe -Destination $helper
+        Assert-Hash $helper $baseline.Exe
+        Assert-Signer $helper
+        $metadata = [ordered]@{
+            Packaging = 'per-user-msi'
+            Package = Join-Path $Fixture $candidate.Name
+            Sha256 = $candidate.MSI
+            Version = $candidate.Version
+            PreviousPackage = Join-Path $Fixture $baseline.Name
+            PreviousSha256 = $baseline.MSI
+            Product = 'hyperion-windows'
+            Executable = 'Hyperion.Windows.exe'
+        }
+        $metadata | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'update-package.json') -Encoding utf8NoBOM
+        $parent = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c exit 0' -WindowStyle Hidden -PassThru
+        $applyArgs = @('--apply-update', '--source', ('"{0}"' -f $stage), '--target', ('"{0}"' -f $install),
+            '--profile', 'native-auto', '--wait-pid', $parent.Id)
+        $apply = Start-Process -FilePath $helper -ArgumentList $applyArgs -WorkingDirectory $stage -WindowStyle Hidden -PassThru
+        if (!$apply.WaitForExit(150000)) { throw 'The native installed update helper did not exit.' }
+        $journalPath = "$install.hyperion-update.json"
+        $journal = if (Test-Path -LiteralPath $journalPath) { Get-Content -Raw -LiteralPath $journalPath | ConvertFrom-Json }
+        [ordered]@{helperExit = $apply.ExitCode; phase = $journal.Phase; packaging = $journal.Packaging;
+            installedExecutableSha256 = if (Test-Path -LiteralPath $exe) { (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() }
+        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $log 'product-apply-diagnostic.json') -Encoding utf8NoBOM
+        if ($apply.ExitCode -ne 0 -or $journal.Phase -ne 'healthy' -or $journal.Packaging -ne 'per-user-msi' -or
+            $journal.Installer.Sha256 -ne $candidate.MSI -or $journal.Installer.PreviousSha256 -ne $baseline.MSI) {
+            throw 'The installed updater did not prove a healthy exact-candidate transaction.'
+        }
+        $healthPath = "$journalPath.health-$($journal.HealthToken)"
+        if ((Get-Content -Raw -LiteralPath $healthPath) -ne $journal.HealthToken) { throw 'The native health acknowledgement is absent.' }
+        Assert-Installed $candidate
+        foreach ($file in $files.GetEnumerator()) { Assert-Hash $file.Key $file.Value }
+
+        $relaunch = $null
+        for ($wait = 0; $wait -lt 160; $wait++) {
+            $relaunch = Get-Process -Name 'Hyperion.Windows' -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            if ($relaunch) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if (!$relaunch) { throw 'The updated Windows client did not reopen its window.' }
+        if ($relaunch.Path -ne $exe) { throw 'The process is outside the dedicated fixture.' }
+        $observedTitle = $relaunch.MainWindowTitle
+        Stop-Process -Id $relaunch.Id
+        if (!$relaunch.WaitForExit(10000)) { throw 'The dedicated test client did not close.' }
+        Invoke-Installer 'remove-product-updated-candidate' '/x' $candidate 0
+        if (Test-Path -LiteralPath $exe) { throw 'Removal after the product update left the candidate installed.' }
+        foreach ($file in $files.GetEnumerator()) { Assert-Hash $file.Key $file.Value }
+        [ordered]@{
+            status = 'PASS_NATIVE_INSTALLED_APPLY_SCOPE'
+            source = $source
+            baselineHelperSha256 = $baseline.Exe
+            candidateMsiSha256 = $candidate.MSI
+            installedCandidateSha256 = $candidate.Exe
+            packaging = 'per-user-msi'
+            journalPhase = $journal.Phase
+            independentHealthAcknowledgement = $true
+            reopenedTitle = $observedTitle
+            originalProfileFiles = $files.Count
+            signedDiscovery = 'NOT_RUN'
+        } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $log 'product-apply-result.json') -Encoding utf8NoBOM
         exit 0
     } catch {
         $_.Exception.Message | Set-Content -LiteralPath (Join-Path $log 'failure.txt') -Encoding utf8NoBOM
