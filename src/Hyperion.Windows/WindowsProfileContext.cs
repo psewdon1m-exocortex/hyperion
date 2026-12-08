@@ -8,7 +8,7 @@ public sealed partial record WindowsProfileContext(string ProfileId, string Stat
     internal static WindowsProfileContext FromLegacyArguments(string[] arguments)
     {
         var profile = FromArguments(arguments);
-        return profile with { StateDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Neptune", "profiles", profile.ProfileId), LegacyLayout = true };
+        return profile with { StateDirectory = Path.Combine(WindowsProfileLocation.LocalDataRoot(), "Neptune", "profiles", profile.ProfileId), LegacyLayout = true };
     }
     public static WindowsProfileContext FromArguments(string[] arguments)
     {
@@ -17,7 +17,7 @@ public sealed partial record WindowsProfileContext(string ProfileId, string Stat
         if (!ProfilePattern().IsMatch(profile))
             throw new ArgumentException("Profile must contain only ASCII letters, digits, '-' or '_'.");
         profile = profile.ToLowerInvariant();
-        var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var root = WindowsProfileLocation.LocalDataRoot();
         return new WindowsProfileContext(profile, Path.Combine(root, "Hyperion", "profiles", profile), arguments.Contains("--minimized", StringComparer.Ordinal));
     }
 

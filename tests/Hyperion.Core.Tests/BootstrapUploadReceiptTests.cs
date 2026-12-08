@@ -71,7 +71,9 @@ public sealed class BootstrapUploadReceiptTests
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
         await using var f = await Fixture.CreateAsync(); using var s = new Saturn { LoseCreate = true };
         var first = await f.Executor(s).ScanAndTransferAsync(f.Request,cancellationToken:Ct);
-        var before = Assert.Single(await f.Store.ListBootstrapWorkAsync(first.SessionId,cancellationToken:Ct));
+        var pending=await f.Store.ListBootstrapWorkAsync(first.SessionId,cancellationToken:Ct);
+        Assert.True(pending.Count==1,"Unexpected lost-create setup result: "+JsonSerializer.Serialize(first)+"; methods="+string.Join(",",s.Methods));
+        var before = Assert.Single(pending);
         Assert.Equal(1,first.Failures); Assert.Null(before.UploadId); Assert.Null(before.OriginalIntentHash); Assert.DoesNotContain("PATCH",s.Methods);
         var result = await f.Executor(s).ResumeSessionAsync(first.SessionId,f.Request,cancellationToken:Ct);
         Assert.Equal(1,result.PublishedFiles); Assert.Single(s.Keys.Distinct()); Assert.Equal(1,s.Publications);

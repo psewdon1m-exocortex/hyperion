@@ -11,7 +11,14 @@ internal sealed class WindowsGuardedStateLease : IDisposable
 {
     private readonly List<SafeFileHandle> _handles = [];
     private readonly List<string> _paths = [];
+    private readonly List<string> _resolvedPaths = [];
+    private readonly List<FileInformation> _identities = [];
     private WindowsGuardedStateLease() { }
+    internal string PhysicalPath => _resolvedPaths[^1];
+    internal string PhysicalIdentity
+    {
+        get { var i=_identities[^1];return $"{i.VolumeSerial:X8}:{i.IndexHigh:X8}{i.IndexLow:X8}:{i.CreationHigh:X8}{i.CreationLow:X8}"; }
+    }
     internal static WindowsGuardedStateLease Open(string path, bool create = false)
     {
         var lease = new WindowsGuardedStateLease();
@@ -30,6 +37,7 @@ internal sealed class WindowsGuardedStateLease : IDisposable
                 if (create && !Directory.Exists(current)) Directory.CreateDirectory(current);
                 lease.Pin(current);
             }
+            lease.RequireCurrent();
             return lease;
         }
         catch { lease.Dispose(); throw; }
@@ -45,16 +53,23 @@ internal sealed class WindowsGuardedStateLease : IDisposable
         var nativePath = directory.StartsWith("\\\\?\\", StringComparison.Ordinal) ? directory
             : directory.StartsWith("\\\\", StringComparison.Ordinal) ? "\\\\?\\UNC\\" + directory[2..]
             : "\\\\?\\" + directory;
-        var handle = CreateFile(nativePath, 0x80, 3, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+        var handle = CreateFile(nativePath, 0x80, 3, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
         if (handle.IsInvalid) { var error = Marshal.GetLastWin32Error(); handle.Dispose(); throw new Win32Exception(error, "Cannot pin guarded state directory."); }
         try
         {
             if (!GetFileInformationByHandle(handle, out var info)) throw new Win32Exception(Marshal.GetLastWin32Error());
             if ((info.Attributes & 0x400) != 0 || (info.Attributes & 0x10) == 0)
                 throw new InvalidDataException("Guarded state cannot use a reparse or file ancestor.");
-            RequirePath(handle, directory);
+            // AppData virtualization can give the first open a different,
+            // legitimate physical spelling. Bind that actual directory once;
+            // subsequent opens must preserve both its name and native identity.
+            var resolved = ResolvedPath(handle);
+            WindowsGuardedCapabilities.RequirePlainAncestors(resolved);
+            RequireSameDirectory(handle, resolved, info);
             _handles.Add(handle);
             _paths.Add(directory);
+            _resolvedPaths.Add(resolved);
+            _identities.Add(info);
         }
         catch { handle.Dispose(); throw; }
     }
@@ -63,10 +78,18 @@ internal sealed class WindowsGuardedStateLease : IDisposable
         for (var i = 0; i < _handles.Count; i++)
         {
             WindowsGuardedCapabilities.RequirePlainAncestors(_paths[i]);
-            RequirePath(_handles[i], _paths[i]);
+            WindowsGuardedCapabilities.RequirePlainAncestors(_resolvedPaths[i]);
+            RequirePath(_handles[i], _resolvedPaths[i]);
+            RequireSameDirectory(_handles[i], _paths[i], _identities[i]);
         }
     }
     private static void RequirePath(SafeFileHandle handle, string directory)
+    {
+        if (!string.Equals(ResolvedPath(handle), Normalize(directory), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Opened guarded directory moved outside its expected path.");
+    }
+    private static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    private static string ResolvedPath(SafeFileHandle handle)
     {
         var buffer = new char[32768];
         var count = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Length, 0);
@@ -74,10 +97,21 @@ internal sealed class WindowsGuardedStateLease : IDisposable
         var actual = new string(buffer, 0, (int)count);
         if (actual.StartsWith("\\\\?\\UNC\\", StringComparison.Ordinal)) actual = "\\\\" + actual[8..];
         else if (actual.StartsWith("\\\\?\\", StringComparison.Ordinal)) actual = actual[4..];
-        if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(actual)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Opened guarded directory moved outside its expected path.");
+        return Normalize(actual);
     }
-    public void Dispose() { foreach (var handle in _handles.AsEnumerable().Reverse()) handle.Dispose(); _handles.Clear(); _paths.Clear(); }
+    private static void RequireSameDirectory(SafeFileHandle original, string path, FileInformation expected)
+    {
+        var native = path.StartsWith("\\\\",StringComparison.Ordinal) ? "\\\\?\\UNC\\"+path[2..] : "\\\\?\\"+path;
+        using var reopened = CreateFile(native,0x80,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero);
+        if(reopened.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error(),"Guarded directory name no longer opens its pinned identity.");
+        if(!GetFileInformationByHandle(reopened,out var actual))throw new Win32Exception(Marshal.GetLastWin32Error());
+        if((actual.Attributes&0x410)!=0x10 || actual.VolumeSerial!=expected.VolumeSerial
+            ||actual.IndexHigh!=expected.IndexHigh||actual.IndexLow!=expected.IndexLow
+            ||actual.CreationHigh!=expected.CreationHigh||actual.CreationLow!=expected.CreationLow)
+            throw new InvalidDataException("Guarded directory name no longer matches its pinned identity.");
+        RequirePath(reopened,ResolvedPath(original));
+    }
+    public void Dispose() { foreach (var handle in _handles.AsEnumerable().Reverse()) handle.Dispose(); _handles.Clear(); _paths.Clear(); _resolvedPaths.Clear(); _identities.Clear(); }
     [StructLayout(LayoutKind.Sequential)]
     private struct FileInformation
     {

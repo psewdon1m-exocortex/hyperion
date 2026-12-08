@@ -58,6 +58,7 @@ $allowedActions = @{
     RejectUpgradeRelocation = @(19, '', 'Hyperion upgrades keep the existing installation folder. To move Hyperion, uninstall and reinstall; profiles and connections are preserved.')
     SetAutostartCommand = @(51, 'HyperionAutostartCommand', '')
     LaunchHyperion = @(210, '', '--profile default')
+    TrustHyperionPublisher = @(18, '', '--trust-update-publisher')
     WixUIValidatePath_X64 = @(65, 'WixUiCa_X64', 'ValidatePath')
 }
 # Derive the stable file identifier using the same public path contract as authoring.
@@ -65,6 +66,7 @@ $hash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(
 $fileId = 'F' + [Convert]::ToHexString($hash).ToLowerInvariant().Substring(0,30)
 $allowedActions.SetAutostartCommand[2] = '"[#' + $fileId + ']" --profile "default" --minimized'
 $allowedActions.LaunchHyperion[1] = $fileId
+$allowedActions.TrustHyperionPublisher[1] = $fileId
 $actionCount = 0
 $view = $database.OpenView('SELECT * FROM CustomAction')
 $view.Execute()
@@ -75,7 +77,7 @@ while ($row = $view.Fetch()) {
         $row.StringData(3) -ne $expected[1] -or $row.StringData(4) -ne $expected[2]) {
         throw "Unexpected MSI custom action: $name"
     }
-    if ($name -in @('LaunchHyperion', 'WixUIValidatePath_X64') -and $sequences.ContainsKey($name)) {
+    if ($name -in @('LaunchHyperion', 'TrustHyperionPublisher', 'WixUIValidatePath_X64') -and $sequences.ContainsKey($name)) {
         throw 'UI-only launch and path validation must not execute during silent installation.'
     }
     $actionCount++
@@ -83,9 +85,17 @@ while ($row = $view.Fetch()) {
 $view.Close()
 if ($actionCount -ne $allowedActions.Count) { throw 'Expected setup actions are absent.' }
 $launchBound = $false
+$trustBound = $false
 $view = $database.OpenView('SELECT * FROM ControlEvent')
 $view.Execute()
 while ($row = $view.Fetch()) {
+    if ($row.StringData(3) -eq 'DoAction' -and $row.StringData(4) -eq 'TrustHyperionPublisher') {
+        if ($row.StringData(1) -ne 'ExitDialog' -or $row.StringData(2) -ne 'Finish' -or
+            $row.StringData(5) -ne 'HYPERION_TRUST_PUBLISHER = "1" AND UILevel = 5 AND NOT REMOVE') {
+            throw 'Publisher trust must require the explicit interactive Finish-page choice.'
+        }
+        $trustBound = $true
+    }
     if ($row.StringData(3) -eq 'DoAction' -and $row.StringData(4) -eq 'LaunchHyperion') {
         if ($row.StringData(1) -ne 'ExitDialog' -or $row.StringData(2) -ne 'Finish' -or
             $row.StringData(5) -ne 'WIXUI_EXITDIALOGOPTIONALCHECKBOX = "1" AND NOT Installed AND NOT REMOVE') {
@@ -95,7 +105,7 @@ while ($row = $view.Fetch()) {
     }
 }
 $view.Close()
-if (!$launchBound -or $properties.ContainsKey('WIXUI_EXITDIALOGOPTIONALCHECKBOX') -or $properties.ContainsKey('ARPNOMODIFY')) {
+if (!$launchBound -or !$trustBound -or $properties.ContainsKey('HYPERION_TRUST_PUBLISHER') -or $properties.ContainsKey('WIXUI_EXITDIALOGOPTIONALCHECKBOX') -or $properties.ContainsKey('ARPNOMODIFY')) {
     throw 'Setup must offer maintenance and leave launch unchecked by default.'
 }
 $directories = @{}

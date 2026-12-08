@@ -35,10 +35,13 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertEqual(package.attrib["Scope"], "perUser")
         self.assertEqual(package.attrib["UpgradeCode"], windows.UPGRADE_CODE)
         actions = {item.attrib["Id"]: item.attrib for item in tree.iter(f"{{{windows.WIX}}}CustomAction")}
-        self.assertEqual(set(actions), {"InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT", "InitializeLegacyAUTOSTART", "InitializeLegacyDESKTOP_SHORTCUT", "InitializeLegacyINSTALLDIR", "SetAutostartCommand", "LaunchHyperion", "InitializeINSTALLDIR", "RejectUpgradeRelocation"})
+        self.assertEqual(set(actions), {"InitializeAUTOSTART", "InitializeDESKTOP_SHORTCUT", "InitializeLegacyAUTOSTART", "InitializeLegacyDESKTOP_SHORTCUT", "InitializeLegacyINSTALLDIR", "SetAutostartCommand", "LaunchHyperion", "TrustHyperionPublisher", "InitializeINSTALLDIR", "RejectUpgradeRelocation"})
         self.assertEqual(actions["LaunchHyperion"]["ExeCommand"], "--profile default")
         execute = list(tree.iter(f"{{{windows.WIX}}}InstallExecuteSequence"))
         self.assertFalse(any(item.attrib.get("Action") == "LaunchHyperion" for seq in execute for item in seq))
+        self.assertEqual(actions["TrustHyperionPublisher"]["ExeCommand"], "--trust-update-publisher")
+        self.assertEqual(actions["TrustHyperionPublisher"]["Return"], "check")
+        self.assertFalse(any(item.attrib.get("Action") == "TrustHyperionPublisher" for seq in execute for item in seq))
         self.assertTrue(list(tree.iter(f"{{{windows.WIX}}}MajorUpgrade")))
         files = list(tree.iter(f"{{{windows.WIX}}}File"))
         self.assertEqual({item.attrib["Id"] for item in files}, {windows.file_id(item["path"]) for item in self.inventory["files"]})
@@ -69,6 +72,12 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertEqual(len(launch), 1)
         self.assertEqual((launch[0]["Dialog"], launch[0]["Control"]), ("ExitDialog", "Finish"))
         self.assertEqual(launch[0]["Condition"], 'WIXUI_EXITDIALOGOPTIONALCHECKBOX = "1" AND NOT Installed AND NOT REMOVE')
+        trust = [item for item in publishes if item.get("Value") == "TrustHyperionPublisher"]
+        self.assertEqual(len(trust), 1)
+        self.assertEqual((trust[0]["Dialog"], trust[0]["Control"]), ("ExitDialog", "Finish"))
+        self.assertEqual(trust[0]["Condition"], 'HYPERION_TRUST_PUBLISHER = "1" AND UILevel = 5 AND NOT REMOVE')
+        self.assertLess(int(trust[0]["Order"]), int(launch[0]["Order"]))
+        self.assertFalse(any(p.attrib.get("Id") == "HYPERION_TRUST_PUBLISHER" for p in tree.iter(f"{{{windows.WIX}}}Property")))
         self.assertTrue(any(item.get("Value") == "HyperionOptionsDlg" and item.get("Dialog") == "HyperionInstallDirDlg" for item in publishes))
         self.assertTrue(any(item.get("Control") == "ChangeButton" and item.get("Value") == "HyperionOptionsDlg" for item in publishes))
 

@@ -186,6 +186,8 @@ def author_msi(payload, inventory, destination):
             Condition='HYPERION_AUTOSTART = "1" AND NOT REMOVE~="ALL"')
     element(package, "CustomAction", Id="LaunchHyperion", FileRef=file_id("Hyperion.Windows.exe"),
             ExeCommand="--profile default", Execute="immediate", Return="asyncNoWait", Impersonate="yes")
+    element(package, "CustomAction", Id="TrustHyperionPublisher", FileRef=file_id("Hyperion.Windows.exe"),
+            ExeCommand="--trust-update-publisher", Execute="immediate", Return="check", Impersonate="yes")
     element(package, "Property", Id="MSIDISABLERMRESTART", Value="1")
     # Same-version upgrades are allowed and product identity includes payload
     # hashes. MSI's default 'omus' can retain an equal-version DLL with different

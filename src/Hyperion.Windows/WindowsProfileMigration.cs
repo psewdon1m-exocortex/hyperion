@@ -102,9 +102,17 @@ internal static class WindowsProfileMigration
         if (new FileInfo(path).Length > 32 * 1024 * 1024) throw new InvalidDataException("Migration journal exceeds bound.");
         var journal = JsonSerializer.Deserialize<Journal>(File.ReadAllText(path)) ?? throw new InvalidDataException("Invalid migration journal.");
         if (journal.Schema != Schema || !Guid.TryParseExact(journal.Id, "N", out _) ||
-            journal.Source != Path.Combine(Path.GetFullPath(local), "Neptune") || journal.Target != CanonicalRoot(local) ||
             journal.Phase is not ("prepared" or "fenced" or "backed-up" or "staged" or "committed"))
             throw new InvalidDataException("Unrecognized migration ownership or phase.");
+        var source=Path.Combine(Path.GetFullPath(local),"Neptune");var target=CanonicalRoot(local);
+        if(journal.Source!=source||journal.Target!=target)
+        {
+            if(!WindowsProfileLocation.QualifiedCommittedAlias(local,journal.Source,journal.Target,journal.Phase))
+                throw new InvalidDataException("Unrecognized migration ownership or phase.");
+            // Preserve the durable journal byte-for-byte. A verified directory
+            // alias only changes how its committed paths are opened for reads.
+            journal=journal with{Source=source,Target=target};
+        }
         foreach (var pathPart in journal.Inventory.Directories.Concat(journal.Inventory.Files.Select(x => x.Path)))
             if (Path.IsPathRooted(pathPart) || pathPart.Split('/', '\\').Any(x => x is "" or "." or "..") || pathPart.Contains(':'))
                 throw new InvalidDataException("Unsafe migration inventory path.");

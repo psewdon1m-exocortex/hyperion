@@ -13,6 +13,22 @@ public partial class App : System.Windows.Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if(e.Args.Contains(WindowsPublisherEnrollment.VerifyArgument,StringComparer.Ordinal))
+        {
+            try{if(e.Args.Length!=1)throw new ArgumentException("Unexpected publisher verification arguments.");WindowsPublisherEnrollment.VerifyEnrolled(Environment.ProcessPath??throw new InvalidOperationException("Current executable path is unavailable."));Shutdown(0);}
+            catch{Shutdown(1);}
+            return;
+        }
+        if(e.Args.Contains(WindowsPublisherEnrollment.Argument,StringComparer.Ordinal))
+        {
+            try
+            {
+                if(e.Args.Length!=1)throw new ArgumentException("Publisher setup accepts only its explicit installer action.");
+                WindowsPublisherEnrollment.Enroll(Environment.ProcessPath??throw new InvalidOperationException("Current executable path is unavailable."));Shutdown(0);
+            }
+            catch(Exception error){MessageBox.Show(error.Message,"Hyperion publisher trust",MessageBoxButton.OK,MessageBoxImage.Error);Shutdown(1);}
+            return;
+        }
         if(e.Args.Contains("--recover-update",StringComparer.Ordinal))
         {
             try{WindowsUpdateTransaction.ResumeInterrupted(e.Args);Shutdown(0);}
@@ -39,7 +55,15 @@ public partial class App : System.Windows.Application
             catch { Shutdown(1); }
             return;
         }
-        var profile = WindowsProfileContext.FromArguments(e.Args);
+        WindowsProfileContext profile;
+        try { profile=WindowsProfileContext.FromArguments(e.Args); }
+        catch(Exception error)
+        {
+            if(WindowsProfileCommands.IsRequested(e.Args))
+            {try{await WindowsProfileCommands.WriteJsonAsync(WindowsProfileCommands.Required(e.Args,"--output"),new{status="blocked",code="profile_location_blocked",message=error.Message});}catch(Exception reportError){System.Diagnostics.Debug.WriteLine(reportError.GetType().Name);}}
+            else if(!e.Args.Contains("--update-health",StringComparer.Ordinal))MessageBox.Show(error.Message,"Hyperion profile location",MessageBoxButton.OK,MessageBoxImage.Error);
+            Shutdown(1);return;
+        }
         _instanceMutex = new Mutex(initiallyOwned: true, $"Local\\Hyperion.Windows.{profile.ProfileId}", out _ownsInstanceMutex);
         if (!_ownsInstanceMutex)
         {
@@ -53,11 +77,11 @@ public partial class App : System.Windows.Application
             {
                 WindowsBridgeHealth.RequireReadyInstallationForMigrationAt(AppContext.BaseDirectory);
                 WindowsBridgeHealth.RequireLegacyWritersClosed();
-                await WindowsProfileMigration.EnsureAtAsync(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),WindowsBridgeHealth.ValidateCanonicalCloneAsync);
-                WindowsLegacyIntegrationMigration.Apply(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),AppContext.BaseDirectory);
-                var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var local=WindowsProfileLocation.LocalDataRoot();
+                await WindowsProfileMigration.EnsureAtAsync(local,WindowsBridgeHealth.ValidateCanonicalCloneAsync);
+                WindowsLegacyIntegrationMigration.Apply(local,AppContext.BaseDirectory);
                 if(WindowsProfileMigration.CommittedMigrationIdAt(local) is not null)
-                    _spoolPaths=Hyperion.Core.ProfileSpoolPaths.RegisterVerifiedMigration(Path.Combine(local,"Neptune"),Path.Combine(local,"Hyperion"));
+                    _spoolPaths=WindowsProfileLocation.RegisterSpoolPaths(local);
             }
             _profileMigrationLease=WindowsHyperionMigrationFence.EnterCurrentAccess();
         }
@@ -94,6 +118,7 @@ public partial class App : System.Windows.Application
         }
         try
         {
+            WindowsProfileLocation.Remember(profile.StateDirectory);
             var controller = await Desktop.DesktopSyncController.OpenAsync(profile);
             var window = new Desktop.DesktopWindow(controller);
             MainWindow = window; window.Show();

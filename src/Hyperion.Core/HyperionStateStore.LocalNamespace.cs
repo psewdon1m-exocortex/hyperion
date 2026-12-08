@@ -77,8 +77,12 @@ public sealed partial class HyperionStateStore
         await using var c=await OpenNamespaceAsync(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);
         state=await ReadLocalStateAsync(c,t,root,owner,ct);await RequireLocalMappingAsync(c,t,state.Binding,ct);
         if(!state.Cursor.Valid || state.LegacyRevision!=await LocalRevisionAsync(c,t,ct))throw new LocalSourceGapException("NamespaceLegacyGap","Legacy writes interrupted candidate initialization.");
-        await using(var count=SyncCommand(c,t,"SELECT COUNT(*) FROM (SELECT 1 FROM local_namespace_candidates LIMIT 17)"))
-            if(Convert.ToInt64(await count.ExecuteScalarAsync(ct))>=16)throw new LocalSourceGapException("NamespaceHistoryCapacity","Retire old candidates in bounded batches before starting another.");
+        // Immutable evidence of a gapped read-only generation is not live
+        // enumeration work. Its bytes still count against the unchanged global
+        // quotas. Writer consumers retain their original global count limit.
+        var reader=state.ReadMode==LocalJournalReadMode.IdentityOnly && state.Binding.RulesVersion=="legacy-change-reader-v1";
+        await using(var count=SyncCommand(c,t,"SELECT COUNT(*) FROM (SELECT 1 FROM local_namespace_candidates"+(reader?" WHERE root_key=$root":"")+" LIMIT 17)"))
+        {if(reader)count.Parameters.AddWithValue("$root",root);if(Convert.ToInt64(await count.ExecuteScalarAsync(ct))>=16)throw new LocalSourceGapException("NamespaceHistoryCapacity","Retire old candidates in bounded batches before starting another.");}
         await using(var bytes=SyncCommand(c,t,"SELECT bytes FROM local_namespace_format WHERE singleton=1"))
             if(Convert.ToInt64(await bytes.ExecuteScalarAsync(ct))>admission.MaximumCandidateBytes-1024)throw new LocalSourceGapException("NamespaceCapacity","Retained candidate namespace exceeds its logical cap.");
         var id=Guid.NewGuid().ToString("N");
