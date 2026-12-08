@@ -1,0 +1,68 @@
+{
+  "tag": "hyperion-v0.3.1",
+  "revision": "d02feb77dbd8b897e01d7bd146ec508cea3a62fb",
+  "prerelease": true,
+  "latest": "hyperion-v0.3.0",
+  "assets": [
+    {
+      "name": "hyperion-windows-0.3.1-win-x64.msi",
+      "size": 66015232,
+      "digest": "sha256:aa8d2b3f7c218aca94133a46c98984801c36cd20c9bde79e8db1007729694559"
+    },
+    {
+      "name": "hyperion-windows-0.3.1-win-x64.msi.sha256",
+      "size": 102,
+      "digest": "sha256:79622ce0f41ca410cf1abc4ddb62e55f446ffb694e2786288ddfd7f03d0b599c"
+    },
+    {
+      "name": "hyperion-windows-0.3.1-win-x64.zip",
+      "size": 83625324,
+      "digest": "sha256:e69236d6836c66b38fdaa630598d96a3f9e1ec6fc490abbe32b13aafb9548862"
+    },
+    {
+      "name": "hyperion-windows-0.3.1-win-x64.zip.sha256",
+      "size": 102,
+      "digest": "sha256:a356318ca307f8ecfe9d59e58a2ce05442bc5998f1696040e32df24f6c5388ec"
+    },
+    {
+      "name": "hyperion-windows-bundle.json",
+      "size": 1779,
+      "digest": "sha256:27c68bff8036886d2056ba3ffd71a5f4a576a517c0c5df34b65abd2729fd8210"
+    },
+    {
+      "name": "hyperion-windows-bundle.json.sig.json",
+      "size": 676,
+      "digest": "sha256:64b8b846f8051be616a9504b996e9b62dcf1bc84103b2ff95cd6eb1c9f8786f6"
+    },
+    {
+      "name": "hyperion-windows-package-evidence.json",
+      "size": 1649,
+      "digest": "sha256:6379a5c7881e72a65e73ec3e05dbdefd9ade27a84951daf9505e4db98ad81b30"
+    },
+    {
+      "name": "hyperion-windows-payload.json",
+      "size": 1541,
+      "digest": "sha256:29f778ff861079c9f30ece09636c96231af44e003be549cbfcd7f521dbf4d0ac"
+    },
+    {
+      "name": "hyperion-windows-release.json",
+      "size": 449,
+      "digest": "sha256:83bb1fc3a67e84cbf260f722dc07771ba14e1380aa6d456697d3319c9db83df5"
+    },
+    {
+      "name": "hyperion-windows-release.json.sig.json",
+      "size": 676,
+      "digest": "sha256:87ca80fece5f239753892fbef32cf733d5149ccd390023878cd65f38cde85d88"
+    },
+    {
+      "name": "hyperion.pem",
+      "size": 625,
+      "digest": "sha256:2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a"
+    },
+    {
+      "name": "known-problems-report.json",
+      "size": 123909,
+      "digest": "sha256:b551773346d724b81a5ac9a3a77cefe365e65580f7d9103d01e101b7b446ff14"
+    }
+  ]
+}

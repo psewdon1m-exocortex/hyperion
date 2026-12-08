@@ -1,0 +1,56 @@
+name: Promote qualified Hyperion 0.3.1
+
+on:
+  push:
+    branches: ["release-promotion/hyperion-031-d02feb7"]
+
+concurrency:
+  group: hyperion-exact-031-publisher
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    if: github.repository == 'psewdon1m-exocortex/hyperion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: promotion
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: d02feb77dbd8b897e01d7bd146ec508cea3a62fb
+          path: candidate
+          persist-credentials: false
+      - name: Verify accepted publisher and every anonymous asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 promotion/scripts/promote-hyperion-031.py promotion/.release/hyperion-031-public-catalog.json candidate/release
+          cd candidate
+          export GITHUB_REF_NAME=hyperion-v0.3.1 GITHUB_SHA=d02feb77dbd8b897e01d7bd146ec508cea3a62fb
+          python3 scripts/verify-unified-release.py release
+          python3 scripts/verify-published-release.py --verify-report release/known-problems-report.json
+      - name: Set stable latest and observe it through the GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test "$(gh release view hyperion-v0.3.1 --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" = true; then
+            gh release edit hyperion-v0.3.1 --repo "$GITHUB_REPOSITORY" --prerelease=false --latest=true
+          fi
+          for delay in 0 2 5 10; do
+            sleep "$delay"
+            if test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = hyperion-v0.3.1; then exit 0; fi
+          done
+          exit 1
