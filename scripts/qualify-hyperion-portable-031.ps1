@@ -10,9 +10,9 @@ $candidateExe = '4a806e5ee1a856a194bb0a2c0fbe08dd00c0f76a732ce3a3987388bdea4a169
 $baseline = Join-Path $Fixture 'hyperion-windows-0.3.0-win-x64.zip'
 $candidate = Join-Path $Fixture 'hyperion-windows-0.3.1-win-x64.zip'
 $evidence = Join-Path $Fixture 'evidence'
-$home = Join-Path $LocalProfile 'Hyperion-Portable-QA'
+$portableRoot = Join-Path $LocalProfile 'Hyperion-Portable-QA'
 $profiles = Join-Path $LocalProfile 'Hyperion\profiles'
-if ((Test-Path -LiteralPath $home) -or (Test-Path -LiteralPath $profiles) -or
+if ((Test-Path -LiteralPath $portableRoot) -or (Test-Path -LiteralPath $profiles) -or
     (Test-Path -LiteralPath 'HKCU:\Software\Exocortex\Hyperion\Installer')) {
     throw 'Fresh unmapped portable fixture required.'
 }
@@ -30,9 +30,9 @@ function Assert-Executable([string]$Path, [string]$Digest) {
 
 Assert-Artifact $baseline $baselineSha
 Assert-Artifact $candidate $candidateSha
-$target = Join-Path $home 'installed'
-$staging = Join-Path $home 'downloaded'
-$helper = Join-Path $home 'old-helper'
+$target = Join-Path $portableRoot 'installed'
+$staging = Join-Path $portableRoot 'downloaded'
+$helper = Join-Path $portableRoot 'old-helper'
 Expand-Archive -LiteralPath $baseline -DestinationPath $target
 Expand-Archive -LiteralPath $candidate -DestinationPath $staging
 $targetExe = Join-Path $target 'Hyperion.Windows.exe'
