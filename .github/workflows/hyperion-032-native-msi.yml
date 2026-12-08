@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [Portable]
+        scenario: [Install, Legacy]
     env:
       QUALIFICATION_SCENARIO: ${{ matrix.scenario }}
     permissions:

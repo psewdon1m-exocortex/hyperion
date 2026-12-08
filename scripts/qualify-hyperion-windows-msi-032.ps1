@@ -294,8 +294,18 @@ try {
     }
     foreach ($item in $packages) { Assert-Signer (Join-Path $fixturePath $item.Name) }
     if($null -ne $oldDisableMsi -and $oldDisableMsi -ne 0){throw 'Runner MSI policy restricts installation; no policy bypass permitted.'}
-    [ordered]@{scope = 'throwaway GitHub-hosted VM'; priorDisableMsi = $oldDisableMsi; activeDisableMsi = 0;
-        alwaysInstallElevated = $alwaysElevated} |
+    # An unset policy on this Server image resolves to managed-only (1), as
+    # captured by the initial 1625 receipts. Configure the disposable lab for
+    # per-user MSI tests; never override an explicit restrictive policy or
+    # change the operator's PC. Finally restores the original absent value.
+    if($null -eq $oldDisableMsi){
+        if(!(Test-Path -LiteralPath $policy)){New-Item -Path $policy -Force | Out-Null}
+        New-ItemProperty -LiteralPath $policy -Name DisableMSI -PropertyType DWord -Value 0 -Force | Out-Null
+        $policyChanged=$true
+    }
+    $activeDisableMsi=Get-ItemPropertyValue -LiteralPath $policy -Name DisableMSI
+    [ordered]@{scope = 'throwaway GitHub-hosted VM with explicit per-user MSI lab policy'; priorDisableMsi = $oldDisableMsi; activeDisableMsi = $activeDisableMsi;
+        configuredAbsentPolicy=$policyChanged;explicitRestrictivePolicyOverridden=$false;alwaysInstallElevated = $alwaysElevated} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Evidence 'runner-msi-policy.json') -Encoding utf8NoBOM
     $account = New-LocalUser -Name $user -Password $password -Description 'Disposable Hyperion exact MSI qualification'
     $users = [Security.Principal.SecurityIdentifier]'S-1-5-32-545'
