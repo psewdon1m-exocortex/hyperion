@@ -1,0 +1,17 @@
+{
+  "schema": "exocortex.hyperion.local-admission-summary.v1",
+  "source": "fb4f35ba026e3de0c23f113a21f701b17e4decae",
+  "executableSha256": "ce7f1193f121576fd34356b898e93df197b8a209b20d32b7cd55c5f34e19b6ea",
+  "msiSha256": "cba870c67605f96937bb1abf2f8fd1b76acdbb71955464e6970c102bc741be7d",
+  "nativeReaderGapReplacementCycles": 20,
+  "newHelperControlledFailedHealthRollback": "PASS_NATIVE_LOCAL_SCOPE",
+  "allOriginalFixtureFilesPreserved": 150,
+  "originalStartupAndDesktopChoicesPreserved": true,
+  "olderImmutable030HelperRollbackChoices": "KNOWN_LIMITATION_NOT_PASS",
+  "newFirstTimePublisherStoreAddition": "NOT_RUN_PREEXISTING_APPROVED_ROOT",
+  "independentManualPublisherTrustReadback": "PASS",
+  "profileRootBinding": "PASS_NATIVE_IDENTITY_AND_REDIRECTION_SCOPE",
+  "activeRootReplacementRefusal": "PASS",
+  "unknownAndPinnedHistoryPreserved": "PASS",
+  "publicCAOrSmartScreenReputation": "NOT_CLAIMED"
+}
