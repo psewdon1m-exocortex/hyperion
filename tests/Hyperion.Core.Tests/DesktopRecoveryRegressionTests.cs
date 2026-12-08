@@ -59,6 +59,59 @@ public sealed partial class ReadOnlyChangeRecoveryTests
     }
 
     [Fact]
+    public void FirstOrdinaryLaunchFindsOneCachedHyperionOrLegacyRootWithoutCreatingAnEmptyRoot()
+    {
+        if(!OperatingSystem.IsWindows()){Assert.Skip("Windows native identity required");return;}
+        var root=Path.Combine(Path.GetTempPath(),"hyperion-discovery-"+Guid.NewGuid().ToString("N"));
+        var logical=Path.Combine(root,"ordinary");var cache=Path.Combine(root,"package","LocalCache","Local");
+        void Profile(string parent,string product)
+        {var profile=Path.Combine(parent,product,"profiles","work");Directory.CreateDirectory(profile);File.WriteAllText(Path.Combine(profile,"preferences.json"),"{\"SynchronizationEnabled\":false}");}
+        try
+        {
+            Profile(cache,"Neptune");
+            var legacy=WindowsProfileLocation.DiscoverAt(logical,[cache]);Assert.NotNull(legacy);Assert.Equal(cache,legacy.Local);
+            Assert.False(Directory.Exists(logical));
+            Profile(cache,"Hyperion");
+            var current=WindowsProfileLocation.DiscoverAt(logical,[cache]);Assert.NotNull(current);Assert.EndsWith("Hyperion",current.Root);
+            var other=Path.Combine(root,"other");Profile(other,"Hyperion");
+            Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.DiscoverAt(logical,[cache,other]));
+            Directory.CreateDirectory(Path.Combine(logical,"Hyperion"));
+            Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.DiscoverAt(logical,[cache]));
+        }
+        finally{if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void ProfileLocationKeepsSeparatelyResolvedLegacyAndControlRootsWithoutRewritingJournal()
+    {
+        if(!OperatingSystem.IsWindows()){Assert.Skip("Windows native directory identity required");return;}
+        var root=Path.Combine(Path.GetTempPath(),"hyperion-location-graph-"+Guid.NewGuid().ToString("N"));
+        var logical=Path.Combine(root,"ordinary");
+        var legacy=Path.Combine(logical,"Neptune");
+        var canonical=Path.Combine(root,"cache","Hyperion");
+        var control=Path.Combine(root,"control-view","Hyperion.migration");
+        Directory.CreateDirectory(legacy);Directory.CreateDirectory(canonical);Directory.CreateDirectory(control);
+        try
+        {
+            using var legacyLease=WindowsGuardedStateLease.Open(legacy);
+            using var controlLease=WindowsGuardedStateLease.Open(control);
+            var binding=WindowsProfileLocation.CaptureAt(canonical) with
+            {OriginalLocal=logical,LegacyRoot=legacyLease.PhysicalPath,LegacyIdentity=legacyLease.PhysicalIdentity,
+             ControlRoot=controlLease.PhysicalPath,ControlIdentity=controlLease.PhysicalIdentity};
+            var journal=Path.Combine(control,"journal.json");
+            const string original="{\"Phase\":\"committed\",\"HistoricalPaths\":true}";
+            File.WriteAllText(journal,original);
+            Assert.Equal(logical,WindowsProfileLocation.ResolveAt(logical,binding));
+            Assert.True(WindowsProfileLocation.QualifiedCommittedAliasAt(binding,logical,Path.Combine(logical,"Neptune"),Path.Combine(logical,"Hyperion"),"committed"));
+            Assert.Equal(original,File.ReadAllText(journal));
+            Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.ResolveAt(logical,binding with{LegacyIdentity="changed"}));
+            Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.ResolveAt(logical,binding with{ControlIdentity="changed"}));
+            Assert.False(Directory.Exists(Path.Combine(logical,"Hyperion")));
+        }
+        finally{if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void ProfileLocationBindsOnePhysicalRootAcrossViewsAndRefusesReplacementOrAmbiguity()
     {
         if(!OperatingSystem.IsWindows()){Assert.Skip("Windows native directory identity required");return;}

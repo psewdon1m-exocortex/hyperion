@@ -8,18 +8,18 @@ public sealed partial record WindowsProfileContext(string ProfileId, string Stat
     internal static WindowsProfileContext FromLegacyArguments(string[] arguments)
     {
         var profile = FromArguments(arguments);
-        return profile with { StateDirectory = Path.Combine(WindowsProfileLocation.LocalDataRoot(), "Neptune", "profiles", profile.ProfileId), LegacyLayout = true };
+        return profile with { StateDirectory = Path.Combine(WindowsProfileLocation.RootAt(WindowsProfileLocation.LocalDataRoot(),"Neptune"), "profiles", profile.ProfileId), LegacyLayout = true };
     }
     public static WindowsProfileContext FromArguments(string[] arguments)
     {
         var index = Array.FindIndex(arguments, item => item == "--profile");
         var profile = index >= 0 && index + 1 < arguments.Length ? arguments[index + 1] : "default";
-        if (!ProfilePattern().IsMatch(profile))
-            throw new ArgumentException("Profile must contain only ASCII letters, digits, '-' or '_'.");
-        profile = profile.ToLowerInvariant();
+        profile = NormalizeProfileId(profile);
         var root = WindowsProfileLocation.LocalDataRoot();
-        return new WindowsProfileContext(profile, Path.Combine(root, "Hyperion", "profiles", profile), arguments.Contains("--minimized", StringComparer.Ordinal));
+        return new WindowsProfileContext(profile, Path.Combine(WindowsProfileLocation.RootAt(root,"Hyperion"), "profiles", profile), arguments.Contains("--minimized", StringComparer.Ordinal));
     }
+    internal static string NormalizeProfileId(string profile)
+    {if(!ProfilePattern().IsMatch(profile))throw new ArgumentException("Profile must contain only ASCII letters, digits, '-' or '_'.");return profile.ToLowerInvariant();}
 
     [GeneratedRegex("^[A-Za-z0-9_-]{1,40}$", RegexOptions.CultureInvariant)]
     private static partial Regex ProfilePattern();

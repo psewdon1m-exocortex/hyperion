@@ -6,7 +6,7 @@ internal static class WindowsHyperionMigrationFence
 {
     internal const string MarkerName = ".hyperion-migration.json";
     internal const string LockName = ".hyperion-migration.lock";
-    private static string Root => Path.Combine(WindowsProfileLocation.LocalDataRoot(), "Neptune");
+    private static string Root => WindowsProfileLocation.RootAt(WindowsProfileLocation.LocalDataRoot(), "Neptune");
     internal static FileStream EnterLegacyAccess() => EnterLegacyAccessAt(Root);
     internal static FileStream EnterCurrentAccess() => WindowsProfileMigration.EnterCanonicalAccessAt(WindowsProfileLocation.LocalDataRoot());
 

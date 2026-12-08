@@ -92,6 +92,14 @@ root and its native identity in `%USERPROFILE%/.hyperion/profile-location.json`.
 This small locator is outside both AppData and the virtualized HKCU view, so an
 ordinary Explorer/autostart launch uses the same profiles as a packaged
 launcher. Read-only update health and profile commands do not create it. An
+ordinary first launch without a locator discovers one existing canonical root
+in the user's package caches before considering retained legacy sources. It
+refuses multiple canonical roots. Legacy data and migration control directories
+are bound separately because Windows may redirect each AppData leaf differently.
+The locator records their existing native identities rather than assuming they
+are physical siblings.
+
+An
 unavailable/replaced bound root or two distinct visible roots blocks startup
 instead of creating an empty profile or merging trees. The original migration
 journal remains byte-identical; only a committed journal with an exact,
@@ -100,7 +108,7 @@ paths are translated only within the same qualified profile; originals,
 pending operations and UNKNOWN records are not rewritten.
 
 Back up both the locator and the physical data root it identifies, together
-with retained legacy/migration recovery siblings. A locator is not a data
+with the separately bound retained legacy and migration recovery directories. A locator is not a data
 backup. Existing packaged-launch data is deliberately retained in its original
 physical directory; moving it out of a launcher's package cache is a separate
 coherent migration, and removing that package must not remove the retained
