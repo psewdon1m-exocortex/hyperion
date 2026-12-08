@@ -4,8 +4,8 @@
   "profile_migration_accepted": false,
   "native_install_accepted": false,
   "production_signing_accepted": false,
-  "source_revision": "PENDING_QUALIFIED_HYPERION030_MAIN",
+  "source_revision": "NOT_QUALIFIED",
   "accepted_artifacts": {},
-  "reason": "Fresh actual signed Hyperion030 qualification required. No prior Neptune or synthetic handoff acceptance transfers.",
-  "scope": "Authentic Neptune025 MSI/portable handoff, readonly prewriter health, all-profile relocation, interrupted recovery, startup and GUI."
+  "reason": "This release requires a freshly signed and qualified Hyperion candidate with recorded artifact hashes.",
+  "scope": "Update from the previously released Hyperion MSI and portable packages, migration of supported legacy Neptune installations, read-only health before opening profiles for writes, all-profile relocation, interrupted recovery, startup and GUI."
 }

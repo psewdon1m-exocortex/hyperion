@@ -172,7 +172,8 @@ by released clients. Exact-asset verifiers require the new complete set and
 reject absent variants or mismatched payload/source/artifact identities.
 
 CI builds review packages using a disposable key. Release packaging passes
-`-ForRelease` and fails closed while [release-readiness.json](release-readiness.json)
+`-ForRelease` and fails closed while
+[hyperion-release-readiness.json](hyperion-release-readiness.json)
 has incomplete gates. That file must only be changed after recording the
 corresponding acceptance evidence; a manifest signature alone does not establish
 Authenticode trust or native installation/update correctness.

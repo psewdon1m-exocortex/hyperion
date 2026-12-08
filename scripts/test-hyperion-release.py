@@ -51,6 +51,6 @@ class HyperionReleaseTests(unittest.TestCase):
             actions={x.attrib['Id']:x.attrib for x in tree.iter(ns+'CustomAction')}
             self.assertEqual('[LEGACY_NEPTUNE_PREVIOUS_INSTALLDIR]',actions['InitializeLegacyINSTALLDIR']['Value'])
     def test_old_readiness_cannot_authorize_a_hyperion_release(self):
-        with self.assertRaises(ValueError):windows.require_release_readiness(ROOT/'packaging/windows/release-readiness.json')
+        with self.assertRaises(ValueError):windows.require_release_readiness(ROOT/'packaging/windows/hyperion-release-readiness.json')
 
 if __name__=='__main__':unittest.main()
