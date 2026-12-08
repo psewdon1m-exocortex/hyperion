@@ -36,11 +36,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Check out the published Kernel 0.4.8 contract
+      - name: Check out the published Kernel 0.4.9 contract
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: psewdon1m-exocortex/kernel
-          ref: 22d5db8d9a80cd280abc042aaec7220c5d94302b
+          ref: ef127ae53375bf375b0f867117b36e469b00bfe2
           path: .kernel-contract
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
