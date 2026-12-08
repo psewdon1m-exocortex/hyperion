@@ -77,6 +77,8 @@ public sealed partial class ReadOnlyChangeRecoveryTests
             Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.DiscoverAt(logical,[cache,other]));
             Directory.CreateDirectory(Path.Combine(logical,"Hyperion"));
             Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.DiscoverAt(logical,[cache]));
+            Profile(logical,"Hyperion");
+            Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.DiscoverAt(logical,[cache]));
         }
         finally{if(Directory.Exists(root))Directory.Delete(root,true);}
     }
@@ -102,6 +104,9 @@ public sealed partial class ReadOnlyChangeRecoveryTests
             const string original="{\"Phase\":\"committed\",\"HistoricalPaths\":true}";
             File.WriteAllText(journal,original);
             Assert.Equal(logical,WindowsProfileLocation.ResolveAt(logical,binding));
+            Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.ResolveAt(logical,binding with{OriginalLocal="relative"}));
+            Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.ResolveAt(logical,binding with{LegacyRoot=Path.Combine(root,"other")}));
+            Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.ResolveAt(logical,binding with{ControlRoot=null}));
             Assert.True(WindowsProfileLocation.QualifiedCommittedAliasAt(binding,logical,Path.Combine(logical,"Neptune"),Path.Combine(logical,"Hyperion"),"committed"));
             Assert.Equal(original,File.ReadAllText(journal));
             Assert.Throws<InvalidDataException>(()=>WindowsProfileLocation.ResolveAt(logical,binding with{LegacyIdentity="changed"}));

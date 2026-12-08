@@ -80,11 +80,8 @@ internal static class WindowsProfileLocation
             var parent=Path.GetDirectoryName(lease.PhysicalPath)!;
             found.TryAdd(parent,new(parent,logical,lease.PhysicalPath,lease.PhysicalIdentity));
             if(found.Count>1)throw new InvalidDataException("Multiple Hyperion/legacy data roots were found; automatic merging or empty replacement is refused.");
-            // The currently visible canonical root is authoritative for this
-            // launch. Otherwise look for a unique cached canonical root before
-            // considering retained legacy sources, which may be on another
-            // physical parent after per-directory AppData virtualization.
-            if(product=="Hyperion"&&local==logical)return found.Values.Single();
+            // Deduplicate directory aliases, but never silently pick between
+            // two distinct canonical roots, even when one is already visible.
         }
         if(found.Count!=0)break;
         }
@@ -120,7 +117,7 @@ internal static class WindowsProfileLocation
     {if(!Directory.Exists(path))return null;using var lease=WindowsGuardedStateLease.Open(path);return lease.PhysicalIdentity;}
     private static string SelectedRoot(Selection selected,string product)
     {
-        if(Path.GetFileName(selected.Root)==product)return selected.Root;
+        if(string.Equals(Path.GetFileName(selected.Root),product,StringComparison.OrdinalIgnoreCase))return selected.Root;
         if(product=="Neptune")
         {var visible=Path.Combine(selected.Logical,product);if(Directory.Exists(visible))return PhysicalIfPresent(visible);}
         return PhysicalIfPresent(Path.Combine(selected.Local,product));
@@ -159,6 +156,11 @@ internal static class WindowsProfileLocation
     {
         if(saved.Schema!=1||string.IsNullOrWhiteSpace(saved.Root)||!Path.IsPathFullyQualified(saved.Root)||string.IsNullOrEmpty(saved.Identity)||saved.Identity.Length>128)
             throw new InvalidDataException("Unsupported saved Hyperion profile location; existing state retained.");
+        if(saved.OriginalLocal is not null&&(!Path.IsPathFullyQualified(saved.OriginalLocal)||Path.TrimEndingDirectorySeparator(Path.GetFullPath(saved.OriginalLocal))!=saved.OriginalLocal))
+            throw new InvalidDataException("Invalid original profile location; existing state retained.");
+        foreach(var (path,identity,leaf) in new[]{(saved.LegacyRoot,saved.LegacyIdentity,"Neptune"),(saved.ControlRoot,saved.ControlIdentity,"Hyperion.migration")})
+            if(path is not null&&(!Path.IsPathFullyQualified(path)||!string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),leaf,StringComparison.OrdinalIgnoreCase))||path is null&&identity is not null)
+                throw new InvalidDataException("Invalid retained profile graph location; existing state retained.");
         var actual=CaptureAt(saved.Root);
         if(!SameRoot(actual,saved))throw new InvalidDataException("Saved Hyperion profile root changed identity or location; existing state retained.");
         foreach(var (path,identity) in new[]{(saved.LegacyRoot,saved.LegacyIdentity),(saved.ControlRoot,saved.ControlIdentity)})
