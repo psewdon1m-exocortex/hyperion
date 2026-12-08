@@ -43,9 +43,15 @@ if ($PSCmdlet.ParameterSetName -eq 'Fixture') {
     }
 
     $log = Join-Path $Fixture 'evidence'
-    $install = Join-Path $env:LOCALAPPDATA 'Programs\Exocortex\Hyperion'
+    $local = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+    $userRoot = Split-Path (Split-Path $local -Parent) -Parent
+    if ((Split-Path $userRoot -Leaf) -ne ($identity.Name -split '\\')[-1]) {
+        throw 'Windows did not resolve LocalAppData to the dedicated test profile.'
+    }
+    $registration = 'HKCU:\Software\Exocortex\Hyperion\Installer'
+    $install = Join-Path $local 'Programs\Exocortex\Hyperion'
     $exe = Join-Path $install 'Hyperion.Windows.exe'
-    $profiles = Join-Path $env:LOCALAPPDATA 'Hyperion\profiles'
+    $profiles = Join-Path $local 'Hyperion\profiles'
     if ((Test-Path -LiteralPath $install) -or (Test-Path -LiteralPath $profiles)) {
         throw 'Fresh fixture required before first install.'
     }
@@ -68,6 +74,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Fixture') {
     function Assert-Installed([hashtable]$Package) {
         Assert-Hash $exe $Package.Exe
         Assert-Signer $exe
+        $registered = Get-ItemPropertyValue -LiteralPath $registration -Name InstallDirectory
+        if ($registered.TrimEnd('\') -ine $install) { throw 'The MSI registered an installation outside the fixture path.' }
         $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
         if ($version -notmatch ('^' + [regex]::Escape($Package.Version) + '(?:$|[.+-])')) {
             throw "Unexpected installed version $version."
