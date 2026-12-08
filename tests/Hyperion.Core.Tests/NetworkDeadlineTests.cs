@@ -6,6 +6,14 @@ using Xunit;
 
 namespace Hyperion.Core.Tests;
 
+// These short real-clock budgets require a scheduled, progressing peer. Other
+// collections can starve the shared pool and turn that premise into an idle
+// transfer. Keep every deadline/assertion intact and isolate only this timing
+// collection; stalled uploads and caller cancellation still use the same policy.
+[CollectionDefinition("Real network deadlines", DisableParallelization = true)]
+public sealed class NetworkDeadlineCollection;
+
+[Collection("Real network deadlines")]
 public sealed class NetworkDeadlineTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

@@ -65,6 +65,15 @@ only an absent MSI policy was explicitly configured for disposable hosted VMs,
 then restored. An explicit restrictive policy was never overridden. The local
 PC's installer policy was not changed.
 
+A later documentation-main replay
+[failed one existing real-clock test](https://github.com/psewdon1m-exocortex/hyperion/actions/runs/48127616753):
+`ProgressingTransferOutlivesControlBudget` exceeded its artificial 200 ms idle
+budget under the parallel suite; the unchanged isolated local suite passed.
+These four timing tests now use a nonparallel collection. All request budgets,
+progress/stall/cancellation assertions and test coverage remain unchanged.
+This test-harness follow-up changes no shipped runtime, tag, signatures or assets;
+the failed run remains retained as FAIL, not retroactively counted as PASS.
+
 ## Local installed preservation and operation
 
 The exact public MSI updated the existing per-user0.3.0 installation to0.3.2.
