@@ -7,8 +7,11 @@ Windows client for synchronizing selected folders through Saturn.
 [Documentation](docs/README.md) · [Releases](https://github.com/psewdon1m-exocortex/hyperion/releases)
 
 Hyperion is the Windows synchronization client for Saturn, formerly Neptune.
-Version **0.3.0** is the accepted second migration stage and the
-[current stable release](https://github.com/psewdon1m-exocortex/hyperion/releases/tag/hyperion-v0.3.0).
+Version **0.3.2** is the
+[current stable release](https://github.com/psewdon1m-exocortex/hyperion/releases/tag/hyperion-v0.3.2).
+It fixes physical profile-root binding, bounded native-reader history recovery
+and publisher-trust enrollment; the accepted 0.3.0 migration baseline remains
+recorded in the readiness document.
 Its source, signed artifacts, migration checks and acceptance limits are recorded
 in [current readiness](HYPERION_DEPLOYMENT_READINESS.md).
 
@@ -25,7 +28,9 @@ original identities; [the former README](legacy/neptune/docs/README.md) is archi
 Use the verified MSI for an installed client, or the verified portable ZIP for a
 portable client. Do not unpack a ZIP over an MSI-managed installation. The MSI
 offers an installation directory, Start-menu and optional desktop shortcuts,
-autostart and optional interactive launch. Unattended installation does not
+autostart, optional interactive launch and an unchecked publisher-trust option
+for this Windows user. First trust enrollment may require Windows confirmation;
+certificate validation stays enabled. Unattended installation does not
 launch the application. A clean installation uses
 `%LOCALAPPDATA%/Programs/Exocortex/Hyperion`. Upgrading Neptune0.2.5 retains the
 registered installation directory, including a legacy directory named Neptune;
@@ -55,6 +60,11 @@ reads keep their original interpretation. Owned per-profile startup commands are
 migrated resumably; foreign/development commands are not overwritten.
 
 See [the complete migration and recovery contract](docs/HYPERION_MIGRATION.md).
+For existing profiles visible through packaged AppData, see the
+[0.3.2 recovery and update contract](docs/HYPERION_DESKTOP_RECOVERY_032.md).
+The shared user-home locator binds the existing physical profile graph; it does
+not move data or create an empty replacement. For the first update from0.3.0,
+prefer the MSI: its immutable old helper cannot inherit the new rollback-choice fix.
 
 ## Discovery, trust and synchronization
 
