@@ -1,0 +1,190 @@
+[CmdletBinding(DefaultParameterSetName = 'Runner')]
+param(
+    [Parameter(Mandatory, ParameterSetName = 'Runner')][string]$Assets,
+    [Parameter(Mandatory, ParameterSetName = 'Runner')][string]$Evidence,
+    [Parameter(Mandatory, ParameterSetName = 'Fixture')][string]$Fixture,
+    [Parameter(Mandatory, ParameterSetName = 'Fixture')][string]$ExpectedSid
+)
+
+$ErrorActionPreference = 'Stop'
+$source = 'd02feb77dbd8b897e01d7bd146ec508cea3a62fb'
+$signer = 'ADB2CD23F8CC8F90A8E221BC9E5EE0F6340BB92B'
+$baseline = @{
+    Name = 'hyperion-windows-0.3.0-win-x64.msi'
+    MSI = '2a5e0e482aac9e915f81b24f68e2194068623061c73294bc6e757ec885213062'
+    Exe = 'e0ca61eae27a3346298af11a3b4bbf67117cd175ed5eb297dcdaf734941aba05'
+    Version = '0.3.0'
+}
+$candidate = @{
+    Name = 'hyperion-windows-0.3.1-win-x64.msi'
+    MSI = 'aa8d2b3f7c218aca94133a46c98984801c36cd20c9bde79e8db1007729694559'
+    Exe = '4a806e5ee1a856a194bb0a2c0fbe08dd00c0f76a732ce3a3987388bdea4a169c'
+    Version = '0.3.1'
+}
+
+function Assert-Hash([string]$File, [string]$Sha256) {
+    if ((Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ine $Sha256) {
+        throw "Pinned digest mismatch for $([IO.Path]::GetFileName($File))"
+    }
+}
+
+function Assert-Signer([string]$File) {
+    $signature = Get-AuthenticodeSignature -LiteralPath $File
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $signer -or !$signature.TimeStamperCertificate) {
+        throw "Windows did not trust the pinned, timestamped signer for $([IO.Path]::GetFileName($File)). Status $($signature.Status)."
+    }
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'Fixture') {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    if ($identity.User.Value -ne $ExpectedSid -or $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'A dedicated nonadministrator test SID is required.'
+    }
+
+    $log = Join-Path $Fixture 'evidence'
+    $install = Join-Path $env:LOCALAPPDATA 'Programs\Exocortex\Hyperion'
+    $exe = Join-Path $install 'Hyperion.Windows.exe'
+    $profiles = Join-Path $env:LOCALAPPDATA 'Hyperion\profiles'
+    if ((Test-Path -LiteralPath $install) -or (Test-Path -LiteralPath $profiles)) {
+        throw 'Fresh fixture required before first install.'
+    }
+    $steps = [ordered]@{}
+    function Invoke-Installer([string]$Case, [string]$Action, [hashtable]$Package, [int]$ExpectedExit) {
+        $artifact = Join-Path $Fixture $Package.Name
+        Assert-Hash $artifact $Package.MSI
+        Assert-Signer $artifact
+        $arguments = @($Action, ('"{0}"' -f $artifact), '/qn', '/norestart', '/l*v',
+            ('"{0}"' -f (Join-Path $log "$Case.log")))
+        if ($Action -eq '/i') { $arguments += @('HYPERION_DESKTOP_SHORTCUT=0', 'HYPERION_AUTOSTART=0') }
+        $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') -ArgumentList $arguments -WindowStyle Hidden -PassThru
+        if (!$process.WaitForExit(105000)) { throw "Windows Installer did not exit during $Case." }
+        $steps[$Case] = $process.ExitCode
+        if ($process.ExitCode -ne $ExpectedExit) {
+            throw "Windows Installer returned $($process.ExitCode) during $Case. Expected $ExpectedExit."
+        }
+    }
+
+    function Assert-Installed([hashtable]$Package) {
+        Assert-Hash $exe $Package.Exe
+        Assert-Signer $exe
+        $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+        if ($version -notmatch ('^' + [regex]::Escape($Package.Version) + '(?:$|[.+-])')) {
+            throw "Unexpected installed version $version."
+        }
+    }
+
+    function Assert-Profiles([hashtable]$Expected) {
+        $actual = @(Get-ChildItem -LiteralPath $profiles -File -Recurse)
+        if ($actual.Count -ne $Expected.Count) { throw 'The installer changed the profile file set.' }
+        foreach ($item in $Expected.GetEnumerator()) { Assert-Hash $item.Key $item.Value }
+    }
+
+    try {
+        Invoke-Installer 'fresh-candidate' '/i' $candidate 0
+        Assert-Installed $candidate
+        Invoke-Installer 'remove-fresh-candidate' '/x' $candidate 0
+        if (Test-Path -LiteralPath $exe) { throw 'Fresh MSI uninstall left the executable.' }
+        Invoke-Installer 'baseline-install' '/i' $baseline 0
+        Assert-Installed $baseline
+
+        $files = @{}
+        foreach ($n in 1..12) {
+            $state = Join-Path $profiles "fixture-$n"
+            New-Item -ItemType Directory -Path $state -Force | Out-Null
+            foreach ($name in @('preferences.json', 'mappings.json')) {
+                $file = Join-Path $state $name
+                [ordered]@{schema = 'hyperion.qa.marker.v1'; profile = $n; name = $name } |
+                    ConvertTo-Json -Compress | Set-Content -LiteralPath $file -Encoding utf8NoBOM
+                $files[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+            }
+        }
+        Invoke-Installer 'candidate-upgrade' '/i' $candidate 0
+        Assert-Installed $candidate
+        Assert-Profiles $files
+        Invoke-Installer 'predecessor-refused' '/i' $baseline 1603
+        Assert-Installed $candidate
+        Assert-Profiles $files
+        Invoke-Installer 'candidate-uninstall' '/x' $candidate 0
+        if (Test-Path -LiteralPath $exe) { throw 'Candidate MSI uninstall left the executable.' }
+        Assert-Profiles $files
+
+        [ordered]@{
+            status = 'PASS_NATIVE_MSI_SCOPE'
+            source = $source
+            candidateMsiSha256 = $candidate.MSI
+            candidateExeSha256 = $candidate.Exe
+            predecessorMsiSha256 = $baseline.MSI
+            authenticode = $signer
+            standardUser = $true
+            preservedProfileFiles = $files.Count
+            installUpgradeDowngradeAndUninstall = $steps
+            applicationSelfUpdate = 'NOT_RUN'
+            legacyProfileMigration = 'NOT_RUN'
+            deployment = $false
+        } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $log 'native-msi-result.json') -Encoding utf8NoBOM
+        exit 0
+    } catch {
+        $_.Exception.Message | Set-Content -LiteralPath (Join-Path $log 'failure.txt') -Encoding utf8NoBOM
+        throw
+    }
+}
+
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
+    $env:GITHUB_REPOSITORY -ne 'psewdon1m-exocortex/hyperion' -or
+    $env:GITHUB_REF -ne 'refs/heads/release-qualification/hyperion-031-d02feb7-native') {
+    throw 'Trust setup is permitted only on the disposable Windows qualification workflow.'
+}
+New-Item -ItemType Directory -Path $Evidence | Out-Null
+$run = [guid]::NewGuid().ToString('N')
+$fixturePath = Join-Path $env:ProgramData "Exocortex-Hyperion-MSI-$run"
+$fixtureEvidence = Join-Path $fixturePath 'evidence'
+New-Item -ItemType Directory -Path $fixturePath, $fixtureEvidence | Out-Null
+$user = 'ExoHqa' + $run.Substring(0, 12)
+$password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'Aa!4') -AsPlainText -Force
+$account = $null
+$certStores = @()
+try {
+    foreach ($item in @($baseline, $candidate)) {
+        Assert-Hash (Join-Path $Assets $item.Name) $item.MSI
+        Copy-Item -LiteralPath (Join-Path $Assets $item.Name) -Destination $fixturePath
+    }
+    $prior = Get-AuthenticodeSignature -LiteralPath (Join-Path $fixturePath $baseline.Name)
+    if ($prior.SignerCertificate.Thumbprint -ne $signer -or !$prior.TimeStamperCertificate) {
+        throw 'The checksum-pinned stable MSI does not have the accepted signing certificate.'
+    }
+    $publicCert = Join-Path $fixturePath 'publisher.cer'
+    [IO.File]::WriteAllBytes($publicCert, $prior.SignerCertificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+    foreach ($store in @('Cert:\LocalMachine\Root', 'Cert:\LocalMachine\TrustedPublisher')) {
+        $item = Join-Path $store $signer
+        if (!(Test-Path -LiteralPath $item)) {
+            Import-Certificate -FilePath $publicCert -CertStoreLocation $store | Out-Null
+            $certStores += $item
+        }
+    }
+    foreach ($item in @($baseline, $candidate)) { Assert-Signer (Join-Path $fixturePath $item.Name) }
+    $account = New-LocalUser -Name $user -Password $password -Description 'Disposable Hyperion exact MSI qualification'
+    $users = [Security.Principal.SecurityIdentifier]'S-1-5-32-545'
+    if (!(Get-LocalGroupMember -SID $users | Where-Object SID -eq $account.SID)) {
+        Add-LocalGroupMember -SID $users -Member $account
+    }
+    $login = "$env:COMPUTERNAME\$user"
+    & icacls.exe $fixtureEvidence /grant:r "$($login):(OI)(CI)M" *> (Join-Path $Evidence 'fixture-acl.log')
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to authorize the dedicated test user to write its own receipts.' }
+    $script = Join-Path $fixturePath 'native-msi.ps1'
+    Copy-Item -LiteralPath $PSCommandPath -Destination $script
+    $arguments = '-NoProfile -NonInteractive -File "{0}" -Fixture "{1}" -ExpectedSid {2}' -f $script, $fixturePath, $account.SID.Value
+    $child = Start-Process -FilePath (Get-Command pwsh.exe).Source -ArgumentList $arguments -WorkingDirectory $fixturePath `
+        -Credential ([pscredential]::new($login, $password)) -LoadUserProfile -PassThru
+    if (!$child.WaitForExit(660000)) { throw 'The dedicated Windows qualification process did not exit.' }
+    if ($child.ExitCode -ne 0) { throw "The dedicated Windows qualification process exited $($child.ExitCode)." }
+    $result = Get-Content -Raw -LiteralPath (Join-Path $fixtureEvidence 'native-msi-result.json') | ConvertFrom-Json
+    if ($result.status -ne 'PASS_NATIVE_MSI_SCOPE' -or $result.source -ne $source -or
+        $result.candidateMsiSha256 -ne $candidate.MSI -or !$result.standardUser) {
+        throw 'The native result does not match the pinned candidate and test SID.'
+    }
+} finally {
+    Get-ChildItem -LiteralPath $fixtureEvidence -File | Copy-Item -Destination $Evidence
+    foreach ($item in $certStores) { Remove-Item -LiteralPath $item }
+    if ($account) { Remove-LocalUser -SID $account.SID }
+}
