@@ -43,11 +43,19 @@ if ($PSCmdlet.ParameterSetName -eq 'Fixture') {
     }
 
     $log = Join-Path $Fixture 'evidence'
-    $local = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
-    $userRoot = Split-Path (Split-Path $local -Parent) -Parent
-    if ((Split-Path $userRoot -Leaf) -ne ($identity.Name -split '\\')[-1]) {
-        throw 'Windows did not resolve LocalAppData to the dedicated test profile.'
+    # LoadUserProfile gives the child the right SID but may inherit the launcher's environment block.
+    $profileKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\' + $ExpectedSid
+    $userRoot = [Environment]::ExpandEnvironmentVariables((Get-ItemPropertyValue -LiteralPath $profileKey -Name ProfileImagePath))
+    if ((Split-Path $userRoot -Leaf) -ne ($identity.Name -split '\\')[-1] -or !(Test-Path -LiteralPath $userRoot -PathType Container)) {
+        throw 'Windows did not load the dedicated SID profile.'
     }
+    $env:USERPROFILE = $userRoot
+    $env:APPDATA = Join-Path $userRoot 'AppData\Roaming'
+    $local = Join-Path $userRoot 'AppData\Local'
+    $env:LOCALAPPDATA = $local
+    $env:TEMP = Join-Path $local 'Temp'
+    $env:TMP = $env:TEMP
+    New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
     $registration = 'HKCU:\Software\Exocortex\Hyperion\Installer'
     $install = Join-Path $local 'Programs\Exocortex\Hyperion'
     $exe = Join-Path $install 'Hyperion.Windows.exe'
@@ -198,7 +206,8 @@ try {
     Copy-Item -LiteralPath $PSCommandPath -Destination $script
     $arguments = '-NoProfile -NonInteractive -File "{0}" -Fixture "{1}" -ExpectedSid {2}' -f $script, $fixturePath, $account.SID.Value
     $child = Start-Process -FilePath (Get-Command pwsh.exe).Source -ArgumentList $arguments -WorkingDirectory $fixturePath `
-        -Credential ([pscredential]::new($login, $password)) -LoadUserProfile -PassThru
+        -Credential ([pscredential]::new($login, $password)) -LoadUserProfile -PassThru `
+        -RedirectStandardOutput (Join-Path $Evidence 'child.stdout.log') -RedirectStandardError (Join-Path $Evidence 'child.stderr.log')
     if (!$child.WaitForExit(660000)) { throw 'The dedicated Windows qualification process did not exit.' }
     if ($child.ExitCode -ne 0) { throw "The dedicated Windows qualification process exited $($child.ExitCode)." }
     $result = Get-Content -Raw -LiteralPath (Join-Path $fixtureEvidence 'native-msi-result.json') | ConvertFrom-Json
