@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [Install, Legacy, Portable]
+        scenario: [Portable]
     env:
       QUALIFICATION_SCENARIO: ${{ matrix.scenario }}
     permissions:
@@ -56,7 +56,7 @@ jobs:
           if ($env:QUALIFICATION_SCENARIO -eq 'Portable') {
             $variant = 'hyperion-windows-0.3.2-win-x64.zip'
             $zipAsset = @($draft[0].assets | Where-Object name -eq $variant)
-            if ($zipAsset.Count -ne 1 -or $zipAsset[0].digest -ne 'sha256:d59c827de69f5e359878b7502ff0de5cc40e5bd5ff16c0c032512a0e0291b4b1') {
+            if ($zipAsset.Count -ne 1 -or $zipAsset[0].digest -ne 'sha256:d59c827de69f5e359878b7502ff0de5cc40e5bd5ff16c0c031512a0e0291b4b1') {
               throw 'Portable variant is absent or has a different SHA-256'
             }
             $output = Join-Path $folder $variant

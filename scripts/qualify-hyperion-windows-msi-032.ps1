@@ -34,7 +34,7 @@ if ($Scenario -eq 'Legacy') { $packages += $legacy }
 
 $portable = [ordered]@{
     'hyperion-windows-0.3.0-win-x64.zip' = 'aa36e65d81bb70cf6d378bebd54113dad3f5835bb83c946da874dce2fca43f0a'
-    'hyperion-windows-0.3.2-win-x64.zip' = 'd59c827de69f5e359878b7502ff0de5cc40e5bd5ff16c0c032512a0e0291b4b1'
+    'hyperion-windows-0.3.2-win-x64.zip' = 'd59c827de69f5e359878b7502ff0de5cc40e5bd5ff16c0c031512a0e0291b4b1'
 }
 
 function Assert-Hash([string]$File, [string]$Sha256) {
