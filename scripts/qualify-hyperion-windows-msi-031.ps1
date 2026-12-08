@@ -144,6 +144,9 @@ $user = 'ExoHqa' + $run.Substring(0, 12)
 $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'Aa!4') -AsPlainText -Force
 $account = $null
 $certStores = @()
+$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer'
+$oldDisableMsi = Get-ItemPropertyValue -LiteralPath $policy -Name DisableMSI -ErrorAction SilentlyContinue
+$policyChanged = $false
 try {
     foreach ($item in @($baseline, $candidate)) {
         Assert-Hash (Join-Path $Assets $item.Name) $item.MSI
@@ -163,6 +166,15 @@ try {
         }
     }
     foreach ($item in @($baseline, $candidate)) { Assert-Signer (Join-Path $fixturePath $item.Name) }
+    if ($oldDisableMsi -eq 2) { throw 'The hosted image explicitly forbids all MSI installation.' }
+    if ($oldDisableMsi -ne 0) {
+        if (!(Test-Path -LiteralPath $policy)) { New-Item -Path $policy -Force | Out-Null }
+        New-ItemProperty -LiteralPath $policy -Name DisableMSI -PropertyType DWord -Value 0 -Force | Out-Null
+        $policyChanged = $true
+    }
+    [ordered]@{scope = 'throwaway GitHub-hosted VM'; priorDisableMsi = $oldDisableMsi; activeDisableMsi = 0;
+        alwaysInstallElevated = (Get-ItemPropertyValue -LiteralPath $policy -Name AlwaysInstallElevated -ErrorAction SilentlyContinue)} |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Evidence 'runner-msi-policy.json') -Encoding utf8NoBOM
     $account = New-LocalUser -Name $user -Password $password -Description 'Disposable Hyperion exact MSI qualification'
     $users = [Security.Principal.SecurityIdentifier]'S-1-5-32-545'
     if (!(Get-LocalGroupMember -SID $users | Where-Object SID -eq $account.SID)) {
@@ -185,6 +197,10 @@ try {
     }
 } finally {
     Get-ChildItem -LiteralPath $fixtureEvidence -File | Copy-Item -Destination $Evidence
+    if ($policyChanged) {
+        if ($null -eq $oldDisableMsi) { Remove-ItemProperty -LiteralPath $policy -Name DisableMSI }
+        else { Set-ItemProperty -LiteralPath $policy -Name DisableMSI -Value $oldDisableMsi }
+    }
     foreach ($item in $certStores) { Remove-Item -LiteralPath $item }
     if ($account) { Remove-LocalUser -SID $account.SID }
 }
