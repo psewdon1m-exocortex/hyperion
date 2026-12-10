@@ -230,14 +230,16 @@ public sealed partial class HyperionStateStore
         var entries=new List<LocalNamespaceEligibleEntry>();await using var q=SyncCommand(c,t,"SELECT e.entry_id,e.parent_id,e.name,e.node_id,e.created,e.written,e.changed,e.size,e.attributes,e.tag FROM local_namespace_entries e JOIN local_namespace_parents p ON p.candidate_id=e.candidate_id AND p.node_id=e.parent_id WHERE e.candidate_id=$id AND e.entry_id>$after AND e.entry_id<=$through AND p.state=2 ORDER BY e.entry_id LIMIT 256");AddNamespace(q,id);q.Parameters.AddWithValue("$after",after);q.Parameters.AddWithValue("$through",row.State.EligibleThrough);
         await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))entries.Add(new(r.GetInt64(0),r.GetString(1),new(r.GetString(2),r.GetString(3),r.GetInt64(4),r.GetInt64(5),r.GetInt64(6),r.GetInt64(7),(uint)r.GetInt64(8),(uint)r.GetInt64(9))));return entries.AsReadOnly();
     }
-    internal async Task<LocalNamespaceRetirement> RetireOwnedNamespaceAsync(string root,string owner,string id,LocalJournalAdmission local,CancellationToken ct)
+    internal async Task<LocalNamespaceRetirement> RetireOwnedNamespaceAsync(string root,string owner,string id,LocalJournalAdmission local,CancellationToken ct,string? retiringRoot=null)
     {
         await RefusePinnedLocalProjectionAsync(id,true,ct);
         var current=await ReadOwnedLocalStateAsync(root,owner,ct);await using var c=await OpenNamespaceAsync(ct);using var t=c.BeginTransaction(deferred:true);var row=await ReadNamespaceAsync(c,t,id,ct);
+        if(retiringRoot is not null){await RequireReadOnlyRetirementAsync(c,t,root,owner,retiringRoot,ct);if(row.RootKey!=retiringRoot)throw new InvalidOperationException("Retirement candidate belongs to another subscription.");}
         await RequireNoCoherenceCandidatePin(c,t,id,ct);
         if(row.Mapping!=current.Binding.MappingId || row.Client!=current.Binding.ClientId || row.State.Status!=LocalNamespaceStatus.Superseded)throw new InvalidOperationException("Retire only an explicit superseded candidate of this mapping/client.");
         var limit=NamespaceMutationCapacity;await t.CommitAsync(ct);await CheckLocalAdmissionAsync(NamespaceBudget(local,row.Admission),0,NamespaceReserve(limit),ct);using var write=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,write,ct);
         _=await ReadLocalStateAsync(c,write,root,owner,ct);row=await ReadNamespaceAsync(c,write,id,ct);
+        if(retiringRoot is not null){await RequireReadOnlyRetirementAsync(c,write,root,owner,retiringRoot,ct);if(row.RootKey!=retiringRoot)throw new InvalidOperationException("Retirement candidate changed subscription.");}
         await using(var active=SyncCommand(c,write,"SELECT 1 FROM local_namespace_active WHERE candidate_id=$id")){AddNamespace(active,id);if(await active.ExecuteScalarAsync(ct)is not null || row.State.Status!=LocalNamespaceStatus.Superseded)throw new InvalidOperationException("Active namespace cannot be retired.");}
         int phase;await using(var q=SyncCommand(c,write,"SELECT retire_phase FROM local_namespace_candidates WHERE candidate_id=$id")){AddNamespace(q,id);phase=Convert.ToInt32(await q.ExecuteScalarAsync(ct));}
         var table=new[]{"local_namespace_entries","local_namespace_aliases","local_namespace_parents","local_namespace_nodes"}[Math.Min(phase,3)];var keys=new List<(object A,object? B,long Bytes)>();

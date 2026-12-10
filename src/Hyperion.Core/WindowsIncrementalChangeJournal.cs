@@ -14,6 +14,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
     private string _coherence;
     private long _after = -1;
     private string _node = "";
+    private bool _disposed;
     public bool Resumed { get; }
     private WindowsIncrementalChangeJournal(WindowsLocalCoherenceCoordinator coordinator, LocalSourceJournalSession session,
         string database, string coherence, bool resumed) => (_coordinator, _session, _database, _coherence, Resumed) = (coordinator, session, database, coherence, resumed);
@@ -78,6 +79,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
         await _serial.WaitAsync(ct);
         try
         {
+            if (_disposed) return false;
             var current = await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
             if (current.Status != LocalCoherenceStatus.Anchored || current.Unresolved != 0)
             {
@@ -90,6 +92,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
                 if (page.Count == 0)
                 {
                     await _session.RetireReadOnlyChangeHistoryBatchAsync(ct);
+                    await _session.RetireVerifiedReadOnlySubscriptionBatchAsync(ct);
                     return true;
                 }
                 if (page.Any(value => value.Directory || value.Path.Length == 0))
@@ -113,10 +116,31 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
         finally { _serial.Release(); }
     }
 
+    internal async Task<bool> CompleteVerifiedAuditAsync(long epoch, Func<CancellationToken, Task<bool>> durableAudit,
+        CancellationToken ct)
+    {
+        await _serial.WaitAsync(ct);
+        try
+        {
+            if (_disposed) return false;
+            var current = await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
+            // New dirty paths must first reach the durable queue. A concurrent
+            // edit or a changed anchor defers retention; it never drops work.
+            if (current.Status != LocalCoherenceStatus.Anchored || current.Unresolved != 0
+                || (await _session.ReadChangedPathsAsync(_coherence, _after, _node, ct)).Count != 0
+                || !await durableAudit(ct)) return false;
+            await _session.CertifyReadOnlyAuditAsync(_coherence, epoch, ct);
+            for (var batch = 0; batch < SubscriptionRetention.MaintenanceBatches; batch++)
+                if (await _session.RetireVerifiedReadOnlySubscriptionBatchAsync(ct) == 0) break;
+            return true;
+        }
+        finally { _serial.Release(); }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _serial.WaitAsync();
-        try { await _session.DisposeAsync(); await _coordinator.DisposeAsync(); }
+        try { if (_disposed) return; _disposed = true; await _session.DisposeAsync(); await _coordinator.DisposeAsync(); }
         finally { _serial.Release(); }
     }
 }

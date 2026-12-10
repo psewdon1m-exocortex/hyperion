@@ -359,6 +359,16 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
         await tx.CommitAsync(ct); return completed;
     }, ct);
 
+    internal Task<bool> IsCompletedAuditAsync(string id, long generation, long epoch, CancellationToken ct = default) => Serial(async () =>
+    {
+        using var command = Command(null, """
+            SELECT 1 FROM incremental_roots WHERE mapping=$id AND generation=$generation AND enabled=1
+              AND audit_epoch=-$epoch AND audit_building=0 AND audit_required=0 AND error IS NULL
+              AND NOT EXISTS(SELECT 1 FROM incremental_paths WHERE mapping=$id)
+            """, ("$id", id), ("$generation", generation), ("$epoch", epoch));
+        return epoch > 0 && await command.ExecuteScalarAsync(ct) is not null;
+    }, ct);
+
     public Task<IReadOnlyList<(string Path, bool Directory)>> ReadAuditMembersAsync(string id, long epoch, string after = "", CancellationToken ct = default)
         => Serial<IReadOnlyList<(string, bool)>>(async () =>
         {

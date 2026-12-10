@@ -76,8 +76,8 @@ public sealed partial class HyperionStateStore
                 }
             }
             // Fixed root-history budget prevents unbounded subscription churn.
-            await using (var count = SyncCommand(connection, transaction, "SELECT COUNT(*) FROM (SELECT 1 FROM local_source_roots LIMIT 65)"))
-                if (Convert.ToInt64(await count.ExecuteScalarAsync(cancellationToken)) >= 64)
+            await using (var count = SyncCommand(connection, transaction, $"SELECT COUNT(*) FROM (SELECT 1 FROM local_source_roots LIMIT {SubscriptionRetention.MaximumSubscriptions})"))
+                if (Convert.ToInt64(await count.ExecuteScalarAsync(cancellationToken)) >= SubscriptionRetention.MaximumSubscriptions)
                 {
                     await using var exists = SyncCommand(connection, transaction, "SELECT 1 FROM local_source_roots WHERE root_key=$root");
                     exists.Parameters.AddWithValue("$root", rootKey);

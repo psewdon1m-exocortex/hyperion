@@ -103,15 +103,16 @@ public sealed partial class ReadOnlyChangeRecoveryTests
     public async Task RecoveryHistoryIsBoundedWithoutDeletingOldEvidence()
     {
         await using var f=await Fixture.Create();await using var session=await f.Open();
-        for(var generation=1;generation<64;generation++)
+        for(var generation=1;generation<SubscriptionRetention.MaximumSubscriptions;generation++)
         {
+            Assert.Equal(generation >= SubscriptionRetention.CleanupTrigger - 1, await session.ReadOnlyRetentionDueAsync(Ct));
             await session.MarkGapAsync("JournalGap",Ct);
             await session.RecoverReadOnlyChangeSubscriptionAsync(f.Binding,Bounds,Ct);
         }
         await session.MarkGapAsync("JournalGap",Ct);var before=await f.Original();
         var error=await Assert.ThrowsAsync<LocalSourceGapException>(()=>session.RecoverReadOnlyChangeSubscriptionAsync(f.Binding,Bounds,Ct));
         Assert.Equal("SubscriptionCapacity",error.Code);Assert.Equal(before,await f.Original());
-        Assert.Equal(64,(await session.ReadStateAsync(Ct)).Binding.SubscriptionGeneration);
+        Assert.Equal(1024,(await session.ReadStateAsync(Ct)).Binding.SubscriptionGeneration);
     }
 
     [Fact]

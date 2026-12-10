@@ -6,7 +6,8 @@ namespace Hyperion.Core;
 public sealed partial class HyperionStateStore
 {
     // This adapter has no writer authority. Recovery changes only its active
-    // subscription; every old cursor, inbox and namespace proof stays durable.
+    // subscription; it never treats an old gap as continuity. Separately
+    // certified, older read-only generations may use bounded retention.
     private static void RequireChangeReaderBinding(LocalSourceBinding actual, LocalSourceBinding native)
     {
         ValidateLocalBinding(native);
@@ -82,8 +83,8 @@ public sealed partial class HyperionStateStore
             }
             await LocalGapAsync(c, t, root, "ReadOnlyNamespaceUncertain", ct);
         }
-        using (var count = SyncCommand(c, t, "SELECT COUNT(*) FROM (SELECT 1 FROM local_source_roots LIMIT 65)"))
-            if (Convert.ToInt64(await count.ExecuteScalarAsync(ct)) >= 64)
+        using (var count = SyncCommand(c, t, $"SELECT COUNT(*) FROM (SELECT 1 FROM local_source_roots LIMIT {SubscriptionRetention.MaximumSubscriptions})"))
+            if (Convert.ToInt64(await count.ExecuteScalarAsync(ct)) >= SubscriptionRetention.MaximumSubscriptions)
                 throw new LocalSourceGapException("SubscriptionCapacity", "Recovery history is full; original evidence retained.");
         var binding = state.Binding with { SubscriptionGeneration = checked(state.Binding.SubscriptionGeneration + 1) };
         var json = JsonSerializer.Serialize(binding, SyncStateJson); var next = LocalHash(json);
@@ -112,6 +113,9 @@ public sealed partial class LocalSourceJournalSession
     internal Task<bool> RecoverReadOnlyChangeSubscriptionAsync(LocalSourceBinding native, LocalJournalBounds bounds, CancellationToken ct)
         => SerialAsync(async () =>
         {
+            if (await _store.ReadOnlyRetentionDueAsync(ct))
+                for (var batch = 0; batch < SubscriptionRetention.MaintenanceBatches; batch++)
+                    if (await _store.RetireVerifiedReadOnlySubscriptionBatchAsync(_root, _owner, _admission, ct) == 0) break;
             // The same lifetime OS lock remains held across the atomic active
             // root switch; old root-bound proofs and cursors are fenced.
             _root = await _store.RecoverReadOnlyChangeSubscriptionAsync(_root, _owner, native, bounds, _admission, ct);
