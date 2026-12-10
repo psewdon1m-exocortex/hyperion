@@ -128,10 +128,12 @@ public sealed partial class WindowsLocalCoherenceCoordinator:IAsyncDisposable
         finally{_serial.Release();}
     }
     public Task<LocalCoherenceState> ObserveChangesAsync(LocalSourceJournalSession session,string coherenceId,CancellationToken cancellationToken=default)
-        =>ObserveChangesCore(session,coherenceId,false,cancellationToken);
+        =>ObserveChangesCore(session,coherenceId,false,false,cancellationToken);
     internal Task<LocalCoherenceState> ObserveAndRetireChangesAsync(LocalSourceJournalSession session,string coherenceId,CancellationToken cancellationToken)
-        =>ObserveChangesCore(session,coherenceId,true,cancellationToken);
-    private async Task<LocalCoherenceState> ObserveChangesCore(LocalSourceJournalSession session,string coherenceId,bool retire,CancellationToken cancellationToken)
+        =>ObserveChangesCore(session,coherenceId,true,false,cancellationToken);
+    internal Task<LocalCoherenceState> ObserveAndRetireReadOnlyChangesAsync(LocalSourceJournalSession session,string coherenceId,CancellationToken cancellationToken)
+        =>ObserveChangesCore(session,coherenceId,true,true,cancellationToken);
+    private async Task<LocalCoherenceState> ObserveChangesCore(LocalSourceJournalSession session,string coherenceId,bool retire,bool readOnlyRetirement,CancellationToken cancellationToken)
     {
         using var phase=Diagnostics.Measure(SyncPhase.Replay);
         var ct=cancellationToken;await _serial.WaitAsync(ct);
@@ -145,9 +147,11 @@ public sealed partial class WindowsLocalCoherenceCoordinator:IAsyncDisposable
                 await ValidateObservedBoundary(session,source,boundary,ct);
                 if(state.AppliedUsn<source.Cursor.NextReadUsn)
                 {var applied=await session.ApplyNextCoherenceAsync(coherenceId,state.AppliedUsn,ct);if(applied.AppliedUsn<=state.AppliedUsn)throw new LocalSourceGapException("CoherenceNoProgress","Local decision prefix cannot advance.");continue;}
-                if(retire)
+                if(retire&&readOnlyRetirement)
                     for(var batch=0;batch<32;batch++)
                     {ct.ThrowIfCancellationRequested();if((await session.RetireReadOnlyAppliedInboxBatchAsync(coherenceId,ct)).Rows==0)break;}
+                else if(retire&&state.Status==LocalCoherenceStatus.Anchored)
+                    while((await session.RetireAvailableCoherenceInboxBatchAsync(coherenceId,ct)).Rows>0)ct.ThrowIfCancellationRequested();
                 if(source.Cursor.NextReadUsn>=boundary.NextUsn)return state;
                 var captured=await session.CaptureNextAsync(_journal,cancellationToken:ct);
                 if(captured.NextReadUsn<=source.Cursor.NextReadUsn)throw new LocalSourceGapException("NativeNoProgress","Native journal read did not reach its observed boundary.");

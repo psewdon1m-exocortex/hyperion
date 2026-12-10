@@ -33,6 +33,10 @@ maintenance. A bounded 32-page pass prevents a large duplicate tail from making
 one retirement turn unbounded. This is not UNKNOWN supersession: final optional
 UNKNOWN retirement still requires the successful durable byte audit.
 
+The ordinary strict writer pump keeps its separate anchored-only retirement
+entry. Only the legacy incremental reader selects the bounded read-only entry;
+its binding, format and consumer guards remain mandatory.
+
 ## Qualification
 
 The explicit private-volume CI lane includes sustained foreign traffic with two

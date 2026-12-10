@@ -83,7 +83,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
         try
         {
             if (_disposed) return ReadOnlyNativeStatus.RequiresAudit;
-            await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
+            await _coordinator.ObserveAndRetireReadOnlyChangesAsync(_session, _coherence, ct);
             var qualification = await _coordinator.QualifyReadOnlyExternalAsync(_session, _coherence, ct);
             if (qualification is ReadOnlyNativeStatus.Verifying or ReadOnlyNativeStatus.Advancing) return qualification;
             if (qualification == ReadOnlyNativeStatus.RequiresAudit)
@@ -129,7 +129,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
         try
         {
             if (_disposed) return false;
-            await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
+            await _coordinator.ObserveAndRetireReadOnlyChangesAsync(_session, _coherence, ct);
             // New dirty paths must first reach the durable queue. A concurrent
             // edit or a changed anchor defers retention; it never drops work.
             if (await _coordinator.QualifyReadOnlyExternalAsync(_session, _coherence, ct) != ReadOnlyNativeStatus.Ready
