@@ -30,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $draftTag = 'qualification/hyperion-033-eb47734-native'
+          $draftTag = 'qualification/hyperion-033-eb47734-native-ts'
           $source = 'eb47734ae6e34d56e38107ddf3515cff95e10a87'
           $repository = 'psewdon1m-exocortex/hyperion'
           $candidate = 'hyperion-windows-0.3.3-win-x64.msi'
@@ -44,7 +44,7 @@ jobs:
             throw 'Qualification draft identity mismatch'
           }
           $asset = @($draft[0].assets | Where-Object name -eq $candidate)
-          if ($asset.Count -ne 1 -or $asset[0].digest -ne 'sha256:9899ea14d91535566c9aa9db08a0c49487e1696f0f4092b6bd4793b68fc696ff') {
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne 'sha256:b128c6e66a75c1b1673bfcc656867c34efd5eb310bd8a048ee2e1b84b7fce5d9') {
             throw 'Qualification MSI is absent or has a different SHA-256'
           }
           if ($PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Binary download requires native byte redirection' }
@@ -56,7 +56,7 @@ jobs:
           if ($env:QUALIFICATION_SCENARIO -eq 'Portable') {
             $variant = 'hyperion-windows-0.3.3-win-x64.zip'
             $zipAsset = @($draft[0].assets | Where-Object name -eq $variant)
-            if ($zipAsset.Count -ne 1 -or $zipAsset[0].digest -ne 'sha256:17787a084db7838385c5d13462b439ca6762ec22a1151eb0d24bef48b24ec87a') {
+            if ($zipAsset.Count -ne 1 -or $zipAsset[0].digest -ne 'sha256:6cb9c48b4dc582a9c6d9be68b7815998c547f39b98da40b48af77f4ab03f731f') {
               throw 'Portable variant is absent or has a different SHA-256'
             }
             $output = Join-Path $folder $variant
