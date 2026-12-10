@@ -18,3 +18,5 @@
 - [Windows native change tracking recovery](./WINDOWS_NATIVE_TRACKING_RECOVERY.md)
 - [Hyperion 0.3.3 bounded native subscription history](./HYPERION_SUBSCRIPTION_RETENTION_033.md)
 - [Hyperion Windows UI contract — 0.2.0](./WINDOWS_UI.md)
+
+- [Hyperion 0.3.4 external hard-link isolation](./HYPERION_EXTERNAL_HARDLINKS_034.md)

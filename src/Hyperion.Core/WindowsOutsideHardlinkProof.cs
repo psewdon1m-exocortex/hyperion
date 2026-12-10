@@ -12,6 +12,12 @@ namespace Hyperion.Core;
 internal sealed class WindowsOutsideHardlinkProof : IDisposable
 {
     internal sealed class CapacityException(string message) : IOException(message);
+    internal static bool IsInsideMembership(IOException error) => Equals(error.Data["Hyperion.OutsideProof"], "InsideMembership");
+    private static IOException InsideMembership()
+    {
+        var error = new IOException("Hardlink has current inside membership.");
+        error.Data["Hyperion.OutsideProof"] = "InsideMembership"; return error;
+    }
     internal sealed record Claim(ushort Major,string Wire,long LastEventUsn,bool ClosedDeleted=false);
     private sealed record FileWitness(Claim Claim,SafeFileHandle? Handle,long Usn,uint Links,
         IReadOnlyList<(SafeFileHandle Handle,string Path)> Aliases,IReadOnlyList<IDisposable> Parents);
@@ -73,7 +79,7 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
                     aliases.Add((link,candidate));Identity(link,claim);WindowsBootstrapSourceCapture.RequireHandlePath(link,candidate);
                     var actual=FinalPath(link);
                     if(actual.Equals(_root.RootPath,StringComparison.OrdinalIgnoreCase)||actual.StartsWith(_root.RootPath+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("Hardlink has current inside membership.");
+                        throw InsideMembership();
                     length=4096;name.Clear();
                     if(Native.FindNextFileNameW(find,ref length,name))continue;
                     if(Marshal.GetLastWin32Error()!=38)throw Failure();

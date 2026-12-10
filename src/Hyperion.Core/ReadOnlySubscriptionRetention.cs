@@ -54,12 +54,14 @@ public sealed partial class HyperionStateStore
             throw new InvalidOperationException("A live read-only subscription is required to close scheduling history.");
         await RefuseRetentionConsumersAsync(c, t, ct);
         var anchor = await RequireCoherenceAsync(c, t, root, owner, coherence, false, ct);
-        if (anchor.State.Status != LocalCoherenceStatus.Anchored || anchor.State.Unresolved != 0)
+        if (!await IsReadOnlyCoherenceQualified(c, t, root, state, anchor.State, ct))
             throw new InvalidOperationException("Uncertain current observations cannot certify retirement.");
-        using (var q = SyncCommand(c, t, "SELECT 1 FROM local_coherence_unresolved WHERE coherence_id=$id LIMIT 1"))
+        if (await ReaderExternalFormat(c, t, false, ct))
         {
-            q.Parameters.AddWithValue("$id", coherence);
-            if (await q.ExecuteScalarAsync(ct) is not null) throw new InvalidDataException("Unresolved observation counter disagrees with retained evidence.");
+            using var q = SyncCommand(c, t, "UPDATE incremental_reader_external_cut SET audited_through=cut_usn WHERE singleton=1 AND root_key=$root AND coherence=$id AND journal=$journal AND revision=$revision AND gap=$gap");
+            q.Parameters.AddWithValue("$root", root); q.Parameters.AddWithValue("$id", coherence);
+            q.Parameters.AddWithValue("$journal", state.Cursor.JournalIdHex); q.Parameters.AddWithValue("$revision", state.LegacyRevision);
+            q.Parameters.AddWithValue("$gap", state.GapEpoch); await q.ExecuteNonQueryAsync(ct);
         }
         await ReaderRetentionFormatAsync(c, t, true, ct);
         using (var q = SyncCommand(c, t, "INSERT OR REPLACE INTO incremental_reader_retention VALUES(1,$binding,$coherence,$epoch,$at)"))

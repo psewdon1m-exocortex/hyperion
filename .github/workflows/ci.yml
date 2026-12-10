@@ -125,6 +125,11 @@ jobs:
         run: |
           dotnet build Hyperion.slnx -c Release
           dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --filter "Lane!=Live" --no-build --logger trx --results-directory artifacts/test-results
+      - name: Qualify read-only hard-link isolation on the private native journal
+        shell: pwsh
+        run: |
+          dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --no-build --filter 'Qualification=ReadOnlyExternalHardlinks' --logger 'trx;LogFileName=readonly-external-hardlinks.trx' --results-directory artifacts/test-results
+          if ($LASTEXITCODE -ne 0) { throw 'Native hard-link isolation qualification failed.' }
       - name: Detach only the owned native qualification volume
         if: ${{ always() }}
         shell: pwsh

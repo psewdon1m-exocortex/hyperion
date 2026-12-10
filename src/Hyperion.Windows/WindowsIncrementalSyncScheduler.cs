@@ -568,7 +568,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             Volatile.Write(ref root.NativeReader, journal);
             while (!root.Stop.IsCancellationRequested)
             {
-                var clean = await journal.TransferAsync(async (paths, ct) =>
+                var status = await journal.TransferStatusAsync(async (paths, ct) =>
                 {
                     var relevant = paths.Any(path => !root.Policy.Excludes(path));
                     if (relevant) { Interlocked.Increment(ref root.PendingObservations); Interlocked.Increment(ref root.ObservationRevision); }
@@ -581,7 +581,15 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     }
                     finally { if (relevant) Interlocked.Decrement(ref root.PendingObservations); }
                 }, root.Stop.Token);
-                if (!clean)
+                if (status == ReadOnlyNativeStatus.Verifying)
+                {
+                    root.TrackingNotice = MappingLabel(root) + ": verifying native change tracking; folder events remain enabled.";
+                    root.NativeHealthySince = 0;
+                    root.NativeReady.TrySetResult();
+                    await Task.Delay(TimeSpan.FromSeconds(2), root.Stop.Token);
+                    continue;
+                }
+                if (status == ReadOnlyNativeStatus.RequiresAudit)
                 {
                     root.TrackingNotice = MappingLabel(root) + ": change tracking needs verification; folder events remain enabled. Periodic verification follows the profile setting.";
                     root.NativeHealthySince = 0;

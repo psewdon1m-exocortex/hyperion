@@ -21,7 +21,7 @@ public sealed partial class HyperionStateStore
         active.Parameters.AddWithValue("$root", root);
         if (await active.ExecuteScalarAsync(ct) is not string id) return null;
         var row = await ReadCoherenceAsync(db, tx, id, ct);
-        if (row.State.Status != LocalCoherenceStatus.Anchored || row.State.JournalId != source.Cursor.JournalIdHex
+        if (!(row.State.Status == LocalCoherenceStatus.Anchored || row.State.Status == LocalCoherenceStatus.Uncertain && row.State.Error == "HardlinkMembershipUnresolved") || row.State.JournalId != source.Cursor.JournalIdHex
             || row.State.LegacyRevision != source.LegacyRevision || source.LegacyRevision != await LocalRevisionAsync(db, tx, ct)
             || row.State.GapEpoch != source.GapEpoch) return null;
         if (await PreflightCycleAsync(ct) != 0)
