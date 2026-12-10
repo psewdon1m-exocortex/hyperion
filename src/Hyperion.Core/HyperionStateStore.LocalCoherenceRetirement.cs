@@ -67,13 +67,15 @@ public sealed partial class HyperionStateStore
         // on the coherence root/dirty rows, independently of retired records.
         return new(records.Count,bytes+dispositionBytes,false,await CommitCoherence(c,t,before,ct));
     }
-    internal async Task<LocalCoherenceRetirement> RetireOwnedCoherenceAsync(string root,string owner,string id,LocalJournalAdmission local,CancellationToken ct)
+    internal async Task<LocalCoherenceRetirement> RetireOwnedCoherenceAsync(string root,string owner,string id,LocalJournalAdmission local,CancellationToken ct,string? retiringRoot=null)
     {
         await using var c=await OpenCoherenceAsync(ct);using var read=c.BeginTransaction(deferred:true);_=await ReadLocalStateAsync(c,read,root,owner,ct);var row=await ReadCoherenceAsync(c,read,id,ct);
-        if(row.Root!=root||row.State.Status!=LocalCoherenceStatus.Superseded)throw new InvalidOperationException("Only superseded coherence evidence may retire.");
+        if(retiringRoot is not null)await RequireReadOnlyRetirementAsync(c,read,root,owner,retiringRoot,ct);
+        if(row.Root!=(retiringRoot??root)||row.State.Status!=LocalCoherenceStatus.Superseded)throw new InvalidOperationException("Only superseded coherence evidence may retire.");
         if(await PreflightCycleAsync(ct)!=0){await using var pin=SyncCommand(c,read,"SELECT 1 FROM local_cycle_scopes WHERE coherence_id=$coherence LIMIT 1");CoherenceId(pin,id);if(await pin.ExecuteScalarAsync(ct)is not null)throw new InvalidOperationException("Retained cycle evidence pins coherence before any retirement writes.");}await read.CommitAsync(ct);
         var limit=NamespaceMutationCapacity;await CheckLocalAdmissionAsync(CoherenceBudget(local,row.Admission),0,NamespaceReserve(limit+4),ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);_=await ReadLocalStateAsync(c,t,root,owner,ct);row=await ReadCoherenceAsync(c,t,id,ct);
-        await using(var q=SyncCommand(c,t,"SELECT 1 FROM local_coherence_active WHERE coherence_id=$coherence")){CoherenceId(q,id);if(row.State.Status!=LocalCoherenceStatus.Superseded||await q.ExecuteScalarAsync(ct)is not null)throw new InvalidOperationException("Active coherence scope cannot retire.");}
+        if(retiringRoot is not null)await RequireReadOnlyRetirementAsync(c,t,root,owner,retiringRoot,ct);
+        await using(var q=SyncCommand(c,t,"SELECT 1 FROM local_coherence_active WHERE coherence_id=$coherence")){CoherenceId(q,id);if(row.Root!=(retiringRoot??root)||row.State.Status!=LocalCoherenceStatus.Superseded||await q.ExecuteScalarAsync(ct)is not null)throw new InvalidOperationException("Active coherence scope cannot retire.");}
         int phase;await using(var q=SyncCommand(c,t,"SELECT retire_phase FROM local_coherence_roots WHERE coherence_id=$coherence")){CoherenceId(q,id);phase=Convert.ToInt32(await q.ExecuteScalarAsync(ct));}
         var tables=new[]{"local_coherence_dispositions","local_coherence_unresolved","local_coherence_dirty","local_coherence_matches","local_coherence_parents","local_coherence_nodes"};var keys=new List<(object Key,long Bytes)>(limit);
         if(phase<6)

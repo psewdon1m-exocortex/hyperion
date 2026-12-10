@@ -1,5 +1,9 @@
 # Windows native change tracking recovery
 
+For the updated 0.3.3 subscription budget and verified retirement policy, see
+[bounded native subscription history](./HYPERION_SUBSCRIPTION_RETENTION_033.md).
+The generation-retention description below records the original 0.2.3 behavior.
+
 The ordinary mirror's NTFS reader is optional acceleration. It reports dirty
 paths to the durable scheduler, never upload receipts, writer authority, absence
 proofs or permission to delete remote data. Folder events and the profile's

@@ -20,6 +20,9 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         internal readonly CancellationTokenSource Stop = new();
         internal FileSystemWatcher? Watcher;
         internal Task? Native;
+        internal WindowsIncrementalChangeJournal? NativeReader;
+        internal object? NativeAttempt;
+        internal object? AuditNativeAttempt;
         internal Task? Build;
         internal Exception? BuildError;
         internal bool InitialWork;
@@ -367,6 +370,10 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 lock (root.NamesLock) root.Names = entries.ToDictionary(entry => WebDavSyncClient.CanonicalPathKey(entry.RelativePath), entry => entry.RelativePath, StringComparer.Ordinal);
                 lock (root.ProgressLock) { root.AuditFiles.Clear(); root.AuditDone.Clear(); root.AuditRevision = 0; }
                 root.NativeAuditVerified = true;
+                var reader = Volatile.Read(ref root.NativeReader);
+                if (reader is not null && ReferenceEquals(root.AuditNativeAttempt, Volatile.Read(ref root.NativeAttempt)))
+                    await reader.CompleteVerifiedAuditAsync(epoch,
+                        cancel => _queue.IsCompletedAuditAsync(root.Mapping.MappingId, root.Generation, epoch, cancel), token);
                 TryRearmNative(root);
             }
             return result;
@@ -535,6 +542,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
     {
         try
         {
+            Volatile.Write(ref root.NativeAttempt, new object());
             var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(root.Mapping.MappingId)));
             await _anchorSlots.WaitAsync(root.Stop.Token);
             WindowsIncrementalChangeJournal journal;
@@ -557,6 +565,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 }); }
             finally { _anchorSlots.Release(); }
             await using var journalLease = journal;
+            Volatile.Write(ref root.NativeReader, journal);
             while (!root.Stop.IsCancellationRequested)
             {
                 var clean = await journal.TransferAsync(async (paths, ct) =>
@@ -608,7 +617,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 await _queue!.RequireAuditAsync(root.Mapping.MappingId, root.Stop.Token); service.NotifyIncrementalWork();
             }
         }
-        finally { root.SubscriptionReady.TrySetResult(); root.NativeReady.TrySetResult(); }
+        finally { Volatile.Write(ref root.NativeReader, null); root.SubscriptionReady.TrySetResult(); root.NativeReady.TrySetResult(); }
     }
     private void TryRearmNative(Root root)
     {
@@ -656,6 +665,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             var ct = root.Stop.Token;
             await root.SubscriptionReady.Task.WaitAsync(ct);
             await _buildSlots.WaitAsync(ct); admitted = true;
+            root.AuditNativeAttempt = Volatile.Read(ref root.NativeAttempt);
             var epoch = await _queue!.BeginAuditAsync(root.Mapping.MappingId, root.Generation, ct);
             Interlocked.Exchange(ref root.Uploaded,0);
             detailed?.Report(RootProgress(root,new(SyncProgressStage.Scanning,Revision:epoch)) with { Event=WindowsSyncEvent.FolderStarted });
