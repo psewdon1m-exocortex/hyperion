@@ -581,12 +581,12 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     }
                     finally { if (relevant) Interlocked.Decrement(ref root.PendingObservations); }
                 }, root.Stop.Token);
-                if (status == ReadOnlyNativeStatus.Verifying)
+                if (status is ReadOnlyNativeStatus.Verifying or ReadOnlyNativeStatus.Advancing)
                 {
                     root.TrackingNotice = MappingLabel(root) + ": verifying native change tracking; folder events remain enabled.";
                     root.NativeHealthySince = 0;
                     root.NativeReady.TrySetResult();
-                    await Task.Delay(TimeSpan.FromSeconds(2), root.Stop.Token);
+                    await Task.Delay(status == ReadOnlyNativeStatus.Advancing ? TimeSpan.FromMilliseconds(25) : TimeSpan.FromSeconds(2), root.Stop.Token);
                     continue;
                 }
                 if (status == ReadOnlyNativeStatus.RequiresAudit)

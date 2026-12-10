@@ -85,7 +85,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
             if (_disposed) return ReadOnlyNativeStatus.RequiresAudit;
             await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
             var qualification = await _coordinator.QualifyReadOnlyExternalAsync(_session, _coherence, ct);
-            if (qualification == ReadOnlyNativeStatus.Verifying) return qualification;
+            if (qualification is ReadOnlyNativeStatus.Verifying or ReadOnlyNativeStatus.Advancing) return qualification;
             if (qualification == ReadOnlyNativeStatus.RequiresAudit)
             {
                 await _session.MarkGapAsync("ReadOnlyNamespaceUncertain", ct);

@@ -145,8 +145,9 @@ public sealed partial class WindowsLocalCoherenceCoordinator:IAsyncDisposable
                 await ValidateObservedBoundary(session,source,boundary,ct);
                 if(state.AppliedUsn<source.Cursor.NextReadUsn)
                 {var applied=await session.ApplyNextCoherenceAsync(coherenceId,state.AppliedUsn,ct);if(applied.AppliedUsn<=state.AppliedUsn)throw new LocalSourceGapException("CoherenceNoProgress","Local decision prefix cannot advance.");continue;}
-                if(retire&&state.Status==LocalCoherenceStatus.Anchored)
-                    while((await session.RetireAvailableCoherenceInboxBatchAsync(coherenceId,ct)).Rows>0)ct.ThrowIfCancellationRequested();
+                if(retire)
+                    for(var batch=0;batch<32;batch++)
+                    {ct.ThrowIfCancellationRequested();if((await session.RetireReadOnlyAppliedInboxBatchAsync(coherenceId,ct)).Rows==0)break;}
                 if(source.Cursor.NextReadUsn>=boundary.NextUsn)return state;
                 var captured=await session.CaptureNextAsync(_journal,cancellationToken:ct);
                 if(captured.NextReadUsn<=source.Cursor.NextReadUsn)throw new LocalSourceGapException("NativeNoProgress","Native journal read did not reach its observed boundary.");
