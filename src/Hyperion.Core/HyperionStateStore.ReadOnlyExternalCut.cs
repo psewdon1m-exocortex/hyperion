@@ -154,7 +154,11 @@ public sealed partial class HyperionStateStore
             digest.Append(item.Usn).Append(':').Append(item.Hash).Append(';');
         }
         if (cut <= anchor) return null;
-        if (files.Count > 0 && !await RefreshParentExternalTerminals(c, t, id, state.JournalId, cut, files, ct)) return null;
+        // The current witness may use a terminal DELETE|CLOSE from the already
+        // applied suffix. Restricting it to the smaller classification prefix
+        // strands retired IDs whose deletion follows the 129th identity. This
+        // does not classify that suffix or move the acknowledged prefix cut.
+        if (files.Count > 0 && !await RefreshParentExternalTerminals(c, t, id, state.JournalId, state.AppliedUsn, files, ct)) return null;
         return new(root, id, state.JournalId, source.LegacyRevision, source.GapEpoch, anchor, cut, LocalHash(digest.ToString()), files.Values.ToArray());
     }
 

@@ -17,8 +17,12 @@ journal continuity after capturing and applying a fresh native boundary.
 `ERROR_INVALID_PARAMETER` is not evidence of deletion: an absent retired file
 ID requires the retained, hash-validated terminal `DELETE|CLOSE` record.
 
-A pass handles at most 512 original observations and 128 hard-link identities;
+A classification prefix handles at most 512 original observations and 128 hard-link identities;
 individual files retain the existing 256-alias and total 4096-alias bounds.
+Current deletion witnesses may use the exact last terminal record from the
+already applied suffix, even when it follows the smaller acknowledged prefix.
+This prevents a large create/delete burst from stranding an absent ID; it never
+classifies or acknowledges the remaining suffix without its own checks.
 Larger backlogs advance durable prefixes in later polls. A transient competing
 writer defers qualification without replacing the subscription. The scheduler
 reports verification in progress while folder events and periodic audits remain

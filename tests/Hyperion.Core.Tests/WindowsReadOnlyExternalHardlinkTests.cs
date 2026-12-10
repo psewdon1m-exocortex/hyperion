@@ -56,6 +56,9 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
             Assert.True(await Scalar(f, "SELECT COUNT(*) FROM local_coherence_unresolved") > 0);
             Assert.Equal(0, await Scalar(f, "SELECT COUNT(*) FROM local_coherence_dispositions d JOIN local_coherence_unresolved u ON u.coherence_id=d.coherence_id AND u.usn=d.usn WHERE d.kind<>2 OR d.sha256<>u.sha256"));
             Assert.Equal(0, await Scalar(f, "SELECT audited_through FROM incremental_reader_external_cut"));
+            var bounds = await Coordinator(reader).QueryJournalAsync(Ct);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Session(reader).RecoverReadOnlyChangeSubscriptionAsync(
+                state.Binding, bounds, Ct));
             Assert.False(await reader.CompleteVerifiedAuditAsync(1, _ => Task.FromResult(false), Ct));
             Assert.Equal(0, await Scalar(f, "SELECT audited_through FROM incremental_reader_external_cut"));
             Assert.True(await reader.CompleteVerifiedAuditAsync(2, _ => Task.FromResult(true), Ct));
@@ -70,8 +73,8 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
         var after = new List<string>(); Assert.Equal(ReadOnlyNativeStatus.Ready, await Drain(resumed, after)); Assert.Contains("one.md", after);
     }
 
-    [Fact, Trait("Lane", "Live"), Trait("Qualification", "ReadOnlyExternalHardlinks")]
-    public async Task ForeignHardlinkBurstUsesBoundedPrefixesWithoutReplacementAndResumesInterruptedProof()
+    [Theory, InlineData(false), InlineData(true), Trait("Lane", "Live"), Trait("Qualification", "ReadOnlyExternalHardlinks")]
+    public async Task ForeignHardlinkBurstUsesBoundedPrefixesWithoutReplacementAndResumesInterruptedProof(bool deletedAfterPrefix)
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Actual NTFS required"); return; }
         await using var f = new Fixture(); var files = new List<string>();
@@ -81,6 +84,7 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
         {
             generation = (await Session(reader).ReadStateAsync(Ct)).Binding.SubscriptionGeneration;
             foreach (var name in files) Link(name + ".link", name);
+            if (deletedAfterPrefix) foreach (var name in files) { File.Delete(name + ".link"); File.Delete(name); }
             await File.WriteAllTextAsync(Path.Combine(f.Source, "one.md"), "queued during burst", Ct);
             var paths = new List<string>();
             Assert.Equal(ReadOnlyNativeStatus.Verifying, await reader.TransferStatusAsync((p, _) => { paths.AddRange(p); return Task.FromResult(true); }, Ct));
