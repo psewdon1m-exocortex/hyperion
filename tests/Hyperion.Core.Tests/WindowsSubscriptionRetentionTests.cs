@@ -151,10 +151,40 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
         }
         var before = await f.Original();
         if (failure == "active-namespace") Assert.Equal(0, await session.RetireVerifiedReadOnlySubscriptionBatchAsync(Ct));
-        else if (failure == "consumer") await Assert.ThrowsAsync<InvalidOperationException>(() => session.RetireVerifiedReadOnlySubscriptionBatchAsync(Ct));
         else await Assert.ThrowsAsync<InvalidDataException>(() => session.RetireVerifiedReadOnlySubscriptionBatchAsync(Ct));
         Assert.Equal(5, await Scalar(f, "SELECT count(*) FROM local_source_roots"));
         Assert.Equal(before, await f.Original());
         if (failure == "consumer") Assert.Equal(1, await Scalar(f, "SELECT count(*) FROM local_parent_reconcile_unknown WHERE original='business UNKNOWN original'"));
+    }
+
+    [Fact]
+    public async Task VerifiedBaselineClosesActualUncertainDirectoryObservationsWithoutChangingBusinessOriginals()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Actual NTFS fixture required"); return; }
+        await using var f = new Fixture(); await using var queue = await AuditQueue(f);
+        var originalPath = Path.Combine(f.Directory, "business-unknown-original.json");
+        var original = "{\"operation\":\"UNKNOWN\",\"payload\":\"must survive\"}";
+        await File.WriteAllTextAsync(originalPath, original, Ct);
+        await using (var first = await f.Open())
+        {
+            var child = Path.Combine(f.Source, "child"); Directory.CreateDirectory(child);
+            var note = Path.Combine(child, "note.md"); await File.WriteAllTextAsync(note, "new directory observation", Ct);
+            Assert.False(await first.TransferAsync((_, _) => Task.FromResult(true), Ct));
+            Assert.True(await Scalar(f, "SELECT coalesce(sum(unresolved_count),0) FROM local_coherence_roots") > 0);
+            File.Delete(note); Directory.Delete(child);
+        }
+        for (var generation = 2; generation <= 4; generation++)
+        {
+            await using var reader = await f.Open();
+            Assert.True(await reader.TransferAsync((_, _) => Task.FromResult(true), Ct));
+            var epoch = await CompletedAudit(f, queue);
+            Assert.True(await reader.CompleteVerifiedAuditAsync(epoch, token => queue.IsCompletedAuditAsync("mapping", 1, epoch, token), Ct));
+            if (generation < 4) await Session(reader).MarkGapAsync("JournalGap", Ct);
+        }
+        Assert.Equal(3, await Scalar(f, "SELECT count(*) FROM local_source_roots"));
+        Assert.Equal(1, await Scalar(f, "SELECT count(*) FROM incremental_reader_retired WHERE generation=1 AND observations>0 AND reason='SupersededByVerifiedAudit'"));
+        Assert.Equal(original, await File.ReadAllTextAsync(originalPath, Ct));
+        Assert.Equal(0, await Scalar(f, "SELECT count(*) FROM pragma_foreign_key_check"));
+        Assert.Equal(0, await Scalar(f, "SELECT abs((SELECT inbox_bytes FROM local_source_format)-(SELECT coalesce(sum(byte_count),0) FROM local_source_inbox))"));
     }
 }
