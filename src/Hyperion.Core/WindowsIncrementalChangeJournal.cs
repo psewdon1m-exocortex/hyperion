@@ -52,7 +52,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
             for(var batch=0;batch<128;batch++)
                 if((await session.RetireReadOnlyChangeHistoryBatchAsync(ct)).ChangedRows==0)break;
             var anchor = prior is null ? await coordinator.BuildAnchorAsync(session, cancellationToken: ct) : null;
-            if (anchor is not null && (anchor.Status != LocalCoherenceStatus.Anchored || anchor.Unresolved != 0))
+            if (anchor is not null && await coordinator.QualifyReadOnlyExternalAsync(session, anchor.CoherenceId, ct) == ReadOnlyNativeStatus.RequiresAudit)
                 throw new LocalSourceGapException("ReadOnlyNamespaceUncertain", "A fresh native namespace is not yet qualified; full verification remains required.");
             var id = prior ?? anchor!.CoherenceId;
             var result = new WindowsIncrementalChangeJournal(coordinator, session, database, id, prior is not null);
@@ -75,16 +75,21 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
     }
 
     public async Task<bool> TransferAsync(Func<IReadOnlyList<string>, CancellationToken, Task<bool>> persistPaths, CancellationToken ct = default)
+        => await TransferStatusAsync(persistPaths, ct) == ReadOnlyNativeStatus.Ready;
+
+    internal async Task<ReadOnlyNativeStatus> TransferStatusAsync(Func<IReadOnlyList<string>, CancellationToken, Task<bool>> persistPaths, CancellationToken ct = default)
     {
         await _serial.WaitAsync(ct);
         try
         {
-            if (_disposed) return false;
-            var current = await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
-            if (current.Status != LocalCoherenceStatus.Anchored || current.Unresolved != 0)
+            if (_disposed) return ReadOnlyNativeStatus.RequiresAudit;
+            await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
+            var qualification = await _coordinator.QualifyReadOnlyExternalAsync(_session, _coherence, ct);
+            if (qualification == ReadOnlyNativeStatus.Verifying) return qualification;
+            if (qualification == ReadOnlyNativeStatus.RequiresAudit)
             {
                 await _session.MarkGapAsync("ReadOnlyNamespaceUncertain", ct);
-                return false;
+                return ReadOnlyNativeStatus.RequiresAudit;
             }
             while (true)
             {
@@ -93,7 +98,8 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
                 {
                     await _session.RetireReadOnlyChangeHistoryBatchAsync(ct);
                     await _session.RetireVerifiedReadOnlySubscriptionBatchAsync(ct);
-                    return true;
+                    await _session.RetireReadOnlyExternalHistoryAsync(_coherence, ct);
+                    return ReadOnlyNativeStatus.Ready;
                 }
                 if (page.Any(value => value.Directory || value.Path.Length == 0))
                 {
@@ -101,9 +107,9 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
                     // restore this file-only consumer. Preserve the checkpoint,
                     // request the byte audit, and qualify a fresh generation.
                     await _session.MarkGapAsync("ReadOnlyNamespaceUncertain", ct);
-                    return false;
+                    return ReadOnlyNativeStatus.RequiresAudit;
                 }
-                if (!await persistPaths(page.Select(value => value.Path).ToArray(), ct)) return false;
+                if (!await persistPaths(page.Select(value => value.Path).ToArray(), ct)) return ReadOnlyNativeStatus.Verifying;
                 // Queue commit precedes this checkpoint. A crash can only
                 // replay a path; it cannot lose a transferred observation.
                 var last = page[^1];
@@ -123,10 +129,10 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
         try
         {
             if (_disposed) return false;
-            var current = await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
+            await _coordinator.ObserveAndRetireChangesAsync(_session, _coherence, ct);
             // New dirty paths must first reach the durable queue. A concurrent
             // edit or a changed anchor defers retention; it never drops work.
-            if (current.Status != LocalCoherenceStatus.Anchored || current.Unresolved != 0
+            if (await _coordinator.QualifyReadOnlyExternalAsync(_session, _coherence, ct) != ReadOnlyNativeStatus.Ready
                 || (await _session.ReadChangedPathsAsync(_coherence, _after, _node, ct)).Count != 0
                 || !await durableAudit(ct)) return false;
             await _session.CertifyReadOnlyAuditAsync(_coherence, epoch, ct);

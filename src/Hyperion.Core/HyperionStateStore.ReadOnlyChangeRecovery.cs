@@ -76,9 +76,10 @@ public sealed partial class HyperionStateStore
                 throw new InvalidOperationException("A valid reader without retained anchor work does not need recovery.");
             if (await PreflightCoherenceAsync(ct) != 0)
             {
-                using var clean = SyncCommand(c, t, "SELECT 1 FROM local_coherence_roots r JOIN local_coherence_active a ON a.coherence_id=r.coherence_id WHERE a.root_key=$root AND r.status=1 AND r.unresolved_count=0 LIMIT 1");
+                using var clean = SyncCommand(c, t, "SELECT r.coherence_id FROM local_coherence_roots r JOIN local_coherence_active a ON a.coherence_id=r.coherence_id WHERE a.root_key=$root AND r.status=1 LIMIT 1");
                 clean.Parameters.AddWithValue("$root", root);
-                if (await clean.ExecuteScalarAsync(ct) is not null)
+                if (await clean.ExecuteScalarAsync(ct) is string qualified
+                    && await IsReadOnlyCoherenceQualified(c, t, root, state, (await ReadCoherenceAsync(c, t, qualified, ct)).State, ct))
                     throw new InvalidOperationException("A qualified live native reader must be resumed, not replaced.");
             }
             await LocalGapAsync(c, t, root, "ReadOnlyNamespaceUncertain", ct);
