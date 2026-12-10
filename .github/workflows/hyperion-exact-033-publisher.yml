@@ -1,0 +1,188 @@
+name: Publish exact Hyperion 0.3.3
+
+on:
+  push:
+    branches: ["codex/hyperion033-publisher-eb47734"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hyperion-exact-033-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'psewdon1m-exocortex/hyperion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
+    env:
+      QUALIFIED_SOURCE: eb47734ae6e34d56e38107ddf3515cff95e10a87
+      QUALIFIED_TAG: hyperion-v0.3.3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: publisher
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: eb47734ae6e34d56e38107ddf3515cff95e10a87
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: psewdon1m-exocortex/kernel
+          ref: ef127ae53375bf375b0f867117b36e469b00bfe2
+          path: candidate/.kernel-contract
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: candidate/global.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Execute the source-bound Part 12 gate before signing
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$QUALIFIED_SOURCE"
+          git tag "$QUALIFIED_TAG" "$QUALIFIED_SOURCE"
+          export GITHUB_REF_NAME="$QUALIFIED_TAG"
+          npm ci --prefix .kernel-contract
+          # Ordinary CI has this same boundary. Exact native operations are separately required below.
+          python3 scripts/known-problems-gate.py --record unit --command dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --filter 'Lane!=Live'
+          python3 scripts/known-problems-gate.py --record linux-package --command bash scripts/verify-linux-package.sh
+          python3 scripts/known-problems-gate.py --record windows-package --command dotnet build Hyperion.slnx -c Release -p:EnableWindowsTargeting=true
+          python3 scripts/known-problems-gate.py --record kernel-register-contract --command bash -lc 'cd .kernel-contract && node --test tests/wyvern-machine-enrollment.test.js tests/outdoor-tokens.test.js tests/hyperion-outdoor-transition.test.js && KERNEL_CONTRACT_ROOT=. node --test ../scripts/test-kernel040-compat.mjs'
+          python3 scripts/known-problems-gate.py --phase pre-signing
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: hyperion-033-exact-msi-Install-48622501185-1
+          path: receipts/install
+          run-id: 48622501185
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: hyperion-033-exact-msi-Legacy-48622501185-1
+          path: receipts/legacy
+          run-id: 48622501185
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: hyperion-033-exact-msi-Portable-48622501185-1
+          path: receipts/portable
+          run-id: 48622501185
+          github-token: ${{ github.token }}
+      - name: Verify exact signed EXE, MSI, portable and legacy profile qualification
+        env:
+          QUALIFICATION_GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 publisher/scripts/qualify-hyperion-exact-033.py native receipts windows-native-readiness.json
+          python3 publisher/scripts/qualify-hyperion-exact-033.py transfer publisher/.release/hyperion-exact-033-assets.json candidate/release
+          python3 candidate/packaging/windows/windows_release.py verify --output candidate/release --version 0.3.3 --repository "$GITHUB_REPOSITORY" --revision "$QUALIFIED_SOURCE"
+      - name: Sign the verified exact manifest bytes with the protected incumbent key
+        working-directory: candidate
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GITHUB_REF_NAME="$QUALIFIED_TAG" GITHUB_SHA="$QUALIFIED_SOURCE"
+          node scripts/sign-release.mjs --export-public-key "$RUNNER_TEMP/hyperion-earned.pem"
+          cmp -s "$RUNNER_TEMP/hyperion-earned.pem" release/hyperion.pem
+          node scripts/sign-release.mjs release/hyperion-windows-release.json release/hyperion-windows-bundle.json
+          python3 scripts/verify-unified-release.py release
+          python3 ../publisher/scripts/qualify-hyperion-exact-033.py accepted ../receipts ../windows-release-readiness.json
+          python3 packaging/windows/windows_release.py require-release-readiness --output ../windows-release-readiness.json
+      - name: Stage the exact qualified bytes as a prerelease
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GITHUB_REF_NAME="$QUALIFIED_TAG" GITHUB_SHA="$QUALIFIED_SOURCE"
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          test "$latest" = hyperion-v0.3.2
+          git ls-remote --tags origin "refs/tags/$QUALIFIED_TAG" >"$RUNNER_TEMP/hyperion-remote-tag.txt"
+          if test -s "$RUNNER_TEMP/hyperion-remote-tag.txt"; then
+            test "$(cut -f1 "$RUNNER_TEMP/hyperion-remote-tag.txt")" = "$QUALIFIED_SOURCE"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST -f "ref=refs/tags/$QUALIFIED_TAG" -f "sha=$QUALIFIED_SOURCE" --jq .object.sha | grep -Fx "$QUALIFIED_SOURCE"
+          fi
+          if gh release view "$QUALIFIED_TAG" >/dev/null 2>&1; then
+            test "$(gh release view "$QUALIFIED_TAG" --json isDraft,isPrerelease --jq '[.isDraft,.isPrerelease] | join(",")')" = "false,true"
+            existing="$RUNNER_TEMP/hyperion-existing-signatures"
+            mkdir "$existing"
+            gh release download "$QUALIFIED_TAG" --dir "$existing" --pattern '*.sig.json'
+            for name in hyperion-windows-release.json.sig.json hyperion-windows-bundle.json.sig.json; do
+              cp "$existing/$name" "release/$name"
+            done
+            python3 scripts/verify-unified-release.py release
+          else
+            python3 scripts/verify-published-release.py --asset-names > "$RUNNER_TEMP/hyperion-assets.txt"
+            mapfile -t names < "$RUNNER_TEMP/hyperion-assets.txt"
+            assets=()
+            for name in "${names[@]}"; do assets+=("release/$name"); done
+            cat >"$RUNNER_TEMP/hyperion-033-notes.md" <<'EOF'
+          Hyperion 0.3.3 fixes native tracking falling back with SubscriptionCapacity after repeated JournalGap or uncertain-directory recovery.
+
+          The final admission ceiling is 1024 subscriptions. Maintenance runs after a verified full audit and also before a new subscription is admitted at 255 existing records, no later than record 256. A durable successful byte audit, the same native attempt, a qualified live anchor and a drained dirty-path handoff authorize retirement. Keep the certified generation and two predecessors, plus newer unverified generations; retirement proceeds in bounded resumable phases. Diagnostics use two small slots and one current certificate.
+
+          Old optional native UNKNOWN observations are explicitly SupersededByVerifiedAudit, never falsely marked replayed. Business UNKNOWN originals, upload/recovery checkpoints, profiles, exclusions, encrypted connections and settings are retained. Active graphs, foreign consumers/bindings, unknown formats and unfinished audits refuse deletion. Shared NTFS journals are not reset or resized.
+
+          Validation: 1926 Core and 39 Windows tests passed locally and on GitHub; nine existing fixture-dependent Core cases remain NOT_RUN, not PASS. Real NTFS acceptance covers 1025 replacements, a 256-generation backlog, bounded retention, restart, SQLite counters and subsequent edit delivery; an actual uncertain-directory case verifies preservation of business originals. Exact timestamped MSI and portable ZIP passed native standard-user installation, 0.3.2 upgrades, portable update and the signed Neptune 0.2.5 bridge. Both packages contain the same qualified executable and keep the incumbent publisher and manifest trust identity.
+
+          This release publishes Windows packages. Linux host backup is maintained in Servitor.
+          EOF
+            gh release create "$QUALIFIED_TAG" "${assets[@]}" --verify-tag --prerelease --latest=false \
+              --title "Hyperion 0.3.3" --notes-file "$RUNNER_TEMP/hyperion-033-notes.md"
+          fi
+      - name: Verify anonymously downloaded bytes and finish Part 12
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GITHUB_REF_NAME="$QUALIFIED_TAG" GITHUB_SHA="$QUALIFIED_SOURCE"
+          unset GH_TOKEN GITHUB_TOKEN
+          python3 scripts/known-problems-gate.py --record published-assets --command python3 scripts/verify-published-release.py release
+          python3 scripts/known-problems-gate.py --phase final
+      - name: Attach and independently check the final report
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GITHUB_REF_NAME="$QUALIFIED_TAG" GITHUB_SHA="$QUALIFIED_SOURCE"
+          exists="$(gh release view "$QUALIFIED_TAG" --json assets --jq 'any(.assets[]; .name == "known-problems-report.json")')"
+          if test "$exists" = false; then gh release upload "$QUALIFIED_TAG" known-problems-report.json; fi
+          unset GH_TOKEN GITHUB_TOKEN
+          python3 scripts/verify-published-release.py --verify-report known-problems-report.json
+      - name: Promote only the verified immutable candidate to stable latest
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release edit "$QUALIFIED_TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest=true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$QUALIFIED_TAG"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hyperion-033-exact-publisher-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            candidate/.release-evidence/
+            candidate/known-problems-report.json
+            windows-native-readiness.json
+            windows-release-readiness.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
