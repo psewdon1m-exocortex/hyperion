@@ -1,0 +1,84 @@
+name: Qualify exact Hyperion 0.3.3 MSI
+
+on:
+  push:
+    branches: ["codex/hyperion033-native-eb47734"]
+
+permissions:
+  contents: read
+
+jobs:
+  native-msi:
+    if: github.repository == 'psewdon1m-exocortex/hyperion'
+    runs-on: windows-2025
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [Install, Legacy, Portable]
+    env:
+      QUALIFICATION_SCENARIO: ${{ matrix.scenario }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download the pinned internal draft MSI and published baseline
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $draftTag = 'qualification/hyperion-033-eb47734-native'
+          $source = 'eb47734ae6e34d56e38107ddf3515cff95e10a87'
+          $repository = 'psewdon1m-exocortex/hyperion'
+          $candidate = 'hyperion-windows-0.3.3-win-x64.msi'
+          $baseline = 'hyperion-windows-0.3.2-win-x64.msi'
+          $folder = Join-Path $env:RUNNER_TEMP 'hyperion-exact-msi'
+          New-Item -ItemType Directory -Path $folder | Out-Null
+          $releases = gh api "repos/$repository/releases?per_page=30" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the qualification draft' }
+          $draft = @($releases | Where-Object tag_name -eq $draftTag)
+          if ($draft.Count -ne 1 -or !$draft[0].draft -or !$draft[0].prerelease -or $draft[0].target_commitish -ne $source) {
+            throw 'Qualification draft identity mismatch'
+          }
+          $asset = @($draft[0].assets | Where-Object name -eq $candidate)
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne 'sha256:9899ea14d91535566c9aa9db08a0c49487e1696f0f4092b6bd4793b68fc696ff') {
+            throw 'Qualification MSI is absent or has a different SHA-256'
+          }
+          if ($PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Binary download requires native byte redirection' }
+          $output = Join-Path $folder $candidate
+          gh api -H 'Accept: application/octet-stream' "repos/$repository/releases/assets/$($asset[0].id)" > $output
+          if ($LASTEXITCODE -ne 0) { throw 'Qualification draft download failed' }
+          gh release download 'hyperion-v0.3.2' --repo $repository --pattern $baseline --dir $folder
+          if ($LASTEXITCODE -ne 0) { throw 'Published baseline download failed' }
+          if ($env:QUALIFICATION_SCENARIO -eq 'Portable') {
+            $variant = 'hyperion-windows-0.3.3-win-x64.zip'
+            $zipAsset = @($draft[0].assets | Where-Object name -eq $variant)
+            if ($zipAsset.Count -ne 1 -or $zipAsset[0].digest -ne 'sha256:17787a084db7838385c5d13462b439ca6762ec22a1151eb0d24bef48b24ec87a') {
+              throw 'Portable variant is absent or has a different SHA-256'
+            }
+            $output = Join-Path $folder $variant
+            gh api -H 'Accept: application/octet-stream' "repos/$repository/releases/assets/$($zipAsset[0].id)" > $output
+            if ($LASTEXITCODE -ne 0) { throw 'Qualification portable download failed' }
+            gh release download 'hyperion-v0.3.2' --repo $repository --pattern 'hyperion-windows-0.3.2-win-x64.zip' --dir $folder
+            if ($LASTEXITCODE -ne 0) { throw 'Stable portable download failed' }
+          }
+          if ($env:QUALIFICATION_SCENARIO -eq 'Legacy') {
+            gh release download 'neptune-v0.2.5' --repo $repository --pattern 'neptune-windows-0.2.5-win-x64.msi' --dir $folder
+            if ($LASTEXITCODE -ne 0) { throw 'Signed legacy bridge download failed' }
+          }
+      - name: Run the native checks under a disposable Windows standard user
+        shell: pwsh
+        run: |
+          ./scripts/qualify-hyperion-windows-msi-033.ps1 -Assets (Join-Path $env:RUNNER_TEMP 'hyperion-exact-msi') `
+            -Evidence (Join-Path $env:RUNNER_TEMP 'hyperion-native-msi-evidence') -Scenario $env:QUALIFICATION_SCENARIO
+      - name: Preserve actual Windows Installer receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hyperion-033-exact-msi-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hyperion-native-msi-evidence/
+          if-no-files-found: warn
+          retention-days: 14
