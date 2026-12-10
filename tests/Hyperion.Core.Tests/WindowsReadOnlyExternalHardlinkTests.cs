@@ -30,7 +30,7 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
         for (var attempt = 0; attempt < 100; attempt++)
         {
             var status = await reader.TransferStatusAsync((p, _) => { paths.AddRange(p); return Task.FromResult(true); }, Ct);
-            if (status != ReadOnlyNativeStatus.Verifying) return status;
+            if (status is not (ReadOnlyNativeStatus.Verifying or ReadOnlyNativeStatus.Advancing)) return status;
             await Task.Delay(20, Ct);
         }
         throw new TimeoutException("Bounded native outside witness did not converge.");
@@ -87,7 +87,13 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
             if (deletedAfterPrefix) foreach (var name in files) { File.Delete(name + ".link"); File.Delete(name); }
             await File.WriteAllTextAsync(Path.Combine(f.Source, "one.md"), "queued during burst", Ct);
             var paths = new List<string>();
-            Assert.Equal(ReadOnlyNativeStatus.Verifying, await reader.TransferStatusAsync((p, _) => { paths.AddRange(p); return Task.FromResult(true); }, Ct));
+            var prefixes = 0;
+            Coordinator(reader).ExternalHardlinkProofOpened = _ =>
+            {
+                if (++prefixes == 2) throw new OperationCanceledException("Interrupted after the first committed native prefix");
+                return Task.CompletedTask;
+            };
+            await Assert.ThrowsAsync<OperationCanceledException>(() => reader.TransferStatusAsync((p, _) => { paths.AddRange(p); return Task.FromResult(true); }, Ct));
             Assert.True((await Session(reader).ReadStateAsync(Ct)).Cursor.Valid);
             Assert.Empty(paths);
         }
@@ -242,11 +248,67 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
         var refused = new List<string>();
         for (var attempt = 0; attempt < 100 && refused.Count == 0; attempt++)
         {
-            Assert.Equal(ReadOnlyNativeStatus.Verifying, await reader.TransferStatusAsync((p, _) => { refused.AddRange(p); return Task.FromResult(false); }, Ct));
+            Assert.Contains(await reader.TransferStatusAsync((p, _) => { refused.AddRange(p); return Task.FromResult(false); }, Ct), new[] { ReadOnlyNativeStatus.Verifying, ReadOnlyNativeStatus.Advancing });
             if (refused.Count == 0) await Task.Delay(20, Ct);
         }
         Assert.Contains("one.md", refused); Assert.True((await Session(reader).ReadStateAsync(Ct)).Cursor.Valid);
         var accepted = new List<string>(); Assert.Equal(ReadOnlyNativeStatus.Ready, await Drain(reader, accepted)); Assert.Contains("one.md", accepted);
         Assert.Equal(1, await Scalar(f, "SELECT COUNT(*) FROM local_source_roots"));
+    }
+
+    [Fact, Trait("Lane", "Live"), Trait("Qualification", "ReadOnlyExternalHardlinks")]
+    public async Task AppliedDuplicateInboxCanRetireBeforeMembershipQualificationWithoutErasingUnknownOrDirtyData()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Actual NTFS required"); return; }
+        await using var f = new Fixture(); var outside = Path.Combine(f.Directory, "outside");
+        await File.WriteAllTextAsync(outside, "outside", Ct); await using var reader = await f.Open();
+        Link(outside + ".link", outside); await File.WriteAllTextAsync(Path.Combine(f.Source, "one.md"), "actual dirty", Ct);
+        await Coordinator(reader).ObserveChangesAsync(Session(reader), Coherence(reader), Ct);
+        var unknown = await Scalar(f, "SELECT COUNT(*) FROM local_coherence_unresolved"); Assert.True(unknown > 0);
+        var inbox = (await Session(reader).ReadStateAsync(Ct)).InboxRecords; Assert.True(inbox > 0);
+        var retired = 0;
+        for (var batch = 0; batch < 32; batch++)
+        {
+            var result = await Session(reader).RetireReadOnlyAppliedInboxBatchAsync(Coherence(reader), Ct);
+            retired += result.Rows; if (result.Rows == 0) break;
+        }
+        Assert.True(retired > 0); Assert.True((await Session(reader).ReadStateAsync(Ct)).InboxRecords < inbox);
+        Assert.Equal(unknown, await Scalar(f, "SELECT COUNT(*) FROM local_coherence_unresolved"));
+        Assert.Equal(unknown, await Scalar(f, "SELECT COUNT(*) FROM local_coherence_dispositions WHERE kind=2"));
+        Assert.Equal(0, await Scalar(f, "SELECT COUNT(*) FROM local_coherence_dispositions d JOIN local_coherence_unresolved u ON u.coherence_id=d.coherence_id AND u.usn=d.usn WHERE d.kind<>2 OR d.sha256<>u.sha256"));
+        var paths = new List<string>(); Assert.Equal(ReadOnlyNativeStatus.Ready, await Drain(reader, paths)); Assert.Contains("one.md", paths);
+    }
+
+    [Fact, Trait("Lane", "Live"), Trait("Qualification", "ReadOnlyExternalHardlinks")]
+    public async Task TwoReadersCatchUpDuringContinuingForeignTrafficWithoutReplacingSubscriptions()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Actual NTFS required"); return; }
+        await using var f = new Fixture(); await using var g = new Fixture();
+        var traffic = Path.Combine(f.Directory, "traffic"); Directory.CreateDirectory(traffic);
+        var outside = Path.Combine(traffic, "outside"); await File.WriteAllTextAsync(outside, "outside", Ct);
+        await using var first = await f.Open(); await using var second = await g.Open();
+        Link(outside + ".link", outside);
+        for (var i = 0; i < 8000; i++) await File.WriteAllTextAsync(Path.Combine(traffic, "file-" + i), "initial traffic", Ct);
+        await File.WriteAllTextAsync(Path.Combine(f.Source, "one.md"), "first actual edit", Ct);
+        await File.WriteAllTextAsync(Path.Combine(g.Source, "one.md"), "second actual edit", Ct);
+        var a = new List<string>(); var b = new List<string>(); var complete = false;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        for (var round = 0; round < 30 && timer.Elapsed < TimeSpan.FromSeconds(45); round++)
+        {
+            // Keep producing unrelated volume events until BOTH subscribers
+            // catch up. A quiet finite burst cannot expose the former 2s/page
+            // backlog growth or the two readers' own SQLite feedback.
+            for (var i = 0; i < 800; i++) await File.WriteAllTextAsync(Path.Combine(traffic, "file-" + i), "round " + round, Ct);
+            var one = await first.TransferStatusAsync((p, _) => { a.AddRange(p); return Task.FromResult(true); }, Ct);
+            var two = await second.TransferStatusAsync((p, _) => { b.AddRange(p); return Task.FromResult(true); }, Ct);
+            Assert.NotEqual(ReadOnlyNativeStatus.RequiresAudit, one); Assert.NotEqual(ReadOnlyNativeStatus.RequiresAudit, two);
+            Assert.True((await Session(first).ReadStateAsync(Ct)).Cursor.Valid); Assert.True((await Session(second).ReadStateAsync(Ct)).Cursor.Valid);
+            if (one == ReadOnlyNativeStatus.Ready && two == ReadOnlyNativeStatus.Ready) { complete = true; break; }
+            await Task.Delay(one == ReadOnlyNativeStatus.Advancing || two == ReadOnlyNativeStatus.Advancing ? 25 : 2000, Ct);
+        }
+        Assert.True(complete, "Both native readers must catch the continuing input within the declared bounded fixture.");
+        Assert.Contains("one.md", a); Assert.Contains("one.md", b);
+        Assert.Equal(1, (await Session(first).ReadStateAsync(Ct)).Binding.SubscriptionGeneration);
+        Assert.Equal(1, (await Session(second).ReadStateAsync(Ct)).Binding.SubscriptionGeneration);
     }
 }

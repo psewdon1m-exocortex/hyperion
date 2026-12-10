@@ -7,9 +7,10 @@ Windows client for synchronizing selected folders through Saturn.
 [Documentation](docs/README.md) · [Releases](https://github.com/psewdon1m-exocortex/hyperion/releases)
 
 Hyperion is the Windows synchronization client for Saturn, formerly Neptune.
-Version **0.3.4** isolates unrelated hard-link events from native tracking;
-see the [release](https://github.com/psewdon1m-exocortex/hyperion/releases/tag/hyperion-v0.3.4)
-and [native qualification policy](docs/HYPERION_EXTERNAL_HARDLINKS_034.md).
+Version **0.3.5** adds bounded catch-up for large native journal backlogs;
+see the [release](https://github.com/psewdon1m-exocortex/hyperion/releases/tag/hyperion-v0.3.5)
+and [catch-up policy](docs/HYPERION_NATIVE_CATCHUP_035.md).
+It retains the [external hard-link qualification policy](docs/HYPERION_EXTERNAL_HARDLINKS_034.md).
 It retains physical profile-root binding, bounded native-reader history recovery
 and publisher-trust enrollment; the accepted 0.3.0 migration baseline remains
 recorded in the readiness document.
