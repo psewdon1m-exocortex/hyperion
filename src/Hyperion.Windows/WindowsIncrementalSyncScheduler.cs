@@ -440,6 +440,9 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     clientId, source = Path.GetFullPath(mapping.LocalPath), origin = connection.KernelOrigin.AbsoluteUri,
                     connection.RemoteFolder, connection.KernelCredentialKind, connection.KernelToken, connection.SaturnToken, policy.Hash
                 })));
+                // Preserve existing queue identities for the default policy. An opt-out
+                // still fences work admitted by the previous cleanup policy.
+                if (!mapping.ExactMirrorEnabled) fingerprint += ":preserve-server-files";
                 desired.Add(mapping.MappingId, (fingerprint, mapping.Enabled));
             }
             await _queue.ConfigureAsync(desired, ct);

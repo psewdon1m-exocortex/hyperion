@@ -16,6 +16,20 @@ public sealed partial class WindowsSyncService
     public Task RemoveMappingAsync(string mappingId, string clientId, CancellationToken ct = default)
         => ChangeMappingAsync(mappingId, clientId, false, true, ct);
 
+    public async Task SetExactMirrorEnabledAsync(string mappingId, string clientId, bool enabled, CancellationToken ct = default)
+    {
+        await _syncGate.WaitAsync(ct);
+        try
+        {
+            await JoinSelectedDataAsync(ct);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var state = new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db"));
+            await state.SetExactMirrorEnabledAsync(mappingId, clientId, enabled, ct);
+        }
+        finally { _syncGate.Release(); }
+        await NotifyMappingsChangedAsync(ct);
+    }
+
     private async Task ChangeMappingAsync(string mappingId, string clientId, bool enabled, bool remove, CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

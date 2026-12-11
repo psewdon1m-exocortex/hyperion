@@ -139,7 +139,10 @@ public sealed record SyncMapping(
     string ClientInstanceId,
     string LocalPath,
     bool Enabled,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt)
+{
+    public bool ExactMirrorEnabled { get; init; } = true;
+}
 
 public sealed record SyncMappingMirrorState(
     string MappingId,

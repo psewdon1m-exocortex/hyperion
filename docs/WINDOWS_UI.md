@@ -156,12 +156,16 @@ first synchronization. Paths are relative to the selected mirror, recursive,
 and matched by whole segments without Windows case distinctions: excluding
 `project-2` does not exclude `project-20`. There are no implicit exclusions.
 
-Exclusions take priority over selection of their parent. Existing local and
-server data is preserved, including when an excluded folder disappears locally.
-Deleting or moving an ancestor cannot delete an excluded remote subtree.
-Removing an exclusion queues ordinary reconciliation; it does not discard
-conflicts or overwrite foreign server content. Native journal/namespace metadata
-is still observed for continuity, but excluded content is not captured or sent.
+Exclusions take priority over selection of their parent. Hyperion skips excluded
+content during upload. In ordinary synchronization, **Exact mirror** moves
+existing excluded copies and server-only files to Saturn Trash after a complete,
+revalidated source audit. It is enabled by default for new and existing folders
+and can be switched off per folder. With it off, remote-only and excluded copies
+are preserved. A previously synchronized file can still be removed when its
+local absence and its last synchronized remote ETag are confirmed. Protected
+synchronization keeps its reviewed, ownership-bound deletion rules. Removing an
+exclusion queues reconciliation. Native journal/namespace metadata is still
+observed for continuity.
 
 Settings are root/client/mapping-bound, atomically replaced and included in the
 ordinary profile backup. Previously configured Review policies are imported

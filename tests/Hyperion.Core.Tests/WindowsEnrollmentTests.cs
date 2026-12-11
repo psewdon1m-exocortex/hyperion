@@ -324,6 +324,7 @@ public sealed partial class WindowsEnrollmentTests
     private sealed class Handler(string? folder) : HttpMessageHandler
     {
         public Func<HttpRequestMessage, HttpResponseMessage?>? DavOverride { get; set; }
+        public Func<HttpRequestMessage, HttpResponseMessage>? UploadCancelOverride { get; set; }
         public HttpStatusCode? KernelFailure {get;set;}
         public int EnrollmentRequests {get;private set;}
         public int OutdoorRequests { get; private set; }
@@ -367,6 +368,7 @@ public sealed partial class WindowsEnrollmentTests
             if (route == "/api/v1/sync/roots/d3eeae64-79d8-492b-b4b7-3b535ebd2a48/capabilities")
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request });
             if (route == "/preferences") return Task.FromResult(Json(new { accentColor = "#00A8FF" }));
+            if (route == "/api/v1/sync/uploads/cancel" && UploadCancelOverride is { } cancel) return Task.FromResult(cancel(request));
             if (route.StartsWith("/webdav/", StringComparison.Ordinal))
             {
                 DavRequests.Add(request.RequestUri);

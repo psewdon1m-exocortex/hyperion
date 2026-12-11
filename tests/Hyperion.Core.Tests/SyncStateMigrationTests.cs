@@ -28,7 +28,12 @@ public sealed class SyncStateMigrationTests
             """);
         await fixture.Store.InitializeAsync(Ct);
         await fixture.Store.InitializeAsync(Ct);
-        Assert.False(Assert.Single(await fixture.Store.ListMappingsAsync(Ct)).Enabled);
+        var migrated = Assert.Single(await fixture.Store.ListMappingsAsync(Ct));
+        Assert.False(migrated.Enabled);
+        Assert.True(migrated.ExactMirrorEnabled);
+        await fixture.Store.SetExactMirrorEnabledAsync(migrated.MappingId, migrated.ClientInstanceId, false, Ct);
+        await fixture.Store.InitializeAsync(Ct);
+        Assert.False(Assert.Single(await fixture.Store.ListMappingsAsync(Ct)).ExactMirrorEnabled);
         Assert.Equal("C:/paused-source", Assert.Single(await fixture.Store.ListMappingsAsync(Ct)).LocalPath);
         Assert.Equal("legacy-hash", (await fixture.Store.GetSyncFileAsync("mapping-a", "kept.txt", Ct))!.Sha256);
         Assert.Equal("kept-upload", Assert.Single(await fixture.Store.ListSyncUploadCheckpointsAsync("opaque-scope", Ct)).UploadId);

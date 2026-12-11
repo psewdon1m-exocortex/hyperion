@@ -40,7 +40,7 @@ internal sealed partial class DesktopWindow
 {
     private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-GB");
     private static readonly Thickness PageInset = new(ContentInset, 16, ContentInset, 8);
-    private const double FolderTileSize = 144;
+    private const double FolderTileSize = 96;
 
     private UIElement OverviewPage()
     {
@@ -101,23 +101,27 @@ internal sealed partial class DesktopWindow
     private Grid FolderRow(Mirror mirror)
     {
         var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CardGap) });
         row.ColumnDefinitions.Add(new ColumnDefinition
         {
             Width = new GridLength(1, GridUnitType.Star),
-            MaxWidth = 3 * FolderTileSize + 2 * CardGap
+            MaxWidth = 4 * FolderTileSize + 3 * CardGap
         });
 
         var available = !mirror.Configuring && !state.Configuring;
         var details = Stack();
-        details.Children.Add(Text(mirror.Path, 15, "NavInk", true, mono: true));
+        var path = Text(mirror.Path, 14, "NavInk", true, mono: true);
+        path.TextWrapping = TextWrapping.NoWrap;
+        path.TextTrimming = TextTrimming.CharacterEllipsis;
+        path.ToolTip = mirror.Path;
+        details.Children.Add(path);
         var confirmed = mirror.ConfirmedAt is { } checkedAt
             ? $"{mirror.ConfirmedFiles} files · {Amount(mirror.ConfirmedBytes)} · checked {Moment(checkedAt)}"
             : "Not checked yet";
         Add(details, Text(confirmed, 12, "FolderSummaryMuted", mono: true), 2);
         Add(details, Text($"Exclusions {mirror.Excluded.Count}", 12, "FolderSummaryMuted", mono: true), 2);
-        var info = Frame(details, "NavPaper", null, new Thickness(0), new Thickness(15));
+        var info = Frame(details, "NavPaper", null, new Thickness(0), new Thickness(13, 8, 13, 8));
         Paint(info, Border.CornerRadiusProperty, "CardCornerRadius");
         var review = new MenuItem { Header = "Review", IsEnabled = available };
         review.Click += (_, _) => ReviewMapping(mirror);
@@ -137,7 +141,7 @@ internal sealed partial class DesktopWindow
         }
         var remove = ActionCard("Remove", FolderRemoveGlyph, () => RemoveMirror(mirror));
         Paint(remove, Control.ForegroundProperty, "NavDanger");
-        var rail = new CardRail([exclusions, remove, FolderSyncCard(mirror)], CardGap, fitSquares: true)
+        var rail = new CardRail([exclusions, remove, FolderSyncCard(mirror), ExactMirrorCard(mirror)], CardGap, fitSquares: true)
         {
             ClipToBounds = false,
             VerticalAlignment = VerticalAlignment.Top
@@ -150,9 +154,9 @@ internal sealed partial class DesktopWindow
         {
             var card = Button(label, action, "NavButton");
             card.Width = card.Height = FolderTileSize;
-            card.FontSize = 13;
+            card.FontSize = 11;
             card.IsEnabled = available;
-            card.Tag = ActionGlyph(glyph);
+            card.Tag = FolderActionGlyph(glyph);
             AutomationProperties.SetHelpText(card, mirror.Path);
             return card;
         }
@@ -160,11 +164,11 @@ internal sealed partial class DesktopWindow
 
     private ToggleButton FolderSyncCard(Mirror mirror)
     {
-        var icon = ActionGlyph(mirror.Enabled ? FolderEnabledGlyph : FolderPausedGlyph);
+        var icon = FolderActionGlyph(mirror.Enabled ? FolderEnabledGlyph : FolderPausedGlyph);
         var toggle = new ToggleButton
         {
             Content = "Sync this folder", Tag = icon, IsChecked = mirror.Enabled, IsEnabled = !mirror.Configuring && !state.Configuring,
-            Width = FolderTileSize, Height = FolderTileSize, FontSize = 13
+            Width = FolderTileSize, Height = FolderTileSize, FontSize = 10
         };
         toggle.SetResourceReference(StyleProperty, "EnableSyncCard");
         AutomationProperties.SetHelpText(toggle, mirror.Path);
@@ -177,6 +181,39 @@ internal sealed partial class DesktopWindow
             if (enabled == mirror.Enabled || mirror.Configuring) return;
             _ = CommandAsync(() => engine.SetMappingEnabledAsync(mirror, enabled));
         }
+    }
+
+    private ToggleButton ExactMirrorCard(Mirror mirror)
+    {
+        var protectedMode = state.RetainedProtectedState;
+        var description = protectedMode
+            ? "Exact mirror cleanup is available during ordinary synchronization."
+            : "Move excluded and server-only files in this folder to Saturn Trash.";
+        var toggle = new ToggleButton
+        {
+            Content = "Exact mirror", Tag = FolderActionGlyph(FolderExactMirrorGlyph), IsChecked = mirror.ExactMirrorEnabled,
+            IsEnabled = !mirror.Configuring && !state.Configuring, ToolTip = description,
+            Width = FolderTileSize, Height = FolderTileSize, FontSize = 11
+        };
+        toggle.SetResourceReference(StyleProperty, "EnableSyncCard");
+        AutomationProperties.SetHelpText(toggle, description + " " + mirror.Path);
+        toggle.Checked += (_, _) => Update(true);
+        toggle.Unchecked += (_, _) => Update(false);
+        return toggle;
+
+        void Update(bool enabled)
+        {
+            if (enabled == mirror.ExactMirrorEnabled || mirror.Configuring) return;
+            _ = CommandAsync(() => engine.SetExactMirrorEnabledAsync(mirror, enabled));
+        }
+    }
+
+    private static Path FolderActionGlyph(Geometry glyph)
+    {
+        var icon = ActionGlyph(glyph);
+        icon.Width = 46;
+        icon.Height = 36;
+        return icon;
     }
 
     private FrameworkElement AddFolderControl()

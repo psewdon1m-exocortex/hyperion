@@ -23,3 +23,4 @@
 - [Hyperion 0.3.5 bounded native catch-up](./HYPERION_NATIVE_CATCHUP_035.md)
 
 - [Hyperion 0.3.6 connection diagnostics](./HYPERION_NETWORK_DIAGNOSTICS_036.md)
+- [Hyperion 0.3.7 Exact mirror](./HYPERION_EXACT_MIRROR_037.md)

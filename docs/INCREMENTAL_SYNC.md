@@ -24,7 +24,12 @@ Capacity/source failures retain a verification obligation and delay retries.
 Default periodic verification is due 30 minutes after successful completion.
 An explicit verification overrides that deadline; timer ticks do not overlap.
 Populated directories moved into a source enqueue files and empty leaves as
-foreground work. Partial selections never authorize remote deletion.
+foreground work. Partial selections never authorize remote deletion. In ordinary
+synchronization, the per-folder Exact mirror setting defaults to enabled,
+including for existing profiles. At the end of a complete audit Hyperion lists
+the Saturn folder, revalidates local membership, and moves excluded or server-only
+entries to Trash. With Exact mirror off, deletion only applies to previously
+synchronized files whose remote ETag still matches.
 
 Pause/remove closes a mapping's admission, cancels and joins its leases, then
 changes its durable configuration. Removal detaches the mapping; it preserves

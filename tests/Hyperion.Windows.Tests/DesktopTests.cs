@@ -100,7 +100,7 @@ public sealed partial class DesktopTests
     });
 
     [Fact]
-    public Task FolderRowsKeepThreeSquareActionsAndReturnToOverview() => Sta.Run(async () =>
+    public Task FolderRowsKeepFourCompactSquareActionsAndReturnToOverview() => Sta.Run(async () =>
     {
         await using var controller = await DesktopSyncController.OpenAsync(Profile());
         controller.State.Mirrors.Add(new Mirror
@@ -108,7 +108,7 @@ public sealed partial class DesktopTests
             Id = "notes", Path = @"C:\Projects\Notes", Enabled = true,
             ConfirmedFiles = 120, ConfirmedBytes = 1_000_000, ConfirmedAt = DateTimeOffset.Now
         });
-        controller.State.Mirrors.Add(new Mirror { Id = "archive", Path = @"C:\Projects\Archive" });
+        controller.State.Mirrors.Add(new Mirror { Id = "archive", Path = @"C:\Projects\Archive", ExactMirrorEnabled = false });
         using var window = new DesktopWindow(controller, withTray: false, startAutomatically: false);
         window.Navigate(View.Mirrors);
         Layout(900, 675);
@@ -128,7 +128,9 @@ public sealed partial class DesktopTests
         var rail = Assert.Single(row.Children.OfType<CardRail>());
         var slots = rail.Children.Cast<Controls.Viewbox>().ToArray();
         var cards = slots.Select(slot => Assert.IsAssignableFrom<Controls.Primitives.ButtonBase>(slot.Child)).ToArray();
-        Assert.Equal(new[] { "Exclusions", "Remove", "Sync this folder" }, cards.Select(card => (string)card.Content));
+        Assert.Equal(new[] { "Exclusions", "Remove", "Sync this folder", "Exact mirror" }, cards.Select(card => (string)card.Content));
+        Assert.True(Assert.IsType<Controls.Primitives.ToggleButton>(cards[^1]).IsChecked == true);
+        Assert.InRange(row.ActualHeight, 1, 100);
 
         foreach (var card in cards)
         {

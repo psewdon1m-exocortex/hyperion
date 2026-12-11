@@ -297,6 +297,23 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         finally { mirror.Configuring = false; Announce(); }
         if (enabled && CanRun) OnWork("");
     }
+    internal async Task SetExactMirrorEnabledAsync(Mirror mirror, bool enabled)
+    {
+        using var command = EnterCommand();
+        if (mirror.Configuring) return;
+        mirror.Configuring = true;
+        Announce();
+        try
+        {
+            await Service.SetExactMirrorEnabledAsync(mirror.Id, ClientId, enabled, command.Token);
+            _mappings[mirror.Id] = _mappings[mirror.Id] with { ExactMirrorEnabled = enabled };
+            mirror.ExactMirrorEnabled = enabled;
+            State.AddLog(enabled ? "Exact mirror enabled" : "Exact mirror disabled", mirror.Path);
+            _views.Write(State);
+        }
+        finally { mirror.Configuring = false; Announce(); }
+        if (mirror.Enabled && CanRun) OnWork("");
+    }
     internal async Task RemoveMappingAsync(Mirror mirror)
     {
         using var command = EnterCommand();
@@ -402,6 +419,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             _mappings.Add(mapping.MappingId, mapping);
             var mirror = existing.GetValueOrDefault(mapping.MappingId) ?? new Mirror { Id = mapping.MappingId, Path = mapping.LocalPath };
             mirror.Path = mapping.LocalPath; mirror.Enabled = mapping.Enabled;
+            mirror.ExactMirrorEnabled = mapping.ExactMirrorEnabled;
             mirror.Excluded = (await Service.ReadExcludedFoldersAsync(mapping)).ToList(); State.Mirrors.Add(mirror);
         }
         ApplyStatistics(await _store.ListSyncMappingStatsAsync(ClientId));

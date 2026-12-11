@@ -79,6 +79,7 @@ public sealed partial class HyperionStateStore(string databasePath, TimeProvider
                 local_path TEXT NOT NULL,
                 enabled INTEGER NOT NULL,
                 created_at TEXT NOT NULL,
+                exact_mirror INTEGER NOT NULL DEFAULT 1 CHECK(exact_mirror IN (0, 1)),
                 UNIQUE(client_instance_id, local_path)
             );
             CREATE TABLE IF NOT EXISTS sync_files (
@@ -145,6 +146,14 @@ public sealed partial class HyperionStateStore(string databasePath, TimeProvider
             await using var migration = connection.CreateCommand();
             migration.Transaction = transaction;
             migration.CommandText = "ALTER TABLE backup_runs ADD COLUMN export_generation INTEGER";
+            await migration.ExecuteNonQueryAsync(cancellationToken);
+        }
+        columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('sync_mappings') WHERE name='exact_mirror'";
+        if (Convert.ToInt32(await columns.ExecuteScalarAsync(cancellationToken)) == 0)
+        {
+            await using var migration = connection.CreateCommand();
+            migration.Transaction = transaction;
+            migration.CommandText = "ALTER TABLE sync_mappings ADD COLUMN exact_mirror INTEGER NOT NULL DEFAULT 1 CHECK(exact_mirror IN (0, 1))";
             await migration.ExecuteNonQueryAsync(cancellationToken);
         }
         await InitializeSyncStateAsync(connection, transaction, cancellationToken);
@@ -390,14 +399,15 @@ public sealed partial class HyperionStateStore(string databasePath, TimeProvider
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO sync_mappings(mapping_id, client_instance_id, local_path, enabled, created_at)
-            VALUES ($mappingId, $clientId, $localPath, $enabled, $createdAt);
+            INSERT INTO sync_mappings(mapping_id, client_instance_id, local_path, enabled, created_at, exact_mirror)
+            VALUES ($mappingId, $clientId, $localPath, $enabled, $createdAt, $exactMirror);
             """;
         command.Parameters.AddWithValue("$mappingId", mapping.MappingId);
         command.Parameters.AddWithValue("$clientId", mapping.ClientInstanceId);
         command.Parameters.AddWithValue("$localPath", mapping.LocalPath);
         command.Parameters.AddWithValue("$enabled", mapping.Enabled ? 1 : 0);
         command.Parameters.AddWithValue("$createdAt", mapping.CreatedAt.ToString("O"));
+        command.Parameters.AddWithValue("$exactMirror", mapping.ExactMirrorEnabled);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -407,10 +417,11 @@ public sealed partial class HyperionStateStore(string databasePath, TimeProvider
         await using var connection = new SqliteConnection(ConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT mapping_id, client_instance_id, local_path, enabled, created_at FROM sync_mappings ORDER BY created_at";
+        command.CommandText = "SELECT mapping_id, client_instance_id, local_path, enabled, created_at, exact_mirror FROM sync_mappings ORDER BY created_at";
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
-            result.Add(new SyncMapping(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3), DateTimeOffset.Parse(reader.GetString(4))));
+            result.Add(new SyncMapping(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3), DateTimeOffset.Parse(reader.GetString(4)))
+                { ExactMirrorEnabled = reader.GetBoolean(5) });
         return result;
     }
 
@@ -423,6 +434,19 @@ public sealed partial class HyperionStateStore(string databasePath, TimeProvider
         command.Parameters.AddWithValue("$mappingId", mappingId);
         command.Parameters.AddWithValue("$clientId", clientInstanceId);
         command.Parameters.AddWithValue("$enabled", enabled ? 1 : 0);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException("The synchronized folder no longer exists.");
+    }
+
+    public async Task SetExactMirrorEnabledAsync(string mappingId, string clientInstanceId, bool enabled, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new SqliteConnection(ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE sync_mappings SET exact_mirror=$enabled WHERE mapping_id=$mappingId AND client_instance_id=$clientId";
+        command.Parameters.AddWithValue("$mappingId", mappingId);
+        command.Parameters.AddWithValue("$clientId", clientInstanceId);
+        command.Parameters.AddWithValue("$enabled", enabled);
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException("The synchronized folder no longer exists.");
     }

@@ -168,6 +168,108 @@ public sealed class FolderExclusionTests
 public sealed partial class WindowsEnrollmentTests
 {
     [Fact]
+    public async Task ExistingMirrorTrashesExcludedAndServerOnlyEntriesAfterRevalidatingTheSource()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var root = Path.Combine(Path.GetTempPath(), "hyperion-exact-mirror-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(root, "projects");
+        Directory.CreateDirectory(Path.Combine(source, "render"));
+        var excluded = Path.Combine(source, "render", "clip.txt");
+        File.WriteAllText(excluded, "local render");
+        File.WriteAllText(Path.Combine(source, "render-other.txt"), "keep");
+        const string mappingPath = "/webdav/sync/Assigned/projects/";
+        var remote = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["render/"] = "",
+            ["render/clip.txt"] = "old render",
+            ["render-other.txt"] = "keep",
+            ["server-only.txt"] = "direct upload"
+        };
+        var trashed = new List<string>();
+        var cancelledUploads = 0;
+        var changeDuringListing = false;
+        using var handler = new Handler("Assigned");
+        handler.UploadCancelOverride = request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            cancelledUploads++;
+            return new(HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(new { status = "abandoned" }) };
+        };
+        handler.DavOverride = request =>
+        {
+            if (!request.RequestUri!.AbsolutePath.StartsWith(mappingPath, StringComparison.Ordinal)) return null;
+            var relative = request.RequestUri.AbsolutePath[mappingPath.Length..];
+            switch (request.Method.Method)
+            {
+                case "PROPFIND":
+                    if (relative == "" && changeDuringListing)
+                    {
+                        File.WriteAllText(Path.Combine(source, "server-only.txt"), "direct upload");
+                        changeDuringListing = false;
+                    }
+                    var children = remote.Keys.Where(path => path.StartsWith(relative, StringComparison.Ordinal)
+                        && path != relative && !path[relative.Length..].TrimEnd('/').Contains('/'));
+                    System.Xml.Linq.XNamespace dav = "DAV:";
+                    var xml = new System.Xml.Linq.XElement(dav + "multistatus", children.Select(path =>
+                        new System.Xml.Linq.XElement(dav + "response", new System.Xml.Linq.XElement(dav + "href", mappingPath + path),
+                            new System.Xml.Linq.XElement(dav + "propstat", new System.Xml.Linq.XElement(dav + "prop",
+                                new System.Xml.Linq.XElement(dav + "displayname", path[relative.Length..].TrimEnd('/')),
+                                new System.Xml.Linq.XElement(dav + "resourcetype", path.EndsWith('/') ? new System.Xml.Linq.XElement(dav + "collection") : null)),
+                                new System.Xml.Linq.XElement(dav + "status", "HTTP/1.1 200 OK")))));
+                    return new((HttpStatusCode)207) { Content = new StringContent(xml.ToString()) };
+                case "HEAD":
+                case "PUT":
+                    return remote.TryGetValue(relative, out var value)
+                        ? new(HttpStatusCode.OK) { Headers = { ETag = new($"\"sha256-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))}\"") } }
+                        : new(HttpStatusCode.NotFound);
+                case "DELETE":
+                    Assert.True(remote.Remove(relative));
+                    trashed.Add(relative);
+                    return new(HttpStatusCode.NoContent);
+                default:
+                    return null;
+            }
+        };
+        using var http = new HttpClient(handler);
+        var mapping = new SyncMapping("existing", "client", source, true, DateTimeOffset.UtcNow);
+        var state = new HyperionStateStore(Path.Combine(root, "hyperion.db"));
+        try
+        {
+            await state.InitializeAsync(ct);
+            await state.AddMappingAsync(mapping, ct);
+            var uploadScope = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("https://saturn.test\n" + new string('b', 43))));
+            await state.SaveSyncUploadCheckpointAsync(new(uploadScope, "https://saturn.test" + mappingPath + "render/clip.txt", "excluded-intent", "excluded-fingerprint", "excluded-upload"), ct);
+            Assert.True(Assert.Single(await state.ListMappingsAsync(ct)).ExactMirrorEnabled);
+            await using var service = new WindowsSyncService(new("test", root, false), http);
+            await service.SetExcludedFoldersAsync(mapping, ["RENDER"], [], ct);
+            var connection = new WindowsConnection(new Uri("https://kernel.test"), "fixture", new string('b', 43), "Assigned");
+
+            await service.SetExactMirrorEnabledAsync(mapping.MappingId, "client", false, ct);
+            await service.SyncAsync("client", [mapping], connection, cancellationToken: ct);
+            Assert.Empty(trashed);
+            Assert.Equal(4, remote.Count);
+            Assert.Equal(0, cancelledUploads);
+            Assert.Single(await state.ListSyncUploadCheckpointsAsync(uploadScope, ct));
+
+            await service.SetExactMirrorEnabledAsync(mapping.MappingId, "client", true, ct);
+            changeDuringListing = true;
+            var changed = await service.SyncAsync("client", [mapping], connection, cancellationToken: ct);
+            Assert.True(changed.AuditRestartRequired);
+            Assert.Empty(trashed);
+            Assert.Equal(1, cancelledUploads);
+            Assert.Empty(await state.ListSyncUploadCheckpointsAsync(uploadScope, ct));
+            File.Delete(Path.Combine(source, "server-only.txt"));
+
+            await service.SyncAsync("client", [mapping], connection, cancellationToken: ct);
+            Assert.Equal(new[] { "render/", "render/clip.txt", "server-only.txt" }, trashed.Order(StringComparer.Ordinal));
+            Assert.True(trashed.IndexOf("render/clip.txt") < trashed.IndexOf("render/"));
+            Assert.Equal("render-other.txt", Assert.Single(remote).Key);
+            Assert.Equal("local render", File.ReadAllText(excluded));
+        }
+        finally { SqliteConnection.ClearAllPools(); Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task FolderExclusionsApplyBeforeFirstSyncAndPreserveRemoteAcrossRestartAndReinclude()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -178,7 +280,7 @@ public sealed partial class WindowsEnrollmentTests
         Directory.CreateDirectory(Path.Combine(source, "project-20"));
         foreach (var dir in new[] { "project-1", "project-2", "project-20" }) File.WriteAllText(Path.Combine(source, dir, "file.txt"), dir);
         var profile = new WindowsProfileContext("test", root, false);
-        var mapping = new SyncMapping("mapping", "client", source, true, DateTimeOffset.UtcNow);
+        var mapping = new SyncMapping("mapping", "client", source, true, DateTimeOffset.UtcNow) { ExactMirrorEnabled = false };
         var state = new HyperionStateStore(Path.Combine(root, "hyperion.db"));
         var remote = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var requests = new List<(string Method, string Path)>();
