@@ -36,6 +36,13 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
     public string NetworkState => _network?.State ?? "Online";
     public NetworkFailureInfo? NetworkDiagnostic => _network?.Failure;
     public event Action<NetworkRecoveryNotice>? NetworkDiagnosticChanged;
+    internal event Action<NativeTrackingNotice>? NativeTrackingChanged;
+    internal void PublishNativeTracking(NativeTrackingNotice notice)
+    {
+        foreach(var handler in NativeTrackingChanged?.GetInvocationList()??[])
+            try{((Action<NativeTrackingNotice>)handler)(notice);}
+            catch(Exception){System.Diagnostics.Debug.WriteLine("Native tracking diagnostic subscriber failed.");}
+    }
     private NetworkRecoveryCoordinator Network
     {
         get

@@ -2,6 +2,9 @@ using Microsoft.Data.Sqlite;
 
 namespace Hyperion.Core;
 
+internal sealed record ReadOnlyNativeDiagnostic(ReadOnlyNativeStatus Status,string Phase,string? Reason,int? Win32Error,
+    long CapturedUsn,long QualifiedUsn,long PendingObservations);
+
 // Adapts the existing native USN/coherence reader for a legacy DAV writer.
 // It transfers dirty paths, never receipts, ABSENT, deletion authority, or a
 // guarded-writer enrollment. Uncertainty requests a full audit explicitly.
@@ -16,6 +19,14 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
     private string _node = "";
     private bool _disposed;
     public bool Resumed { get; }
+    internal ReadOnlyNativeDiagnostic? Diagnostic { get; private set; }
+    private async Task<ReadOnlyNativeStatus> Diagnose(ReadOnlyNativeStatus status,CancellationToken ct,string? reason=null)
+    {
+        var p=await _session.ReadOnlyReaderProgressAsync(_coherence,ct);
+        Diagnostic=new(status,_coordinator.NativeProofPhase,reason??_coordinator.NativeProofReason,
+            _coordinator.NativeProofWin32Error,p.Captured,p.Qualified,p.Pending);
+        return status;
+    }
     private WindowsIncrementalChangeJournal(WindowsLocalCoherenceCoordinator coordinator, LocalSourceJournalSession session,
         string database, string coherence, bool resumed) => (_coordinator, _session, _database, _coherence, Resumed) = (coordinator, session, database, coherence, resumed);
 
@@ -85,9 +96,10 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
             if (_disposed) return ReadOnlyNativeStatus.RequiresAudit;
             await _coordinator.ObserveAndRetireReadOnlyChangesAsync(_session, _coherence, ct);
             var qualification = await _coordinator.QualifyReadOnlyExternalAsync(_session, _coherence, ct);
-            if (qualification is ReadOnlyNativeStatus.Verifying or ReadOnlyNativeStatus.Advancing) return qualification;
+            if (qualification is ReadOnlyNativeStatus.Verifying or ReadOnlyNativeStatus.Advancing) return await Diagnose(qualification,ct);
             if (qualification == ReadOnlyNativeStatus.RequiresAudit)
             {
+                await Diagnose(qualification,ct);
                 await _session.MarkGapAsync("ReadOnlyNamespaceUncertain", ct);
                 return ReadOnlyNativeStatus.RequiresAudit;
             }
@@ -99,17 +111,19 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
                     await _session.RetireReadOnlyChangeHistoryBatchAsync(ct);
                     await _session.RetireVerifiedReadOnlySubscriptionBatchAsync(ct);
                     await _session.RetireReadOnlyExternalHistoryAsync(_coherence, ct);
-                    return ReadOnlyNativeStatus.Ready;
+                    return await Diagnose(ReadOnlyNativeStatus.Ready,ct);
                 }
                 if (page.Any(value => value.Directory || value.Path.Length == 0))
                 {
                     // Replaying the same directory observation forever cannot
                     // restore this file-only consumer. Preserve the checkpoint,
                     // request the byte audit, and qualify a fresh generation.
+                    await Diagnose(ReadOnlyNativeStatus.RequiresAudit,ct,"DirectoryChangesRequireAudit");
                     await _session.MarkGapAsync("ReadOnlyNamespaceUncertain", ct);
                     return ReadOnlyNativeStatus.RequiresAudit;
                 }
-                if (!await persistPaths(page.Select(value => value.Path).ToArray(), ct)) return ReadOnlyNativeStatus.Verifying;
+                if (!await persistPaths(page.Select(value => value.Path).ToArray(), ct))
+                    return await Diagnose(ReadOnlyNativeStatus.Verifying,ct,"DirtyPathQueueRejected");
                 // Queue commit precedes this checkpoint. A crash can only
                 // replay a path; it cannot lose a transferred observation.
                 var last = page[^1];

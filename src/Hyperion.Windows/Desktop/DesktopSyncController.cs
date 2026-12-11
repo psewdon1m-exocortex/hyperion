@@ -15,7 +15,9 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     internal WindowsConnection? Connection { get; private set; }
     internal string ClientId { get; private set; } = "";
     internal Outcome Status { get; private set; }
-    internal string? Notice { get; private set; }
+    private string? _notice;
+    private readonly Dictionary<string,string> _trackingNotices=new(StringComparer.Ordinal);
+    internal string? Notice { get=>_notice??(_trackingNotices.Count==0?null:string.Join("  ",_trackingNotices.Values)); private set=>_notice=value; }
     internal bool Active => _running || _stopping;
     internal bool Stopping => _stopping;
     internal bool ProtectedModePaused => !State.ProtectedSynchronizationEnabled && State.RetainedProtectedState;
@@ -83,6 +85,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             await controller.ReloadMappingsAsync();
             controller.Service.MappingWorkAvailable += controller.OnWork;
             controller.Service.NetworkDiagnosticChanged += controller.OnNetworkDiagnostic;
+            controller.Service.NativeTrackingChanged += controller.OnNativeTracking;
             NetworkChange.NetworkAddressChanged += controller.NetworkChanged;
             NetworkChange.NetworkAvailabilityChanged += controller.AvailabilityChanged;
             SystemEvents.PowerModeChanged += controller.PowerChanged;
@@ -121,6 +124,14 @@ internal sealed class DesktopSyncController : IAsyncDisposable
                 _ => "Connection waiting"
             }, notice.Display, recovered ? LogLevel.Info : LogLevel.Warning);
         }
+        Announce(false);
+    });
+    private void OnNativeTracking(NativeTrackingNotice notice)=>_dispatch(()=>
+    {
+        if(_disposed)return;
+        if(notice.Footer is null)_trackingNotices.Remove(notice.MappingId);
+        else if(_trackingNotices.Count<256||_trackingNotices.ContainsKey(notice.MappingId))_trackingNotices[notice.MappingId]=Sanitize(notice.Footer);
+        AppendActivity("Native tracking · "+Sanitize(notice.MappingName),Sanitize(notice.Detail),notice.Warning?LogLevel.Warning:LogLevel.Info);
         Announce(false);
     });
     private void OnWork(string mappingId) => _dispatch(() =>
@@ -452,7 +463,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
-        _disposed = true; Service.MappingWorkAvailable -= OnWork; Service.NetworkDiagnosticChanged -= OnNetworkDiagnostic;
+        _disposed = true; Service.MappingWorkAvailable -= OnWork; Service.NetworkDiagnosticChanged -= OnNetworkDiagnostic; Service.NativeTrackingChanged -= OnNativeTracking;
         NetworkChange.NetworkAddressChanged -= NetworkChanged; NetworkChange.NetworkAvailabilityChanged -= AvailabilityChanged;
         SystemEvents.PowerModeChanged -= PowerChanged;
         await _lifetime.CancelAsync();

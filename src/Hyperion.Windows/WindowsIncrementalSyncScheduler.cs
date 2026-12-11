@@ -44,6 +44,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         internal long AdmissionGeneration;
         internal string? RecoveryMessage;
         internal string? TrackingNotice;
+        internal readonly NativeTrackingMonitor Tracking=new();
         internal long ObservationRevision;
         internal int PendingObservations;
         internal bool Finishing;
@@ -164,7 +165,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             var stats = await new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db")).ListSyncMappingStatsAsync(clientId, ct);
             return new(uploaded, checked((int)Math.Min(pending, int.MaxValue)), _last?.Palette ?? SaturnPalette.Default, stats)
             { RecoveryRequiredMappings = recovery, Notices = recovery.Select(id => _roots.GetValueOrDefault(id)?.RecoveryMessage ?? "A retired original upload requires review before this folder can write.")
-                .Concat(_roots.Values.Select(root => root.TrackingNotice).OfType<string>()).ToArray() };
+                .ToArray() };
         }
         finally
         {
@@ -584,9 +585,14 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     }
                     finally { if (relevant) Interlocked.Decrement(ref root.PendingObservations); }
                 }, root.Stop.Token);
+                if(journal.Diagnostic is { } diagnostic)
+                {
+                    var report=root.Tracking.Update(root.Mapping.MappingId,MappingLabel(root),diagnostic);
+                    root.TrackingNotice=report.Notice.Footer;
+                    if(report.Publish)service.PublishNativeTracking(report.Notice);
+                }
                 if (status is ReadOnlyNativeStatus.Verifying or ReadOnlyNativeStatus.Advancing)
                 {
-                    root.TrackingNotice = MappingLabel(root) + ": verifying native change tracking; folder events remain enabled.";
                     root.NativeHealthySince = 0;
                     root.NativeReady.TrySetResult();
                     await Task.Delay(status == ReadOnlyNativeStatus.Advancing ? TimeSpan.FromMilliseconds(25) : TimeSpan.FromSeconds(2), root.Stop.Token);
@@ -594,7 +600,6 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 }
                 if (status == ReadOnlyNativeStatus.RequiresAudit)
                 {
-                    root.TrackingNotice = MappingLabel(root) + ": change tracking needs verification; folder events remain enabled. Periodic verification follows the profile setting.";
                     root.NativeHealthySince = 0;
                     root.NativeUncertainties = Math.Min(3, root.NativeUncertainties + 1);
                     root.RearmNative = true;
@@ -619,12 +624,14 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 root.TrackingNotice = MappingLabel(root) + ": native change tracking is unavailable; folder events remain enabled. Periodic verification follows the profile setting.";
                 if (error is LocalSourceGapException gap)
                 {
-                    root.TrackingNotice += " Reason: " + gap.Code + ".";
                     root.NativeHealthySince = 0;
                     root.RearmNative = gap.Code is "JournalGap" or "CoherenceBoundaryGap" or "ReadOnlyNamespaceUncertain";
                     if (root.RearmNative) root.NativeUncertainties = Math.Min(3, root.NativeUncertainties + 1);
                     root.NativeAuditVerified = false;
                 }
+                var code=error is LocalSourceGapException gapReason?gapReason.Code:error is System.ComponentModel.Win32Exception native?"Win32 "+native.NativeErrorCode:error.GetType().Name;
+                root.TrackingNotice+=" Reason: "+code+".";
+                service.PublishNativeTracking(new(root.Mapping.MappingId,MappingLabel(root),root.TrackingNotice,root.TrackingNotice,true));
                 await _queue!.RequireAuditAsync(root.Mapping.MappingId, root.Stop.Token); service.NotifyIncrementalWork();
             }
         }
@@ -779,11 +786,12 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
     internal Task RefreshAsync(string clientId, WindowsConnection connection, CancellationToken ct)
         => ConfigureAsync(clientId, connection, ct);
     internal void UseGuarded() => _guarded = true;
-    private static async Task StopRootAsync(Root root)
+    private async Task StopRootAsync(Root root)
     {
         await root.Stop.CancelAsync(); root.Watcher?.Dispose();
         if (root.Native is not null) await root.Native;
         if (root.Build is not null) await root.Build;
+        service.PublishNativeTracking(new(root.Mapping.MappingId,MappingLabel(root),null,"Native change tracking stopped for this folder.",false));
     }
     public async ValueTask DisposeAsync()
     {
