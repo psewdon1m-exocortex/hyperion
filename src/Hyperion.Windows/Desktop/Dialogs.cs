@@ -80,7 +80,10 @@ internal sealed partial class DesktopWindow
     internal Window ExclusionsDialog(Mirror mirror)
     {
         var dialog = MakeDialog("Exclusions", mirror.Path, appChrome: true);
-        Add(dialog.Panel, Text("Exclude a file or subfolder. Full paths inside this folder are accepted.", 13, "Muted"), 0, 5);
+        var help = mirror.ExactMirrorEnabled && !state.RetainedProtectedState
+            ? "Exclude files or subfolders from this mirror. Exact mirror moves existing excluded copies to Saturn Trash."
+            : "Exclude a file or subfolder. Full paths inside this folder are accepted.";
+        Add(dialog.Panel, Text(help, 13, "Muted"), 0, 5);
         var expected = mirror.Excluded.ToArray();
         var draft = new List<string>(expected);
         var list = new ListBox { Height = 116, FontFamily = Typography.Technical };

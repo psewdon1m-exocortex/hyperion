@@ -363,19 +363,29 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, HyperionStat
     }
 
     public async Task<int> MirrorAsync(Uri mappingRoot, string token, IReadOnlySet<string> localFiles, IReadOnlySet<string> localDirectories, bool protectMassDeletion = true, CancellationToken cancellationToken = default, MappingSyncPolicy? policy = null,
-        Func<bool>? yieldToChanges = null, Func<CancellationToken, Task<IAsyncDisposable>>? enterMutation = null)
+        Func<bool>? yieldToChanges = null, Func<CancellationToken, Task<IAsyncDisposable>>? enterMutation = null,
+        IReadOnlyDictionary<string, string>? managedRemovals = null, Func<CancellationToken, Task>? verifyExactSource = null)
     {
         policy?.Validate();
         if (yieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
-        var remote = await EnumerateAsync(mappingRoot, token, "", cancellationToken, policy, yieldToChanges);
+        var exact = verifyExactSource is not null;
+        var remote = await EnumerateAsync(mappingRoot, token, "", cancellationToken, exact ? null : policy, yieldToChanges);
         var localFileKeys = localFiles.Select(CanonicalPathKey).ToHashSet(StringComparer.Ordinal);
         var localDirectoryKeys = localDirectories.Select(CanonicalPathKey).ToHashSet(StringComparer.Ordinal);
-        var removedFiles = remote.Where(value => !value.IsCollection && !localFileKeys.Contains(CanonicalPathKey(value.RelativePath))).ToArray();
-        var removedDirectories = remote.Where(value => value.IsCollection && policy?.ProtectsSubtree(value.RelativePath) != true && !localDirectoryKeys.Contains(CanonicalPathKey(value.RelativePath))).OrderByDescending(value => value.RelativePath.Count(c => c == '/')).ToArray();
+        var removedFiles = remote.Where(value => !value.IsCollection
+            && (managedRemovals is null || managedRemovals.TryGetValue(CanonicalPathKey(value.RelativePath), out var etag) && etag == value.ETag)
+            && (exact && policy?.Excludes(value.RelativePath) == true || !localFileKeys.Contains(CanonicalPathKey(value.RelativePath)))).ToArray();
+        // When only known files are being removed, a whole directory could contain
+        // server-only files. Directory cleanup requires an authoritative mirror.
+        var removedDirectories = managedRemovals is not null ? [] : remote.Where(value => value.IsCollection
+            && (exact || policy?.ProtectsSubtree(value.RelativePath) != true)
+            && (exact && policy?.Excludes(value.RelativePath) == true || !localDirectoryKeys.Contains(CanonicalPathKey(value.RelativePath))))
+            .OrderByDescending(value => value.RelativePath.Count(c => c == '/')).ToArray();
         var removed = removedFiles.Length + removedDirectories.Length;
-        if (protectMassDeletion && localFiles.Count == 0 && removedFiles.Length > 0)
+        if (removed != 0 && verifyExactSource is not null) await verifyExactSource(cancellationToken);
+        if (protectMassDeletion && !exact && localFiles.Count == 0 && removedFiles.Length > 0)
             throw new InvalidOperationException("Mirror deletion guard stopped an empty local snapshot from removing stored files.");
-        if (protectMassDeletion && removed > 20 && removed * 4 > Math.Max(1, remote.Count))
+        if (protectMassDeletion && !exact && removed > 20 && removed * 4 > Math.Max(1, remote.Count))
             throw new InvalidOperationException($"Mirror deletion guard stopped removal of {removed} out of {remote.Count} remote entries.");
         foreach (var entry in removedFiles)
         {
@@ -659,7 +669,8 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, HyperionStat
                 metadataBytes += Encoding.UTF8.GetByteCount(relative) + Encoding.UTF8.GetByteCount(child.AbsoluteUri);
                 if (result.Count >= 100_000 || metadataBytes > 32L * 1024 * 1024 || !names.Add(UnicodeNames.Key(relative)))
                     throw new InvalidDataException("WebDAV tree exceeds its metadata limit or contains duplicate names.");
-                result.Add(new RemoteEntry(child, relative, collection));
+                var etag = properties.SelectMany(value => value!.Elements(dav + "getetag")).SingleOrDefault()?.Value;
+                result.Add(new RemoteEntry(child, relative, collection, etag));
                 if (collection) pending.Enqueue((EnsureSlash(child), relative, next.Depth + 1));
             }
         }
@@ -727,5 +738,5 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, HyperionStat
     }
 
     private sealed record SaturnPreferences(string AccentColor, string? BlackColor = null, string? WhiteColor = null);
-    private sealed record RemoteEntry(Uri Uri, string RelativePath, bool IsCollection);
+    private sealed record RemoteEntry(Uri Uri, string RelativePath, bool IsCollection, string? ETag);
 }

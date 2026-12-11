@@ -15,6 +15,7 @@ internal sealed class Mirror
     public required string Id { get; init; }
     public required string Path { get; set; }
     public bool Enabled { get; set; }
+    public bool ExactMirrorEnabled { get; set; } = true;
     public bool Configuring { get; set; }
     public int ConfirmedFiles { get; set; }
     public long ConfirmedBytes { get; set; }

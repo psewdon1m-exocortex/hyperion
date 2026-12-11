@@ -45,6 +45,20 @@ public sealed partial class DesktopTests
             await controller.AddMappingAsync(source);
             var mirror = Assert.Single(controller.State.Mirrors);
             Assert.False(mirror.Enabled); Assert.False(controller.Active);
+            Assert.True(mirror.ExactMirrorEnabled);
+            using var window = new DesktopWindow(controller, withTray: false, startAutomatically: false);
+            window.Navigate(View.Mirrors);
+            var viewport = Assert.Single(window.Surface.Children.OfType<Controls.ScrollViewer>());
+            var page = Assert.IsType<Controls.StackPanel>(viewport.Content);
+            var row = Assert.IsType<Controls.Grid>(page.Children[2]);
+            var rail = Assert.Single(row.Children.OfType<CardRail>());
+            var exactMirror = Assert.IsType<Controls.Primitives.ToggleButton>(rail.Children.OfType<Controls.Viewbox>().Last().Child);
+            var peer = new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(exactMirror);
+            var toggle = Assert.IsAssignableFrom<System.Windows.Automation.Provider.IToggleProvider>(
+                peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle));
+            toggle.Toggle();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (mirror.Configuring || mirror.ExactMirrorEnabled) await Task.Delay(10, deadline.Token);
             await controller.SaveExclusionsAsync(mirror, [], ["private.txt", "cache"]);
             var snapshot = WindowsLocalSnapshot.Read(source, CancellationToken.None, new("legacy", mirror.Excluded));
             Assert.Equal("keep.txt", Assert.Single(snapshot.Entries).RelativePath);
@@ -52,7 +66,9 @@ public sealed partial class DesktopTests
         }
         await using var reopened = await DesktopSyncController.OpenAsync(profile);
         var retained = Assert.Single(reopened.State.Mirrors);
-        Assert.False(retained.Enabled); Assert.Equal(new[] { "cache", "private.txt" }, retained.Excluded);
+        Assert.False(retained.Enabled);
+        Assert.False(retained.ExactMirrorEnabled);
+        Assert.Equal(new[] { "cache", "private.txt" }, retained.Excluded);
         Assert.Equal("excluded file", await File.ReadAllTextAsync(Path.Combine(source, "private.txt")));
         Assert.Equal("excluded directory", await File.ReadAllTextAsync(Path.Combine(source, "cache", "private.txt")));
     });

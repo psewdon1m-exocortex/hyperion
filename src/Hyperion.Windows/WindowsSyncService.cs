@@ -215,6 +215,9 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         {
             var state = new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db"));
             await state.InitializeAsync(cancellationToken);
+            var savedMappings = (await state.ListMappingsAsync(cancellationToken))
+                .Where(mapping => mapping.ClientInstanceId == clientInstanceId)
+                .ToDictionary(mapping => mapping.MappingId, StringComparer.Ordinal);
             var client = new WebDavSyncClient(_http, state) { RetainedOriginalsDirectory = Path.Combine(profile.StateDirectory, "legacy-originals") };
             var metadata = new WindowsSyncMetadataClient(_capabilitiesHttp);
             var metadataCapability = await metadata.NegotiateAsync(prepared.SaturnOrigin, prepared.RootId, prepared.SaturnToken, cancellationToken);
@@ -258,6 +261,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     && WebDavSyncClient.CanonicalPathKey(Path.GetFileName(other.LocalPath.TrimEnd(Path.DirectorySeparatorChar))) == mappingKey))
                     throw new InvalidOperationException($"Two selected directories cannot use the same Saturn folder name '{mappingName}'.");
                 var policy = exclusions[mapping.MappingId];
+                var exactMirror = (savedMappings.GetValueOrDefault(mapping.MappingId) ?? mapping).ExactMirrorEnabled;
                 var snapshot = selection?.Snapshot ?? await ReadLocalSnapshotAsync(mapping.LocalPath, cancellationToken, policy);
                 var entries = snapshot.Entries;
                 workProgress.Plan(entries.LongCount(e=>!e.IsDirectory));
@@ -424,26 +428,33 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                 if (snapshot.CanReconcileRemote && !sourceWasUnstable
                     && failures == failuresBeforeMapping && deferred == deferredBeforeMapping) try
                 {
-                    // Uploads and remote metadata reads can outlive a short save
-                    // gap. Revalidate membership before using the earlier scan.
-                    var finalSnapshot = await ReadLocalSnapshotAsync(mapping.LocalPath, cancellationToken, policy, selection is null ? int.MaxValue : IncrementalSyncQueue.MaximumPaths);
-                    if (!finalSnapshot.CanReconcileRemote
-                        || !localFiles.SetEquals(finalSnapshot.Entries.Where(e => !e.IsDirectory).Select(e => e.RelativePath))
-                        || !localDirectories.SetEquals(finalSnapshot.Entries.Where(e => e.IsDirectory).Select(e => e.RelativePath)))
+                    async Task RequireSameSource(CancellationToken ct)
                     {
-                        deferred++;
+                        var finalSnapshot = await ReadLocalSnapshotAsync(mapping.LocalPath, ct, policy,
+                            selection is null ? int.MaxValue : IncrementalSyncQueue.MaximumPaths);
+                        if (finalSnapshot.CanReconcileRemote
+                            && localFiles.SetEquals(finalSnapshot.Entries.Where(e => !e.IsDirectory).Select(e => e.RelativePath))
+                            && localDirectories.SetEquals(finalSnapshot.Entries.Where(e => e.IsDirectory).Select(e => e.RelativePath))) return;
                         auditRestartRequired = true;
-                        mappingProgress?.Report($"{mappingName} Â· local tree changed before cleanup; retry deferred");
-                        workProgress.Stage(SyncProgressStage.Waiting);WindowsSyncProgressReporter.Send(mappingProgress,workProgress.Snapshot());
-                        continue;
+                        mappingProgress?.Report($"{mappingName} · local tree changed before cleanup; retry deferred");
+                        throw new MirrorVerificationChangedException();
                     }
+                    await RequireSameSource(cancellationToken);
                     await using (var mutation = selection?.EnterMirrorMutation is { } enter ? await enter(cancellationToken) : null)
                     {
                         if (selection?.YieldToChanges?.Invoke() == true) throw new MirrorVerificationChangedException();
-                        await client.CancelMissingUploadsAsync(mappingRoot, prepared.SaturnToken, localFiles, cancellationToken, policy);
+                        // Exact mirror excludes these paths from the authoritative
+                        // target too. Retire their old resumable uploads before Trash
+                        // cleanup, so a late commit cannot resurrect an excluded copy.
+                        await client.CancelMissingUploadsAsync(mappingRoot, prepared.SaturnToken, localFiles, cancellationToken, exactMirror ? null : policy);
                     }
-                    await client.MirrorAsync(mappingRoot, prepared.SaturnToken, localFiles, localDirectories, protectMassDeletion: true, cancellationToken: cancellationToken, policy: policy,
-                        yieldToChanges: selection?.YieldToChanges, enterMutation: selection?.EnterMirrorMutation);
+                    var managedRemovals = exactMirror ? null : missing.Where(record => record.RemoteEtag is not null)
+                        .GroupBy(record => WebDavSyncClient.CanonicalPathKey(record.RelativePath), StringComparer.Ordinal)
+                        .Where(group => group.Count() == 1)
+                        .ToDictionary(group => group.Key, group => group.Single().RemoteEtag!, StringComparer.Ordinal);
+                    await client.MirrorAsync(mappingRoot, prepared.SaturnToken, localFiles, localDirectories, cancellationToken: cancellationToken, policy: policy,
+                        yieldToChanges: selection?.YieldToChanges, enterMutation: selection?.EnterMirrorMutation,
+                        managedRemovals: managedRemovals, verifyExactSource: exactMirror ? RequireSameSource : null);
                     foreach (var record in missing)
                         await state.UpsertSyncFileAsync(record with { State = "removed", UpdatedAt = DateTimeOffset.UtcNow, Error = null }, cancellationToken);
                     if (failures == failuresBeforeMapping && deferred == deferredBeforeMapping)
