@@ -1,0 +1,63 @@
+{
+  "schema": "exocortex.hyperion.exact-assets.v1",
+  "draftId": 478608592,
+  "source": "3b29fd6ba3cbd26f01fa26f64b7f17f36859e430",
+  "releaseTag": "hyperion-v0.3.8",
+  "draftTag": "qualification/hyperion-038-3b29fd6-native",
+  "assets": [
+    {
+      "id": 866509444,
+      "name": "hyperion-windows-0.3.8-win-x64.zip",
+      "sha256": "e00aed8be3365cad5040809b298eef6019aaaf73e7bed69d5d3d2b77670f7685",
+      "size": 83900887
+    },
+    {
+      "id": 866510001,
+      "name": "hyperion-windows-0.3.8-win-x64.zip.sha256",
+      "sha256": "53d5559982583ad02e0653b00f7918ed987c2be4b69082478b87469b112599e0",
+      "size": 102
+    },
+    {
+      "id": 866510057,
+      "name": "hyperion-windows-0.3.8-win-x64.msi",
+      "sha256": "22e0565887c3f0e05f837d6747432e4323c7f23542161eac754fc179e9a44847",
+      "size": 66256896
+    },
+    {
+      "id": 866510504,
+      "name": "hyperion-windows-0.3.8-win-x64.msi.sha256",
+      "sha256": "dcb0645694aa7ea069fe427b298ccdea3e558fc79e8398d202137fb8738e3970",
+      "size": 102
+    },
+    {
+      "id": 866510546,
+      "name": "hyperion-windows-payload.json",
+      "sha256": "d510076c0ce55dba17b06ccf0c0efd71414d2b899c3e3d3b2d681b0418c810bc",
+      "size": 1541
+    },
+    {
+      "id": 866510597,
+      "name": "hyperion-windows-package-evidence.json",
+      "sha256": "52f8ba926d382bbf2fa8b83c41df729d0a04588514b263ba97208cf56f252734",
+      "size": 1649
+    },
+    {
+      "id": 866510649,
+      "name": "hyperion-windows-bundle.json",
+      "sha256": "1d3034050f517e4a40b07e33ccedf7999d11cbd238e2868ba55f8cf42e655163",
+      "size": 1779
+    },
+    {
+      "id": 866510749,
+      "name": "hyperion-windows-release.json",
+      "sha256": "68d34aeb469af4642309383049bb9c8961d6751d277d88a34c361aba7a5682cb",
+      "size": 449
+    },
+    {
+      "id": 866510787,
+      "name": "hyperion.pem",
+      "sha256": "2b8ce9f326e98158883c95aa57cc898c6ad1fe6ffd4125d0a471471881ea3b2a",
+      "size": 625
+    }
+  ]
+}
