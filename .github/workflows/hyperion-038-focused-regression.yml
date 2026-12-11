@@ -1,0 +1,36 @@
+name: Hyperion 0.3.8 focused native and writer regression
+on:
+  push:
+    branches: ["codex/hyperion038-regressions-3b29fd6"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: global.json
+      - name: Prepare only the owned private NTFS volume
+        shell: pwsh
+        run: ./scripts/hyperion038-regression-volume.ps1 Start
+      - name: Prove retained queue and unchanged writer limit on the actual journal
+        shell: pwsh
+        run: |
+          dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --filter 'Qualification=ReadOnlyExternalHardlinks|FullyQualifiedName~UnknownOutsideHardlinkRequiresWholeCurrentMembershipAndRetainsHistory' --logger 'trx;LogFileName=focused038.trx' --results-directory artifacts/focused038
+          if ($LASTEXITCODE -ne 0) { throw 'Focused native/writer regression failed.' }
+      - name: Detach only the owned native volume
+        if: always()
+        shell: pwsh
+        run: ./scripts/hyperion038-regression-volume.ps1 Stop
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hyperion-038-focused-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/focused038/*.trx
+            ${{ runner.temp }}/package3-native-volume/*.json
+          if-no-files-found: error
+          retention-days: 14
