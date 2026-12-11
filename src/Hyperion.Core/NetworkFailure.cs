@@ -3,7 +3,7 @@ using System.Net.Http;
 
 namespace Hyperion.Core;
 
-public static class NetworkFailure
+public static partial class NetworkFailure
 {
     public static TimeSpan? RetryAfter(HttpResponseMessage response)
     {
@@ -15,6 +15,7 @@ public static class NetworkFailure
     {
         if (response.IsSuccessStatusCode) return;
         var failure = new GuardedCycleRemoteException(response.StatusCode, "http_" + (int)response.StatusCode) { RetryAfter = RetryAfter(response) };
+        AtRequest(failure, response.RequestMessage);
         // Consume only a bounded diagnostic body. A broken error body cannot
         // erase the status/Retry-After already received from the route.
         try
@@ -32,11 +33,13 @@ public static class NetworkFailure
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.ProxyAuthenticationRequired
             or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500)
             return EnsureSuccessAsync(response, ct);
-        response.EnsureSuccessStatusCode();
+        try { response.EnsureSuccessStatusCode(); }
+        catch (Exception error) { AtRequest(error, response.RequestMessage); throw; }
         return Task.CompletedTask;
     }
     public static string? State(Exception error)
     {
+        if (error is NetworkUnavailableException { Failure: { } prior }) return prior.State;
         if (error is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError }
             || error is IOException { InnerException: System.Net.Sockets.SocketException }) return "Waiting for network";
         var status = error is GuardedCycleRemoteException guarded ? guarded.Status : (error as HttpRequestException)?.StatusCode;

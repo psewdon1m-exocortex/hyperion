@@ -547,7 +547,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) when (_syncCancellation.IsCancellationRequested) { EndProgress(SyncProgressStage.Cancelled);FooterStatus.Text = "Synchronization cancelled"; }
         catch (Exception error) when (NetworkFailure.State(error) is { } state)
-        { EndProgress(SyncProgressStage.Waiting);FooterStatus.Text = _ownedSyncService?.NetworkState is { } current && current != "Online" ? current : state; }
+        { EndProgress(SyncProgressStage.Waiting);FooterStatus.Text = (_ownedSyncService?.NetworkDiagnostic ?? NetworkFailure.Describe(error)).Display; }
         catch (Exception error)
         {
             EndProgress(SyncProgressStage.Failed);
