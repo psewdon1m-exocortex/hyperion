@@ -9,6 +9,16 @@ internal sealed record ReadOnlyExternalClaims(string Root, string Coherence, str
 
 public sealed partial class HyperionStateStore
 {
+    internal async Task<(long Captured,long Qualified,long Pending)> ReadOnlyReaderProgress(string root,string owner,string id,CancellationToken ct)
+    {
+        await using var c=await OpenCoherenceAsync(ct);using var t=c.BeginTransaction(deferred:true);
+        var source=await ReadLocalStateAsync(c,t,root,owner,ct);
+        var row=await RequireCoherenceAsync(c,t,root,owner,id,false,ct);
+        var cut=await ReaderExternalCut(c,t,root,source,row.State,ct);
+        using var q=SyncCommand(c,t,"SELECT COUNT(*) FROM local_coherence_unresolved WHERE coherence_id=$id AND usn>=$cut");
+        q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$cut",cut);
+        return(source.Cursor.NextReadUsn,cut,Convert.ToInt64(await q.ExecuteScalarAsync(ct)));
+    }
     private const string ReaderExternalTable = "incremental_reader_external_cut";
     private const string ReaderExternalDdl = "CREATE TABLE incremental_reader_external_cut(singleton INTEGER PRIMARY KEY CHECK(singleton=1),root_key TEXT NOT NULL,coherence TEXT NOT NULL,journal TEXT NOT NULL,revision INTEGER NOT NULL,gap INTEGER NOT NULL,cut_usn INTEGER NOT NULL,audited_through INTEGER NOT NULL DEFAULT 0,witness TEXT NOT NULL,retired_observations INTEGER NOT NULL DEFAULT 0)";
 
@@ -99,15 +109,16 @@ public sealed partial class HyperionStateStore
     }
 
     internal async Task<ReadOnlyExternalClaims?> ReadOnlyExternalClaims(string root, string owner, string id,
-        long maximumCut, CancellationToken ct)
+        long maximumCut, CancellationToken ct,int maximumFiles=128)
     {
         await using var c = await OpenCoherenceAsync(ct); using var t = c.BeginTransaction(deferred: true);
-        return await ReadOnlyExternalClaims(c, t, root, owner, id, maximumCut, ct);
+        return await ReadOnlyExternalClaims(c, t, root, owner, id, maximumCut, ct,maximumFiles);
     }
 
     private async Task<ReadOnlyExternalClaims?> ReadOnlyExternalClaims(SqliteConnection c, SqliteTransaction t,
-        string root, string owner, string id, long maximumCut, CancellationToken ct)
+        string root, string owner, string id, long maximumCut, CancellationToken ct,int maximumFiles=128)
     {
+        if(maximumFiles is <1 or >128)throw new ArgumentOutOfRangeException(nameof(maximumFiles));
         var source = await ReadLocalStateAsync(c, t, root, owner, ct);
         await RequirePureReadOnlyHintConsumer(c, t, source, ct);
         var row = await RequireCoherenceAsync(c, t, root, owner, id, false, ct);
@@ -144,7 +155,7 @@ public sealed partial class HyperionStateStore
                 // can create an inside alias while its USN still names outside.
                 if (node is not null || parent is not null) return null;
                 var key = (record.MajorVersion, record.FileIdHex);
-                if (!files.ContainsKey(key) && files.Count == 128) { cut = item.Usn; break; }
+                if (!files.ContainsKey(key) && files.Count == maximumFiles) { cut = item.Usn; break; }
                 files[key] = new(record.MajorVersion, record.FileIdHex, record.Usn);
             }
             else if ((node is not null || parent is not null)
@@ -195,10 +206,12 @@ public sealed partial class HyperionStateStore
 
 public sealed partial class LocalSourceJournalSession
 {
+    internal Task<(long Captured,long Qualified,long Pending)> ReadOnlyReaderProgressAsync(string id,CancellationToken ct)
+        =>SerialAsync(()=>_store.ReadOnlyReaderProgress(_root,_owner,id,ct),ct);
     internal Task<bool> IsReadOnlyCoherenceQualifiedAsync(string id, CancellationToken ct)
         => SerialAsync(() => _store.IsReadOnlyCoherenceQualified(_root, _owner, id, ct), ct);
-    internal Task<ReadOnlyExternalClaims?> ReadOnlyExternalClaimsAsync(string id, long maximumCut, CancellationToken ct)
-        => SerialAsync(() => _store.ReadOnlyExternalClaims(_root, _owner, id, maximumCut, ct), ct);
+    internal Task<ReadOnlyExternalClaims?> ReadOnlyExternalClaimsAsync(string id, long maximumCut, CancellationToken ct,int maximumFiles=128)
+        => SerialAsync(() => _store.ReadOnlyExternalClaims(_root, _owner, id, maximumCut, ct,maximumFiles), ct);
     internal Task<bool> InstallReadOnlyExternalCutAsync(ReadOnlyExternalClaims claims, WindowsOutsideHardlinkProof? proof, CancellationToken ct)
         => SerialAsync(() => _store.InstallReadOnlyExternalCut(_root, _owner, claims, proof, _admission, ct), ct);
 }

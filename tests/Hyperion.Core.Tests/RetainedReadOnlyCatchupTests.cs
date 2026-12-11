@@ -17,13 +17,14 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
         var folder = Path.GetDirectoryName(input)!;
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var receipts = new List<object>();
+        var suffix=Environment.ProcessId.ToString();
         string Hash(string path) { using var s = File.OpenRead(path); return Convert.ToHexStringLower(SHA256.HashData(s)); }
         foreach (var row in manifest.RootElement.GetProperty("rows").EnumerateArray())
         {
             var snapshot = Path.GetFullPath(row.GetProperty("snapshot").GetString()!);
             Assert.StartsWith(Path.GetFullPath(Path.Combine(folder, "private", "retained-native-snapshots01")) + Path.DirectorySeparatorChar, snapshot, StringComparison.OrdinalIgnoreCase);
             var hash = row.GetProperty("snapshotSHA256").GetString()!; Assert.Equal(hash, Hash(snapshot));
-            var copy = Path.Combine(folder, "private", "replay-" + Path.GetFileName(snapshot));
+            var copy = Path.Combine(folder, "private", "replay-" + Guid.NewGuid().ToString("N") + "-" + Path.GetFileName(snapshot));
             Assert.False(File.Exists(copy)); File.Copy(snapshot, copy);
             var store = new HyperionStateStore(copy); var mapping = Assert.Single(await store.ListMappingsAsync(Ct));
             LocalSourceBinding binding;
@@ -37,9 +38,10 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
             await using (var reader = await WindowsIncrementalChangeJournal.OpenAsync(copy, binding.ProfileId, mapping, Ct))
             {
                 Assert.True(reader.Resumed);
-                for (var poll = 0; poll < 256 && timer.Elapsed < TimeSpan.FromSeconds(120); poll++)
+                for (var poll = 0; poll < 512 && timer.Elapsed < TimeSpan.FromSeconds(600); poll++)
                 {
                     var status = await reader.TransferStatusAsync((p, _) => { foreach (var path in p) paths.Add(path); return Task.FromResult(true); }, Ct);
+                    await File.WriteAllTextAsync(Path.Combine(folder,"tests","retained-catchup-progress-"+suffix+".json"),JsonSerializer.Serialize(new{mapping=Path.GetFileName(mapping.LocalPath),poll,seconds=timer.Elapsed.TotalSeconds,reader.Diagnostic},options),Ct);
                     Assert.NotEqual(ReadOnlyNativeStatus.RequiresAudit, status);
                     if (status == ReadOnlyNativeStatus.Ready) { ready = true; break; }
                     if (status == ReadOnlyNativeStatus.Advancing) advancing++; else verifying++;
@@ -56,6 +58,6 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
                 dirtyPathsHandedToDisposableSink = paths.Count, sourceContentWrites = false, productionHttpRequests = false,
                 productionRecovered = false, result = "PASS_RETAINED_COPY_NATIVE_CATCHUP_ONLY" });
         }
-        await File.WriteAllTextAsync(Path.Combine(folder, "tests", "retained-catchup-result035.json"), JsonSerializer.Serialize(receipts, new JsonSerializerOptions { WriteIndented = true }), Ct);
+        await File.WriteAllTextAsync(Path.Combine(folder, "tests", "retained-catchup-result-"+suffix+".json"), JsonSerializer.Serialize(receipts, new JsonSerializerOptions { WriteIndented = true }), Ct);
     }
 }

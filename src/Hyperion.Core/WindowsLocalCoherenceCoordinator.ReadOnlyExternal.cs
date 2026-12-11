@@ -4,6 +4,9 @@ internal enum ReadOnlyNativeStatus { Ready, Verifying, RequiresAudit, Advancing 
 
 public sealed partial class WindowsLocalCoherenceCoordinator
 {
+    internal string NativeProofPhase { get; private set; } = "ObserveJournal";
+    internal string? NativeProofReason { get; private set; }
+    internal int? NativeProofWin32Error { get; private set; }
     internal async Task<ReadOnlyNativeStatus> QualifyReadOnlyExternalAsync(LocalSourceJournalSession session,
         string coherence, CancellationToken ct)
     {
@@ -11,36 +14,34 @@ public sealed partial class WindowsLocalCoherenceCoordinator
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            NativeProofPhase="ReadRetainedClaims";NativeProofReason=null;NativeProofWin32Error=null;
             await RequireNativeRootBinding(session, ct);
             if (await session.IsReadOnlyCoherenceQualifiedAsync(coherence, ct)) return ReadOnlyNativeStatus.Ready;
             // Each poll has bounded witness and transaction sizes. A busy
             // unrelated writer may defer this proof without replacing the
             // subscription. Folder events and periodic byte audits stay live.
             var progressed = false;
+            var maximumFiles=128;
             for (var prefix = 0; prefix < 8; prefix++)
             {
                 ct.ThrowIfCancellationRequested();
                 var installed = false;
-                for (var attempt = 0; attempt < 3; attempt++)
+                for (var attempt = 0; attempt < 8; attempt++)
                 {
-                    var claims = await session.ReadOnlyExternalClaimsAsync(coherence, long.MaxValue, ct);
-                    if (claims is null) return ReadOnlyNativeStatus.RequiresAudit;
+                    var claims = await session.ReadOnlyExternalClaimsAsync(coherence, long.MaxValue, ct,maximumFiles);
+                    if (claims is null) { NativeProofReason="MembershipRequiresAudit";return ReadOnlyNativeStatus.RequiresAudit; }
                     try
                     {
-                        using var proof = claims.Files.Count == 0 ? null : WindowsOutsideHardlinkProof.Open(RootProof, claims.Files, ct);
+                        NativeProofPhase="OpenCurrentMembership";
+                        using var proof = claims.Files.Count == 0 ? null : WindowsOutsideHardlinkProof.OpenReadOnlyHints(RootProof, claims.Files, ct);
                         if (proof is not null)
                         {
                             if (ExternalHardlinkProofOpened is not null) await ExternalHardlinkProofOpened(ct);
-                            await CaptureThrough(session, await _journal.QueryAsync(ct), ct);
-                            while (true)
-                            {
-                                var state = await session.ReadCoherenceAsync(coherence, ct);
-                                var source = await session.ReadStateAsync(ct);
-                                if (state.AppliedUsn >= source.Cursor.NextReadUsn) break;
-                                var applied = await session.ApplyNextCoherenceAsync(coherence, state.AppliedUsn, ct);
-                                if (applied.AppliedUsn <= state.AppliedUsn)
-                                    throw new LocalSourceGapException("CoherenceNoProgress", "Read-only native witness cannot skip retained evidence.");
-                            }
+                            await ValidateObservedBoundary(session, await session.ReadStateAsync(ct), await _journal.QueryAsync(ct), ct);
+                            // Qualify the already observed finite boundary.
+                            // Current link count/USN/alias guards are validated
+                            // again inside installation. Later OS events remain
+                            // unread for the next capture, never acknowledged.
                         }
                         else
                         {
@@ -56,19 +57,34 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                         await using var root = await _source.OpenDirectoryAsync(new("reader-external-proof",
                             RootProof.Handle.FileId128, "", RootProof.Handle.CreationTime, "native"), ct);
                         await root.ValidateUnchangedAsync(ct);
+                        NativeProofPhase="InstallQualifiedPrefix";
                         if (await session.InstallReadOnlyExternalCutAsync(claims, proof, ct))
                         {
                             if (await session.IsReadOnlyCoherenceQualifiedAsync(coherence, ct)) return ReadOnlyNativeStatus.Ready;
                             progressed = installed = true;
+                            NativeProofReason=null;NativeProofWin32Error=null;
                             break;
                         }
+                        NativeProofReason="WitnessChanged";
                     }
-                    catch (IOException error) when (WindowsOutsideHardlinkProof.IsInsideMembership(error)) { return ReadOnlyNativeStatus.RequiresAudit; }
-                    catch (WindowsOutsideHardlinkProof.CapacityException) { return ReadOnlyNativeStatus.RequiresAudit; }
-                    catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 5)
-                    { return ReadOnlyNativeStatus.RequiresAudit; }
-                    catch (IOException) { /* Keep the exact UNKNOWN; retry the current witness. */ }
-                    catch (System.ComponentModel.Win32Exception) { /* No native absence claim. */ }
+                    catch (LocalSourceGapException) { throw; }
+                    catch (IOException error) when (WindowsOutsideHardlinkProof.IsInsideMembership(error))
+                    { NativeProofReason="InsideHardlinkMembership";return ReadOnlyNativeStatus.RequiresAudit; }
+                    catch (WindowsOutsideHardlinkProof.CapacityException)
+                    {
+                        NativeProofReason="NativeWitnessCapacity";
+                        // Shrink this ordered, digest-checked prefix instead of
+                        // resetting a valid subscription because foreign files
+                        // happen to have many aliases. The 4096-alias total is
+                        // unchanged and one file is bounded by NTFS's 1024 links.
+                        if(claims.Files.Count>1){maximumFiles=Math.Max(1,claims.Files.Count/2);continue;}
+                        return ReadOnlyNativeStatus.RequiresAudit;
+                    }
+                    catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode is 5 or 50)
+                    { NativeProofReason="NativeMembershipUnavailable";NativeProofWin32Error=error.NativeErrorCode;return ReadOnlyNativeStatus.RequiresAudit; }
+                    catch (IOException error) { NativeProofReason=WindowsOutsideHardlinkProof.FailureCode(error); /* Keep the exact UNKNOWN. */ }
+                    catch (System.ComponentModel.Win32Exception error)
+                    { NativeProofReason="NativeMembershipUnavailable";NativeProofWin32Error=error.NativeErrorCode; }
                 }
                 if (!installed) return progressed ? ReadOnlyNativeStatus.Advancing : ReadOnlyNativeStatus.Verifying;
             }

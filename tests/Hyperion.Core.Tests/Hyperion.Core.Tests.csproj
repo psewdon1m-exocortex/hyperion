@@ -28,6 +28,7 @@
     <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Metadata.cs" Link="Windows/WindowsSyncService.Metadata.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsSyncSelection.cs" Link="Windows/WindowsSyncSelection.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsIncrementalSyncScheduler.cs" Link="Windows/WindowsIncrementalSyncScheduler.cs" />
+    <Compile Include="../../src/Hyperion.Windows/NativeTrackingMonitor.cs" Link="Windows/NativeTrackingMonitor.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Incremental.cs" Link="Windows/WindowsSyncService.Incremental.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsSyncService.Admission.cs" Link="Windows/WindowsSyncService.Admission.cs" />
     <Compile Include="../../src/Hyperion.Windows/WindowsSyncProgress.cs" Link="Windows/WindowsSyncProgress.cs" />
