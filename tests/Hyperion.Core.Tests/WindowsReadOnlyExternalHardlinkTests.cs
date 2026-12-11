@@ -18,7 +18,7 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
 
     private static void Link(string link, string existing)
     {
-        if (!CreateHardLinkW(link, existing, nint.Zero))
+        if (!CreateHardLinkW(WindowsNativePath.ForFile(link), WindowsNativePath.ForFile(existing), nint.Zero))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
     private static string Coherence(WindowsIncrementalChangeJournal reader)
