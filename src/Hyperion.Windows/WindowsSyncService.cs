@@ -34,6 +34,8 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         _recoveryConnection = (client, connection);
     }
     public string NetworkState => _network?.State ?? "Online";
+    public NetworkFailureInfo? NetworkDiagnostic => _network?.Failure;
+    public event Action<NetworkRecoveryNotice>? NetworkDiagnosticChanged;
     private NetworkRecoveryCoordinator Network
     {
         get
@@ -41,10 +43,17 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             if (_network is null)
             {
                 _network = new NetworkRecoveryCoordinator(ProbeNetworkAsync);
+                _network.DiagnosticChanged += PublishNetworkDiagnostic;
                 _network.WorkAvailable += () => MappingWorkAvailable?.Invoke("");
             }
             return _network;
         }
+    }
+    private void PublishNetworkDiagnostic(NetworkRecoveryNotice notice)
+    {
+        foreach (var handler in NetworkDiagnosticChanged?.GetInvocationList() ?? [])
+            try { ((Action<NetworkRecoveryNotice>)handler)(notice); }
+            catch (Exception) { System.Diagnostics.Debug.WriteLine("Network diagnostic subscriber failed."); }
     }
     public void NotifyNetworkChanged() { if (_recoveryConnection is not null) Network.Invalidate(); }
     private async Task ProbeNetworkAsync(CancellationToken ct)
@@ -63,8 +72,9 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             }
             if (_recoveryConnection is not { } connection) throw new NetworkUnavailableException();
             if (connection.Connection.SaturnToken.Trim().Length != 43)
-                throw new NetworkUnavailableException("Complete enrollment before automatic network recovery.");
-            if (_recoveryEndpoint is { } endpoint) await SendHeartbeatAsync(endpoint.Origin, endpoint.Token, ct);
+                throw new NetworkUnavailableException("Complete enrollment before automatic network recovery.",
+                    new("ENROLLMENT_REQUIRED", "Enrollment required", "Complete device enrollment before recovery", NetworkOperation.SaturnHeartbeat, nameof(NetworkUnavailableException)));
+            if (_recoveryEndpoint is { } endpoint) await NetworkFailure.During(NetworkOperation.SaturnHeartbeat, () => SendHeartbeatAsync(endpoint.Origin, endpoint.Token, ct));
             else await PrepareAsync(connection.Client, connection.Connection, ct);
         }
         finally { _syncGate.Release(); }
@@ -109,7 +119,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             return new WindowsConnectionResult(prepared.Palette, connected);
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested && NetworkFailure.State(error) is { } state)
-        { Network.Invalidate(state, (error as GuardedCycleRemoteException)?.RetryAfter); throw; }
+        { Network.Invalidate(error, (error as GuardedCycleRemoteException)?.RetryAfter); throw; }
         finally { _syncGate.Release(); }
     }
 
@@ -472,8 +482,8 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         }
         catch (Exception error) when (!userCancellation.IsCancellationRequested && error is not NetworkUnavailableException && NetworkFailure.State(error) is { } state)
         {
-            Network.Invalidate(state, (error as GuardedCycleRemoteException)?.RetryAfter);
-            if (error is OperationCanceledException) throw new NetworkUnavailableException(state);
+            Network.Invalidate(error, (error as GuardedCycleRemoteException)?.RetryAfter);
+            if (error is OperationCanceledException) throw new NetworkUnavailableException(state, NetworkDiagnostic);
             throw;
         }
         finally
@@ -540,7 +550,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     var next = existing.Diagnostics.Schedule?.NextAttemptUnixMilliseconds;
                     var delay = next is { } due && due != long.MaxValue ? TimeSpan.FromMilliseconds(Math.Max(0, due - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())) : (TimeSpan?)null;
                     Network.Invalidate(cycle.Result.RetryState == "AUTH_REQUIRED" ? "Server/proxy authorization required" : "Waiting for network", delay);
-                    throw new NetworkUnavailableException(NetworkState);
+                    throw new NetworkUnavailableException(NetworkState, NetworkDiagnostic);
                 }
                 var wait=cycle.Result.RetryState switch{"AUTH_REQUIRED"=>"Access needs attention; resume after restoring access","SOURCE_BUSY"=>"Waiting for source","WAIT_CONNECTIVITY"=>"Waiting for connection","DEGRADED"=>"Retrying less often","RETRY_WAIT"=>"Retry scheduled",_=>null};
                 mappingProgress?.Report($"{Path.GetFileName(mapping.LocalPath)} Â· "+(wait??(cycle.Result.Conflicts>0?$"Needs attention Â· {cycle.Result.Conflicts} conflicts":cycle.Result.Deferred>0?$"Waiting for source Â· {cycle.Result.Deferred} deferred":cycle.Result.PendingEntries>0?$"Pending Â· {cycle.Result.PendingEntries} objects":"No work at the applied event boundary")));
@@ -573,43 +583,51 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
 
     private async Task<PreparedConnection> PrepareAsync(string clientInstanceId, WindowsConnection connection, CancellationToken cancellationToken)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(SyncHttpPolicy.ControlTimeout);
-        cancellationToken = deadline.Token;
-        var register = new KernelRegisterClient(_http, Path.Combine(profile.StateDirectory, "register-lkg.json"));
-        string[] keys = ["services.saturn.sni", "services.saturn.port", "services.saturn.paths.sync", "services.saturn.paths.sync_preferences"];
-        var snapshot = connection.KernelCredentialKind is WindowsKernelCredentialKind.LegacyNeptuneOutdoorToken or WindowsKernelCredentialKind.HyperionOutdoorToken
-            ? await register.ResolveOutdoorAsync(connection.KernelOrigin, connection.KernelToken, keys, cancellationToken, allowCachedMetadata: connection.SaturnToken.Trim().Length == 43)
-            : await register.GetSnapshotAsync(connection.KernelOrigin, connection.KernelToken, cancellationToken, keys, allowCachedMetadata: connection.SaturnToken.Trim().Length == 43);
-        using (snapshot)
+        var operation = NetworkOperation.KernelDiscovery;
+        try
         {
-            var values = snapshot.RootElement.GetProperty("values");
-            var saturnOrigin = RegisterValues.HttpsOrigin(values, "saturn");
-            var syncPath = RegisterValues.RequiredString(values, "services.saturn.paths.sync");
-            string preferencesPath;
-            try { preferencesPath = RegisterValues.RequiredString(values, "services.saturn.paths.sync_preferences"); }
-            catch (InvalidDataException) { preferencesPath = "/api/v1/sync/preferences"; }
-            var client = new WebDavSyncClient(_http);
-            var syncRoot = new Uri(saturnOrigin, syncPath.TrimEnd('/') + "/");
-            var saturnToken = connection.SaturnToken.Trim();
-            if (saturnToken.Length == 32)
-                saturnToken = await RedeemSetupCodeAsync(saturnOrigin, saturnToken, cancellationToken);
-            if (saturnToken.Length != 43)
-                throw new InvalidDataException("Saturn setup code or stored device credential is invalid.");
-            _recoveryConnection = (clientInstanceId, connection with { SaturnToken = saturnToken });
-            _recoveryEndpoint = (saturnOrigin, saturnToken);
-            var assignment = await SendHeartbeatAsync(saturnOrigin, saturnToken, cancellationToken);
-            var remoteFolder = assignment.SyncFolderName!;
-            var namespaceRoot = new Uri(syncRoot, Uri.EscapeDataString(remoteFolder) + "/");
-            var palette = SaturnPalette.Default;
-            try { palette = await client.ReadPaletteAsync(new Uri(saturnOrigin, preferencesPath), saturnToken, cancellationToken); }
-            catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound)
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(SyncHttpPolicy.ControlTimeout);
+            cancellationToken = deadline.Token;
+            var register = new KernelRegisterClient(_http, Path.Combine(profile.StateDirectory, "register-lkg.json"));
+            string[] keys = ["services.saturn.sni", "services.saturn.port", "services.saturn.paths.sync", "services.saturn.paths.sync_preferences"];
+            var snapshot = await NetworkFailure.During(NetworkOperation.KernelDiscovery, async () => connection.KernelCredentialKind is WindowsKernelCredentialKind.LegacyNeptuneOutdoorToken or WindowsKernelCredentialKind.HyperionOutdoorToken
+                ? await register.ResolveOutdoorAsync(connection.KernelOrigin, connection.KernelToken, keys, cancellationToken, allowCachedMetadata: connection.SaturnToken.Trim().Length == 43)
+                : await register.GetSnapshotAsync(connection.KernelOrigin, connection.KernelToken, cancellationToken, keys, allowCachedMetadata: connection.SaturnToken.Trim().Length == 43));
+            using (snapshot)
             {
-                // Older Saturn deployments have no preferences endpoint. The next
-                // successful connection after Saturn is upgraded replaces this fallback.
+                var values = snapshot.RootElement.GetProperty("values");
+                var saturnOrigin = RegisterValues.HttpsOrigin(values, "saturn");
+                var syncPath = RegisterValues.RequiredString(values, "services.saturn.paths.sync");
+                string preferencesPath;
+                try { preferencesPath = RegisterValues.RequiredString(values, "services.saturn.paths.sync_preferences"); }
+                catch (InvalidDataException) { preferencesPath = "/api/v1/sync/preferences"; }
+                var client = new WebDavSyncClient(_http);
+                var syncRoot = new Uri(saturnOrigin, syncPath.TrimEnd('/') + "/");
+                var saturnToken = connection.SaturnToken.Trim();
+                operation = NetworkOperation.SaturnEnrollment;
+                if (saturnToken.Length == 32)
+                    saturnToken = await RedeemSetupCodeAsync(saturnOrigin, saturnToken, cancellationToken);
+                if (saturnToken.Length != 43)
+                    throw new InvalidDataException("Saturn setup code or stored device credential is invalid.");
+                _recoveryConnection = (clientInstanceId, connection with { SaturnToken = saturnToken });
+                _recoveryEndpoint = (saturnOrigin, saturnToken);
+                operation = NetworkOperation.SaturnHeartbeat;
+                var assignment = await NetworkFailure.During(NetworkOperation.SaturnHeartbeat, () => SendHeartbeatAsync(saturnOrigin, saturnToken, cancellationToken));
+                var remoteFolder = assignment.SyncFolderName!;
+                var namespaceRoot = new Uri(syncRoot, Uri.EscapeDataString(remoteFolder) + "/");
+                var palette = SaturnPalette.Default;
+                operation = NetworkOperation.SaturnPreferences;
+                try { palette = await NetworkFailure.During(NetworkOperation.SaturnPreferences, () => client.ReadPaletteAsync(new Uri(saturnOrigin, preferencesPath), saturnToken, cancellationToken)); }
+                catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    // Older Saturn deployments have no preferences endpoint. The next
+                    // successful connection after Saturn is upgraded replaces this fallback.
+                }
+                return new PreparedConnection(namespaceRoot, palette, saturnToken, remoteFolder, saturnOrigin, assignment.Id!, assignment.SyncRootId!);
             }
-            return new PreparedConnection(namespaceRoot, palette, saturnToken, remoteFolder, saturnOrigin, assignment.Id!, assignment.SyncRootId!);
         }
+        catch (Exception error) { NetworkFailure.At(error, operation); throw; }
     }
 
     private async Task<string> RedeemSetupCodeAsync(Uri saturnOrigin, string code, CancellationToken cancellationToken)

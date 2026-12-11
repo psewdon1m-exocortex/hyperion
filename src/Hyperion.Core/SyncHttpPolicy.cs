@@ -52,6 +52,7 @@ public static class SyncHttpPolicy
         catch (Exception error)
         {
             var translated = scope.Translate(error);
+            NetworkFailure.AtRequest(translated, request);
             response?.Dispose(); scope.Dispose();
             if (!ReferenceEquals(error, translated)) throw translated;
             throw;

@@ -23,7 +23,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     internal Mirror? Current => _progress?.MappingId is { } id ? State.Mirrors.SingleOrDefault(mirror => mirror.Id == id) : null;
     internal string Headline => _stopping ? "Stopping synchronization…" : Active ? Display.Title : ProtectedModePaused ? "Protected synchronization paused" : Status switch
     {
-        Outcome.Completed => "Changes processed", Outcome.Stopped => "Sync stopped", Outcome.Waiting => "Waiting to retry",
+        Outcome.Completed => "Changes processed", Outcome.Stopped => "Sync stopped", Outcome.Waiting => Service.NetworkState == "Recovering operations" ? "Recovering operations" : Service.NetworkDiagnostic?.Title ?? "Waiting to retry",
         Outcome.Failed => "Needs attention", _ => "Ready to sync"
     };
     internal event Action<bool>? Changed;
@@ -44,7 +44,9 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     private WindowsSyncProgress? _progress;
     private CancellationTokenSource? _runStop;
     private Task? _runTask;
-    private long _epoch;
+    private long _epoch, _networkSequence;
+    private string? _networkLogKey;
+    private DateTimeOffset _networkLoggedAt;
     private bool _running, _pending, _force, _stopping, _admissionHold, _disposed;
 
     private DesktopSyncController(WindowsProfileContext profile, WindowsSyncService service)
@@ -80,6 +82,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             }
             await controller.ReloadMappingsAsync();
             controller.Service.MappingWorkAvailable += controller.OnWork;
+            controller.Service.NetworkDiagnosticChanged += controller.OnNetworkDiagnostic;
             NetworkChange.NetworkAddressChanged += controller.NetworkChanged;
             NetworkChange.NetworkAvailabilityChanged += controller.AvailabilityChanged;
             SystemEvents.PowerModeChanged += controller.PowerChanged;
@@ -99,6 +102,27 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         try { Changed?.Invoke(rebuild); }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine("Desktop observer failed: " + error.GetType().Name); }
     }
+    private void OnNetworkDiagnostic(NetworkRecoveryNotice notice) => _dispatch(() =>
+    {
+        if (_disposed || notice.Sequence <= _networkSequence) return;
+        _networkSequence = notice.Sequence;
+        var recovered = notice.Stage is NetworkRecoveryStage.ProbeSucceeded or NetworkRecoveryStage.Recovered;
+        if (!recovered) { Notice = Sanitize(notice.Failure.Display); Status = Outcome.Waiting; }
+        else if (Status == Outcome.Waiting) Notice = null;
+        var key = notice.Stage + "|" + notice.Failure.Display;
+        if (key != _networkLogKey || DateTimeOffset.UtcNow - _networkLoggedAt >= TimeSpan.FromMinutes(5))
+        {
+            _networkLogKey = key; _networkLoggedAt = DateTimeOffset.UtcNow;
+            AppendActivity(notice.Stage switch
+            {
+                NetworkRecoveryStage.ProbeFailed => "Recovery probe failed",
+                NetworkRecoveryStage.ProbeSucceeded => "Connection probe succeeded",
+                NetworkRecoveryStage.Recovered => "Connection restored",
+                _ => "Connection waiting"
+            }, notice.Display, recovered ? LogLevel.Info : LogLevel.Warning);
+        }
+        Announce(false);
+    });
     private void OnWork(string mappingId) => _dispatch(() =>
     {
         if (_disposed || _stopping || !CanRun) return;
@@ -155,9 +179,9 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         {
             Status = Outcome.Stopped; State.AddLog("Sync stopped", "Confirmed results and unresolved original uploads were kept.");
         }
-        catch(Exception error) when(NetworkFailure.State(error) is { } state && state.StartsWith("Waiting for network",StringComparison.Ordinal))
+        catch(Exception error) when(NetworkFailure.State(error) is not null)
         {
-            Status=Outcome.Waiting;Notice=Sanitize(NetworkFailure.State(error)!);
+            Status=Outcome.Waiting;Notice=Sanitize((Service.NetworkDiagnostic ?? NetworkFailure.Describe(error)).Display);
             AppendActivity("Waiting to retry",Notice+" · pending work retained; retry follows service backoff.",LogLevel.Warning);
         }
         catch (Exception error) { RecordFailure(error); }
@@ -174,7 +198,8 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     }
     internal void RecordFailure(Exception error)
     {
-        Notice = Sanitize(error.Message); Status = Outcome.Failed;
+        Notice = Sanitize(error is System.Net.Http.HttpRequestException or System.Net.Http.HttpIOException || NetworkFailure.HasContext(error)
+            ? NetworkFailure.Describe(error).Display : error.Message); Status = Outcome.Failed;
         State.AddLog("Needs attention", Notice, level: LogLevel.Error); Announce();
     }
     private void AppendActivity(string action,string detail,LogLevel level)
@@ -409,7 +434,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
-        _disposed = true; Service.MappingWorkAvailable -= OnWork;
+        _disposed = true; Service.MappingWorkAvailable -= OnWork; Service.NetworkDiagnosticChanged -= OnNetworkDiagnostic;
         NetworkChange.NetworkAddressChanged -= NetworkChanged; NetworkChange.NetworkAvailabilityChanged -= AvailabilityChanged;
         SystemEvents.PowerModeChanged -= PowerChanged;
         await _lifetime.CancelAsync();

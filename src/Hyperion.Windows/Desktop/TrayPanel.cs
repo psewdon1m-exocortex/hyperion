@@ -35,7 +35,8 @@ internal sealed record TrayPresentation(string Title, string Detail, TrayTone To
         if (engine.ProtectedModePaused) return Status("Protected synchronization paused", "Enable Protected mode in Settings to resume; recovery data is kept", TrayTone.Warning);
         if (!state.Connected) return Status("Connection not configured", profile, TrayTone.Warning);
         if (engine.Status == Outcome.Failed) return Status("Needs attention", engine.Notice ?? profile, TrayTone.Error);
-        if (engine.Service.NetworkState != "Online") return Status(engine.Service.NetworkState, profile, TrayTone.Warning);
+        if (engine.Service.NetworkState != "Online") return Status(engine.Service.NetworkState == "Recovering operations" ? engine.Service.NetworkState : engine.Service.NetworkDiagnostic?.Title ?? engine.Service.NetworkState,
+            engine.Service.NetworkDiagnostic?.Display ?? profile, TrayTone.Warning);
         if (engine.Active)
         {
             var display = engine.Display;
