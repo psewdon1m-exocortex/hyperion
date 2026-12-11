@@ -31,17 +31,23 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
     private readonly List<SafeFileHandle> _parentHandles=[];
     private readonly SafeFileHandle _volume;
     private readonly LocalNamespaceRootProof _root;
+    private readonly uint _maximumAliasesPerFile;
     private bool _disposed;
-    private WindowsOutsideHardlinkProof(LocalNamespaceRootProof root)
+    private WindowsOutsideHardlinkProof(LocalNamespaceRootProof root,uint maximumAliasesPerFile)
     {
         _root=root;
+        _maximumAliasesPerFile=maximumAliasesPerFile;
         _volume=Native.CreateFileW(@"\\?\Volume{"+root.VolumeGuid+"}",0,7,nint.Zero,3,0,nint.Zero);
         if(_volume.IsInvalid)throw Failure("OpenVolume");
     }
     internal static WindowsOutsideHardlinkProof Open(LocalNamespaceRootProof root,IReadOnlyList<Claim> claims,CancellationToken ct)
+        =>OpenBounded(root,claims,256,ct);
+    internal static WindowsOutsideHardlinkProof OpenReadOnlyHints(LocalNamespaceRootProof root,IReadOnlyList<Claim> claims,CancellationToken ct)
+        =>OpenBounded(root,claims,1024,ct);
+    private static WindowsOutsideHardlinkProof OpenBounded(LocalNamespaceRootProof root,IReadOnlyList<Claim> claims,uint maximumAliasesPerFile,CancellationToken ct)
     {
         if(!OperatingSystem.IsWindows()||claims.Count is <1 or >128)throw new InvalidOperationException("Bounded native hardlink claims required.");
-        var proof=new WindowsOutsideHardlinkProof(root);
+        var proof=new WindowsOutsideHardlinkProof(root,maximumAliasesPerFile);
         try{foreach(var claim in claims){ct.ThrowIfCancellationRequested();proof.Add(claim,ct);}proof.Validate(ct);return proof;}
         catch{proof.Dispose();throw;}
     }
@@ -67,7 +73,7 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
                 _files.Add(new(claim,null,0,0,aliases));return;
             }
             var info=Identity(h,claim);var usn=ReadUsn(h,claim);
-            if(info.Links>1024)throw new CapacityException("Native hardlink alias budget requires full membership proof.");
+            if(info.Links>_maximumAliasesPerFile)throw new CapacityException("Native hardlink alias budget requires full membership proof.");
             if(usn<claim.LastEventUsn||info.Links<1)throw ProofError("EvidenceOlderThanRetainedEvent","Native hardlink evidence does not cover the retained event.");
             CheckAliasBudget((int)info.Links);
             // Resolve the complete parent-ID/name list on this held identity.

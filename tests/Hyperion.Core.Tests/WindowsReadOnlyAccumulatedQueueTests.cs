@@ -76,6 +76,11 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
         await using var reader=await f.Open();
         foreach(var p in files)Link(p+"-new",p);
         await File.WriteAllTextAsync(Path.Combine(f.Source,"one.md"),"real edit during high-alias traffic",Ct);
+        await Coordinator(reader).ObserveAndRetireReadOnlyChangesAsync(Session(reader),Coherence(reader),Ct);
+        var claims=await Session(reader).ReadOnlyExternalClaimsAsync(Coherence(reader),long.MaxValue,Ct);Assert.NotNull(claims);
+        // The expanded hint budget must not loosen the guarded writer's
+        // pre-existing full-current-membership requirement above256 aliases.
+        Assert.Throws<WindowsOutsideHardlinkProof.CapacityException>(()=>WindowsOutsideHardlinkProof.Open(Coordinator(reader).RootProof,claims.Files,Ct));
         var paths=new List<string>();Assert.Equal(ReadOnlyNativeStatus.Ready,await Drain(reader,paths));
         Assert.Contains("one.md",paths);Assert.True((await Session(reader).ReadStateAsync(Ct)).Cursor.Valid);
         Assert.Equal(1,(await Session(reader).ReadStateAsync(Ct)).Binding.SubscriptionGeneration);

@@ -33,7 +33,7 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                     try
                     {
                         NativeProofPhase="OpenCurrentMembership";
-                        using var proof = claims.Files.Count == 0 ? null : WindowsOutsideHardlinkProof.Open(RootProof, claims.Files, ct);
+                        using var proof = claims.Files.Count == 0 ? null : WindowsOutsideHardlinkProof.OpenReadOnlyHints(RootProof, claims.Files, ct);
                         if (proof is not null)
                         {
                             if (ExternalHardlinkProofOpened is not null) await ExternalHardlinkProofOpened(ct);

@@ -17,8 +17,10 @@ USN; an alias inside the watched root still refuses an outside witness. Shared
 parent guards are reused only while held, never as an unprotected path cache.
 
 One NTFS file may have up to 1024 names (the original plus 1023 additional hard
-links). A witness still holds at most 4096 aliases and 128 file claims. When
-several foreign files exceed its combined alias budget, the reader reduces the
+links). A witness still holds at most 4096 aliases and 128 file claims.
+The expanded per-file budget is an explicit read-only-hint policy; guarded
+writers retain their prior 256-alias limit and full-membership fallback.
+When several foreign files exceed its combined alias budget, the reader reduces the
 ordered qualification prefix instead of discarding a valid subscription. Each
 poll observes a finite witness boundary once; subsequent prefixes validate
 continuity and their live witnesses without repeatedly ingesting the reader's
