@@ -77,6 +77,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
     private ToggleButton? enableAction;
     private bool refreshingToggle;
     private TextBlock? overviewStatus;
+    private Border? overviewMark;
     private TextBlock? footerTitle, footerDetail;
     private ProgressBar? footerTrack;
     private bool closeReady, closing;
@@ -205,6 +206,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
             AutomationProperties.SetItemStatus(tab, selected ? "Selected" : "");
         }
         overviewStatus = null;
+        overviewMark = null;
         var scroll = viewport.VerticalOffset;
         viewport.Content = view switch
         {
@@ -519,6 +521,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
         }
         footerBand.Visibility = footerContent.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (overviewStatus is not null) overviewStatus.Text = OverviewHeadline();
+        if(overviewMark is not null)Paint(overviewMark,Border.BackgroundProperty,OverviewStatusTone());
         if (enableAction is not null)
         {
             refreshingToggle = true;
@@ -536,6 +539,7 @@ internal sealed partial class DesktopWindow : Window, IDisposable
 
     private bool CanSync => state.Enabled && state.Connected && !engine.ProtectedModePaused && state.Mirrors.Any(m => m.Enabled);
 
+    private string OverviewStatusTone()=>engine.Active?"Info":engine.Status==Outcome.Failed?"Danger":engine.NativeTrackingPending?"Warning":state.Enabled&&state.Connected?"Success":"Warning";
     private string OverviewHeadline() => engine.ProtectedModePaused || engine.Status != Outcome.Ready ? engine.Headline :
         !state.Connected ? "Connection not configured" : !state.Enabled ? "Sync disabled" :
         state.Mirrors.Any(m => m.Enabled && m.ConfirmedAt is null) ? "Folders ready to check" : "Ready to sync";

@@ -9,7 +9,6 @@ using Xunit;
 
 namespace Hyperion.Core.Tests;
 
-[Collection("Native fresh cycle")]
 public sealed partial class WindowsEnrollmentTests
 {
     [Theory,Trait("Lane","Live"),Trait("Qualification","ReadOnlyExternalHardlinks")]
