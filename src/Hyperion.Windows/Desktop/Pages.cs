@@ -65,9 +65,9 @@ internal sealed partial class DesktopWindow
         summary.Children.Add(MeasureRow("Total size", Amount(state.Mirrors.Sum(m => m.ConfirmedBytes))));
 
         var status = new DockPanel();
-        var mark = new Border { Width = 8, Height = 8, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
-        Paint(mark, Border.BackgroundProperty, engine.Active ? "Info" : engine.Status == Outcome.Failed ? "Danger" :
-            state.Enabled && state.Connected ? "Success" : "Warning");
+        var mark = overviewMark = new Border { Width = 8, Height = 8, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAutomationId(mark,"NativeTrackingStatus");
+        Paint(mark, Border.BackgroundProperty,OverviewStatusTone());
         Dock(status, mark, System.Windows.Controls.Dock.Left);
         overviewStatus = Text(OverviewHeadline(), 15, "Ink", true);
         status.Children.Add(overviewStatus);

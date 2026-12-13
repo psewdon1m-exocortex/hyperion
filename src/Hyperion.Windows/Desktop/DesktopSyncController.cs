@@ -16,8 +16,10 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     internal string ClientId { get; private set; } = "";
     internal Outcome Status { get; private set; }
     private string? _notice;
-    private readonly Dictionary<string,string> _trackingNotices=new(StringComparer.Ordinal);
-    internal string? Notice { get=>_notice??(_trackingNotices.Count==0?null:string.Join("  ",_trackingNotices.Values)); private set=>_notice=value; }
+    private readonly Dictionary<string,NativeTrackingNotice> _trackingNotices=new(StringComparer.Ordinal);
+    internal bool NativeTrackingPending=>_trackingNotices.Count!=0;
+    internal bool NativeTrackingNeedsAttention=>_trackingNotices.Values.Any(value=>!value.RecoveryPending);
+    internal string? Notice { get=>_notice??(_trackingNotices.Count==0?null:string.Join("  ",_trackingNotices.Values.Select(value=>value.Footer))); private set=>_notice=value; }
     internal bool Active => _running || _stopping;
     internal bool Stopping => _stopping;
     internal bool ProtectedModePaused => !State.ProtectedSynchronizationEnabled && State.RetainedProtectedState;
@@ -25,7 +27,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     internal Mirror? Current => _progress?.MappingId is { } id ? State.Mirrors.SingleOrDefault(mirror => mirror.Id == id) : null;
     internal string Headline => _stopping ? "Stopping synchronization…" : Active ? Display.Title : ProtectedModePaused ? "Protected synchronization paused" : Status switch
     {
-        Outcome.Completed => "Changes processed", Outcome.Stopped => "Sync stopped", Outcome.Waiting => Service.NetworkState == "Recovering operations" ? "Recovering operations" : Service.NetworkDiagnostic?.Title ?? "Waiting to retry",
+        Outcome.Completed => !NativeTrackingPending?"Changes processed":NativeTrackingNeedsAttention?"Changes processed · native tracking unavailable":"Changes processed · native tracking recovering", Outcome.Stopped => "Sync stopped", Outcome.Waiting => Service.NetworkState == "Recovering operations" ? "Recovering operations" : Service.NetworkDiagnostic?.Title ?? "Waiting to retry",
         Outcome.Failed => "Needs attention", _ => "Ready to sync"
     };
     internal event Action<bool>? Changed;
@@ -130,7 +132,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     {
         if(_disposed)return;
         if(notice.Footer is null)_trackingNotices.Remove(notice.MappingId);
-        else if(_trackingNotices.Count<256||_trackingNotices.ContainsKey(notice.MappingId))_trackingNotices[notice.MappingId]=Sanitize(notice.Footer);
+        else if(_trackingNotices.Count<256||_trackingNotices.ContainsKey(notice.MappingId))_trackingNotices[notice.MappingId]=notice with{Footer=Sanitize(notice.Footer)};
         AppendActivity("Native tracking · "+Sanitize(notice.MappingName),Sanitize(notice.Detail),notice.Warning?LogLevel.Warning:LogLevel.Info);
         Announce(false);
     });
