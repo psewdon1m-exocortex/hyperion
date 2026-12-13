@@ -66,7 +66,7 @@ internal sealed partial class DesktopWindow
 
         var status = new DockPanel();
         var mark = new Border { Width = 8, Height = 8, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
-        Paint(mark, Border.BackgroundProperty, engine.Active ? "Info" : engine.Status == Outcome.Failed ? "Danger" :
+        Paint(mark, Border.BackgroundProperty, engine.Active ? "Info" : engine.Status == Outcome.Failed ? "Danger" : engine.NativeTrackingPending?"Warning":
             state.Enabled && state.Connected ? "Success" : "Warning");
         Dock(status, mark, System.Windows.Controls.Dock.Left);
         overviewStatus = Text(OverviewHeadline(), 15, "Ink", true);

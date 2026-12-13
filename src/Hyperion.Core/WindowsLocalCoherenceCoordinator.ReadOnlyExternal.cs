@@ -7,6 +7,7 @@ public sealed partial class WindowsLocalCoherenceCoordinator
     internal string NativeProofPhase { get; private set; } = "ObserveJournal";
     internal string? NativeProofReason { get; private set; }
     internal int? NativeProofWin32Error { get; private set; }
+    internal Action? ExternalHardlinkCountRead { get; set; }
     internal async Task<ReadOnlyNativeStatus> QualifyReadOnlyExternalAsync(LocalSourceJournalSession session,
         string coherence, CancellationToken ct)
     {
@@ -33,7 +34,7 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                     try
                     {
                         NativeProofPhase="OpenCurrentMembership";
-                        using var proof = claims.Files.Count == 0 ? null : WindowsOutsideHardlinkProof.OpenReadOnlyHints(RootProof, claims.Files, ct);
+                        using var proof = claims.Files.Count == 0 ? null : WindowsOutsideHardlinkProof.OpenReadOnlyHints(RootProof, claims.Files, ct,ExternalHardlinkCountRead);
                         if (proof is not null)
                         {
                             if (ExternalHardlinkProofOpened is not null) await ExternalHardlinkProofOpened(ct);
@@ -60,9 +61,9 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                         NativeProofPhase="InstallQualifiedPrefix";
                         if (await session.InstallReadOnlyExternalCutAsync(claims, proof, ct))
                         {
+                            NativeProofReason=null;NativeProofWin32Error=null;
                             if (await session.IsReadOnlyCoherenceQualifiedAsync(coherence, ct)) return ReadOnlyNativeStatus.Ready;
                             progressed = installed = true;
-                            NativeProofReason=null;NativeProofWin32Error=null;
                             break;
                         }
                         NativeProofReason="WitnessChanged";

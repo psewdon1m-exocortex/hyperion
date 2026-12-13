@@ -20,6 +20,8 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
     private bool _disposed;
     public bool Resumed { get; }
     internal ReadOnlyNativeDiagnostic? Diagnostic { get; private set; }
+    private string _operationPhase="OpenCheckpoint";
+    internal string OperationPhase=>_operationPhase=="QualifyMembership"?_coordinator.NativeProofPhase:_operationPhase;
     private async Task<ReadOnlyNativeStatus> Diagnose(ReadOnlyNativeStatus status,CancellationToken ct,string? reason=null)
     {
         var p=await _session.ReadOnlyReaderProgressAsync(_coherence,ct);
@@ -94,7 +96,9 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
         try
         {
             if (_disposed) return ReadOnlyNativeStatus.RequiresAudit;
+            _operationPhase="ObserveJournal";
             await _coordinator.ObserveAndRetireReadOnlyChangesAsync(_session, _coherence, ct);
+            _operationPhase="QualifyMembership";
             var qualification = await _coordinator.QualifyReadOnlyExternalAsync(_session, _coherence, ct);
             if (qualification is ReadOnlyNativeStatus.Verifying or ReadOnlyNativeStatus.Advancing) return await Diagnose(qualification,ct);
             if (qualification == ReadOnlyNativeStatus.RequiresAudit)
@@ -105,9 +109,11 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
             }
             while (true)
             {
+                _operationPhase="TransferDirtyPaths";
                 var page = await _session.ReadChangedPathsAsync(_coherence, _after, _node, ct);
                 if (page.Count == 0)
                 {
+                    _operationPhase="RetireVerifiedHistory";
                     await _session.RetireReadOnlyChangeHistoryBatchAsync(ct);
                     await _session.RetireVerifiedReadOnlySubscriptionBatchAsync(ct);
                     await _session.RetireReadOnlyExternalHistoryAsync(_coherence, ct);
@@ -127,6 +133,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
                 // Queue commit precedes this checkpoint. A crash can only
                 // replay a path; it cannot lose a transferred observation.
                 var last = page[^1];
+                _operationPhase="CommitDirtyCheckpoint";
                 await using var db = Connection(); await db.OpenAsync(ct);
                 using var command = db.CreateCommand(); command.CommandText = "INSERT OR REPLACE INTO incremental_reader_checkpoint VALUES(1,$id,$after,$node)";
                 command.Parameters.AddWithValue("$id", _coherence); command.Parameters.AddWithValue("$after", last.LastUsn); command.Parameters.AddWithValue("$node", last.NodeId);

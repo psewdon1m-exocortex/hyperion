@@ -17,6 +17,13 @@ public sealed class NativeHardlinkNamesTests
     public void FullParentIdentityAndCharacterLengthArePreserved()
     {var entries=NativeHardlinkNames.Parse(List(),2);Assert.Equal(new NativeHardlinkNames.Entry(123,"a"),entries[0]);Assert.Equal(new NativeHardlinkNames.Entry(456,"b.md"),entries[1]);}
     [Theory]
+    [InlineData(1u)][InlineData(3u)]
+    public void ACompleteListWhoseCountChangedIsRetryableRatherThanCorrupt(uint before)
+    {
+        var error=Assert.IsAssignableFrom<IOException>(Record.Exception(()=>NativeHardlinkNames.Parse(List(),before)));
+        Assert.Equal("HardlinkChangedDuringProof",WindowsOutsideHardlinkProof.FailureCode(error));
+    }
+    [Theory]
     [InlineData("truncated")][InlineData("count")][InlineData("needed")][InlineData("offset")][InlineData("parent")]
     [InlineData("length")][InlineData("suffix")][InlineData("escape")][InlineData("encoding")][InlineData("duplicate")]
     public void IncompleteAmbiguousAndEscapingListsNeverProveOutside(string kind)

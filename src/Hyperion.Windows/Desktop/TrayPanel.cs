@@ -45,6 +45,7 @@ internal sealed record TrayPresentation(string Title, string Detail, TrayTone To
         if (!state.Mirrors.Any(m => m.Enabled)) return Status("No folders enabled", profile, TrayTone.Neutral);
         if (engine.Status == Outcome.Waiting) return Status("Waiting to retry", engine.Notice ?? profile, TrayTone.Warning);
         if (engine.Status == Outcome.Stopped) return Status("Synchronization stopped", profile, TrayTone.Warning);
+        if(engine.NativeTrackingPending)return Status(engine.NativeTrackingNeedsAttention?"Native tracking unavailable":"Native tracking recovering",engine.Notice??profile,TrayTone.Warning);
         return Status(engine.Status == Outcome.Completed ? "Watching for changes" : "Ready to sync", profile,
             engine.Status == Outcome.Completed ? TrayTone.Healthy : TrayTone.Neutral);
     }

@@ -9,11 +9,12 @@ using Xunit;
 
 namespace Hyperion.Core.Tests;
 
+[Collection("Native fresh cycle")]
 public sealed partial class WindowsEnrollmentTests
 {
-    [Theory,Trait("Lane","Live")]
-    [InlineData(false)][InlineData(true)]
-    public async Task JournalGapRecoveryRequiresFullAuditAndJoinsWhenMappingIsDisabled(bool disableDuringBackoff)
+    [Theory,Trait("Lane","Live"),Trait("Qualification","ReadOnlyExternalHardlinks")]
+    [InlineData(false,false)][InlineData(true,false)][InlineData(false,true)]
+    public async Task NativeFailureRecoveryRequiresFullAuditAndRefusesInvalidRetainedEvidence(bool disableDuringBackoff,bool invalidRetained)
     {
         if(!OperatingSystem.IsWindows()){Assert.Skip("Actual NTFS fixture required");return;}
         var ct=TestContext.Current.CancellationToken;
@@ -46,15 +47,27 @@ public sealed partial class WindowsEnrollmentTests
             await db.OpenAsync(ct);using var q=db.CreateCommand();
             // Owned fixture only: deterministic loss of the retained source
             // cursor. The real shared volume journal is never changed.
-            q.CommandText="UPDATE local_source_roots SET valid=0,gap_epoch=gap_epoch+1,gap_code='JournalGap' WHERE root_key IN(SELECT root_key FROM local_source_active)";
-            Assert.Equal(1,await q.ExecuteNonQueryAsync(ct));
+            q.CommandText=invalidRetained?"CREATE TABLE incremental_reader_external_cut(unrecognized INTEGER)":"UPDATE local_source_roots SET valid=0,gap_epoch=gap_epoch+1,gap_code='JournalGap' WHERE root_key IN(SELECT root_key FROM local_source_active)";
+            var changed=await q.ExecuteNonQueryAsync(ct);if(!invalidRetained)Assert.Equal(1,changed);
         }
         var timer=Stopwatch.StartNew();
-        while((int)Field("NativeUncertainties")==0)
+        while(invalidRetained?!((Task)Field("Native")).IsCompleted:(int)Field("NativeUncertainties")==0)
         {Assert.True(timer.Elapsed<TimeSpan.FromSeconds(10));await Task.Delay(20,ct);}
         var before=service.LegacyContentReads.Files;
         var recovery=service.SyncIncrementalAsync("client",[mapping],connection,ct:ct);
-        if(disableDuringBackoff)
+        if(invalidRetained)
+        {
+            Assert.False((bool)Field("RearmNative"));Assert.False((bool)Field("NativeAuditVerified"));
+            Assert.Contains("NativeStateInvalid",(string)Field("TrackingNotice"));
+            var result=await recovery.WaitAsync(TimeSpan.FromSeconds(20),ct);
+            Assert.Equal(0,result.DeferredFiles);Assert.True((bool)Field("NativeAuditVerified"));
+            Assert.False((bool)Field("RearmNative"));Assert.Equal(1,await Generation());
+            Assert.True(service.LegacyContentReads.Files>before,"Invalid retained metadata still requires a fresh byte audit.");
+            await using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=database,Pooling=false}.ToString());await db.OpenAsync(ct);
+            using var q=db.CreateCommand();q.CommandText="SELECT COUNT(*) FROM pragma_table_info('incremental_reader_external_cut') WHERE name='unrecognized'";
+            Assert.Equal(1L,await q.ExecuteScalarAsync(ct));
+        }
+        else if(disableDuringBackoff)
         {
             while((bool)Field("RearmNative") || ((Task)Field("Native")).IsCompleted)
             {Assert.True(timer.Elapsed<TimeSpan.FromSeconds(10));await Task.Delay(5,ct);}

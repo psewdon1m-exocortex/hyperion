@@ -8,6 +8,15 @@ public sealed class NativeTrackingMonitorTests
     private sealed class Clock:TimeProvider
     {internal long Seconds;public override long TimestampFrequency=>1;public override long GetTimestamp()=>Seconds;}
     [Fact]
+    public void ANewAttemptDoesNotInheritThePriorStallAndPublishesRecovery()
+    {
+        var clock=new Clock();var monitor=new NativeTrackingMonitor(clock);
+        var d=new ReadOnlyNativeDiagnostic(ReadOnlyNativeStatus.Verifying,"OpenCurrentMembership","HardlinkChangedDuringProof",null,100,10,4);
+        monitor.Update("root","Folder",d);clock.Seconds=60;Assert.True(monitor.Update("root","Folder",d).Notice.Warning);
+        monitor.Reset();var retry=monitor.Update("root","Folder",d);Assert.True(retry.Publish);Assert.False(retry.Notice.Warning);Assert.True(retry.Notice.RecoveryPending);
+        var ready=monitor.Update("root","Folder",d with{Status=ReadOnlyNativeStatus.Ready,PendingObservations=0,QualifiedUsn=100});Assert.Null(ready.Notice.Footer);Assert.False(ready.Notice.RecoveryPending);
+    }
+    [Fact]
     public void BacklogProgressWaitCauseAndRecoveryAreDistinctAndBounded()
     {
         var clock=new Clock();var monitor=new NativeTrackingMonitor(clock);

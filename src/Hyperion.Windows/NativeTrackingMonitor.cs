@@ -2,7 +2,7 @@ using Hyperion.Core;
 
 namespace Hyperion.Windows;
 
-internal sealed record NativeTrackingNotice(string MappingId,string MappingName,string? Footer,string Detail,bool Warning);
+internal sealed record NativeTrackingNotice(string MappingId,string MappingName,string? Footer,string Detail,bool Warning,bool RecoveryPending=false);
 
 // Per-root bounded progress reporting; native observations are not user files.
 // Native work is independent of the foreground sync/ETA and remains observable
@@ -13,6 +13,7 @@ internal sealed class NativeTrackingMonitor(TimeProvider? clock=null)
     private long? _advanceAt,_publishedAt;
     private long _cut=-1;
     private string? _key;
+    internal void Reset(){_advanceAt=null;_publishedAt=null;_cut=-1;_key=null;}
     internal (NativeTrackingNotice Notice,bool Publish) Update(string id,string name,ReadOnlyNativeDiagnostic value)
     {
         var now=_clock.GetTimestamp();
@@ -34,6 +35,6 @@ internal sealed class NativeTrackingMonitor(TimeProvider? clock=null)
         var key=value.Status+"|"+value.Phase+"|"+value.Reason+"|"+value.Win32Error+"|"+warning;
         var publish=key!=_key||!ready&&_publishedAt is { } last&&_clock.GetElapsedTime(last,now)>=TimeSpan.FromSeconds(30);
         if(publish){_key=key;_publishedAt=now;}
-        return(new(id,name,footer,detail,warning),publish);
+        return(new(id,name,footer,detail,warning,!ready),publish);
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.IO;
 using Hyperion.Windows;
 using Hyperion.Windows.Desktop;
 using Xunit;
@@ -7,6 +8,24 @@ namespace Hyperion.Windows.Tests;
 
 public sealed partial class DesktopTests
 {
+    [Fact]
+    public Task CompletedSynchronizationAndNativeHealthRemainDistinctAndDiagnosticIsPersisted()=>Sta.Run(async()=>
+    {
+        var profile=Profile();
+        await using var controller=await DesktopSyncController.OpenAsync(profile);
+        typeof(DesktopSyncController).GetProperty("Status",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.SetValue(controller,Outcome.Completed);
+        var failure=NativeTrackingFailure.Describe(new InvalidDataException("Original hardlink observation hash changed."),"ReadRetainedClaims");
+        controller.Service.PublishNativeTracking(failure.Notice("fixture","Folder"));
+        Assert.Contains("Changes processed",controller.Headline);Assert.Contains("native tracking unavailable",controller.Headline);
+        Assert.True(controller.NativeTrackingPending);Assert.True(controller.NativeTrackingNeedsAttention);
+        var saved=new DesktopViewStore(profile.StateDirectory).Read()!;
+        Assert.Contains(saved.Log,e=>e.Detail.Contains("Original hardlink observation hash changed.")&&e.Detail.Contains("ReadRetainedClaims"));
+        controller.Service.PublishNativeTracking(new("fixture","Folder","native recovery scheduled","Full verification completed; retry scheduled",false,true));
+        Assert.Contains("native tracking recovering",controller.Headline);Assert.False(controller.NativeTrackingNeedsAttention);
+        controller.Service.PublishNativeTracking(new("fixture","Folder",null,"Native tracking active",false));
+        Assert.Equal("Changes processed",controller.Headline);Assert.False(controller.NativeTrackingPending);
+    });
+
     [Fact]
     public Task BackgroundNativeProgressIsVisibleAndPersistedWhileForegroundIsIdle()=>Sta.Run(async()=>
     {

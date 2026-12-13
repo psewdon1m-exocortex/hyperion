@@ -14,7 +14,7 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
 {
     internal sealed class CapacityException(string message) : IOException(message);
     internal static string FailureCode(IOException error)=>error.Data["Hyperion.NativeProofFault"] as string??"NativeWitnessUnstable";
-    private static IOException ProofError(string code,string message)
+    internal static IOException ProofError(string code,string message)
     {var error=new IOException(message);error.Data["Hyperion.NativeProofFault"]=code;return error;}
     internal static bool IsInsideMembership(IOException error) => Equals(error.Data["Hyperion.OutsideProof"], "InsideMembership");
     private static IOException InsideMembership()
@@ -32,22 +32,24 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
     private readonly SafeFileHandle _volume;
     private readonly LocalNamespaceRootProof _root;
     private readonly uint _maximumAliasesPerFile;
+    private readonly Action? _afterCountRead;
     private bool _disposed;
-    private WindowsOutsideHardlinkProof(LocalNamespaceRootProof root,uint maximumAliasesPerFile)
+    private WindowsOutsideHardlinkProof(LocalNamespaceRootProof root,uint maximumAliasesPerFile,Action? afterCountRead)
     {
         _root=root;
         _maximumAliasesPerFile=maximumAliasesPerFile;
+        _afterCountRead=afterCountRead;
         _volume=Native.CreateFileW(@"\\?\Volume{"+root.VolumeGuid+"}",0,7,nint.Zero,3,0,nint.Zero);
         if(_volume.IsInvalid)throw Failure("OpenVolume");
     }
     internal static WindowsOutsideHardlinkProof Open(LocalNamespaceRootProof root,IReadOnlyList<Claim> claims,CancellationToken ct)
         =>OpenBounded(root,claims,256,ct);
-    internal static WindowsOutsideHardlinkProof OpenReadOnlyHints(LocalNamespaceRootProof root,IReadOnlyList<Claim> claims,CancellationToken ct)
-        =>OpenBounded(root,claims,1024,ct);
-    private static WindowsOutsideHardlinkProof OpenBounded(LocalNamespaceRootProof root,IReadOnlyList<Claim> claims,uint maximumAliasesPerFile,CancellationToken ct)
+    internal static WindowsOutsideHardlinkProof OpenReadOnlyHints(LocalNamespaceRootProof root,IReadOnlyList<Claim> claims,CancellationToken ct,Action? afterCountRead=null)
+        =>OpenBounded(root,claims,1024,ct,afterCountRead);
+    private static WindowsOutsideHardlinkProof OpenBounded(LocalNamespaceRootProof root,IReadOnlyList<Claim> claims,uint maximumAliasesPerFile,CancellationToken ct,Action? afterCountRead=null)
     {
         if(!OperatingSystem.IsWindows()||claims.Count is <1 or >128)throw new InvalidOperationException("Bounded native hardlink claims required.");
-        var proof=new WindowsOutsideHardlinkProof(root,maximumAliasesPerFile);
+        var proof=new WindowsOutsideHardlinkProof(root,maximumAliasesPerFile,afterCountRead);
         try{foreach(var claim in claims){ct.ThrowIfCancellationRequested();proof.Add(claim,ct);}proof.Validate(ct);return proof;}
         catch{proof.Dispose();throw;}
     }
@@ -72,7 +74,7 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
                 if(!Absent(error,claim))throw new Win32Exception(error);
                 _files.Add(new(claim,null,0,0,aliases));return;
             }
-            var info=Identity(h,claim);var usn=ReadUsn(h,claim);
+            var info=Identity(h,claim);_afterCountRead?.Invoke();var usn=ReadUsn(h,claim);
             if(info.Links>_maximumAliasesPerFile)throw new CapacityException("Native hardlink alias budget requires full membership proof.");
             if(usn<claim.LastEventUsn||info.Links<1)throw ProofError("EvidenceOlderThanRetainedEvent","Native hardlink evidence does not cover the retained event.");
             CheckAliasBudget((int)info.Links);
@@ -116,6 +118,7 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
             if(io.Information>maximumBytes)throw new InvalidDataException("Native hardlink response exceeds its buffer.");
             entries=NativeHardlinkNames.Parse(bytes.AsSpan(0,(int)io.Information),links);
         }
+        catch(InvalidDataException error){error.Data["Hyperion.NativeOperation"]="QueryHardlinkNames";throw;}
         finally{ArrayPool<byte>.Shared.Return(bytes,clearArray:true);}
         var paths=new List<string>(entries.Count);
         foreach(var entry in entries)
@@ -167,6 +170,8 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
     }
     private static long ReadUsn(SafeFileHandle handle,Claim claim)
     {
+        try
+        {
         byte[] input=[2,0,3,0];var output=new byte[1024];
         if(!Native.DeviceIoControl(handle,0x900eb,input,4,output,(uint)output.Length,out var count,nint.Zero))throw Failure("ReadFileUsn");
         if(count<64)throw new InvalidDataException("Truncated native USN observation.");
@@ -175,6 +180,8 @@ internal sealed class WindowsOutsideHardlinkProof : IDisposable
         if(major==claim.Major&&Convert.ToHexStringLower(output.AsSpan(8,major==3?16:8))!=claim.Wire)throw new InvalidDataException("Native USN identity changed.");
         // Timestamp/Reason/SourceInfo are undefined for this read-only FSCTL.
         return BinaryPrimitives.ReadInt64LittleEndian(output.AsSpan(24+shift));
+        }
+        catch(InvalidDataException error){error.Data["Hyperion.NativeOperation"]="ReadFileUsn";throw;}
     }
     private static string FinalPath(SafeFileHandle h)
     {var b=new StringBuilder(4096);var n=Native.GetFinalPathNameByHandleW(h,b,(uint)b.Capacity,0);if(n==0||n>=b.Capacity)throw Failure("ReadFinalPath");var p=b.ToString();if(!p.StartsWith(@"\\?\",StringComparison.Ordinal)||p.StartsWith(@"\\?\UNC\",StringComparison.OrdinalIgnoreCase))throw new IOException("Nonlocal hardlink path.");return p[4..];}

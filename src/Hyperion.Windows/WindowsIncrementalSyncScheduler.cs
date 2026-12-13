@@ -547,6 +547,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         try
         {
             Volatile.Write(ref root.NativeAttempt, new object());
+            root.Tracking.Reset();
             var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(root.Mapping.MappingId)));
             await _anchorSlots.WaitAsync(root.Stop.Token);
             WindowsIncrementalChangeJournal journal;
@@ -621,17 +622,14 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             // stay live; a complete audit is mandatory before reporting clean.
             if (!root.Stop.IsCancellationRequested)
             {
-                root.TrackingNotice = MappingLabel(root) + ": native change tracking is unavailable; folder events remain enabled. Periodic verification follows the profile setting.";
-                if (error is LocalSourceGapException gap)
-                {
-                    root.NativeHealthySince = 0;
-                    root.RearmNative = gap.Code is "JournalGap" or "CoherenceBoundaryGap" or "ReadOnlyNamespaceUncertain";
-                    if (root.RearmNative) root.NativeUncertainties = Math.Min(3, root.NativeUncertainties + 1);
-                    root.NativeAuditVerified = false;
-                }
-                var code=error is LocalSourceGapException gapReason?gapReason.Code:error is System.ComponentModel.Win32Exception native?"Win32 "+native.NativeErrorCode:error.GetType().Name;
-                root.TrackingNotice+=" Reason: "+code+".";
-                service.PublishNativeTracking(new(root.Mapping.MappingId,MappingLabel(root),root.TrackingNotice,root.TrackingNotice,true));
+                var failure=NativeTrackingFailure.Describe(error,Volatile.Read(ref root.NativeReader)?.OperationPhase??"OpenNativeReader");
+                root.NativeHealthySince=0;
+                root.RearmNative=failure.RetryAfterAudit;
+                // An audit from BEFORE this failure cannot authorize recovery.
+                root.NativeAuditVerified=false;
+                if(root.RearmNative)root.NativeUncertainties=Math.Min(3,root.NativeUncertainties+1);
+                var notice=failure.Notice(root.Mapping.MappingId,MappingLabel(root));
+                root.TrackingNotice=notice.Footer;service.PublishNativeTracking(notice);
                 await _queue!.RequireAuditAsync(root.Mapping.MappingId, root.Stop.Token); service.NotifyIncrementalWork();
             }
         }
@@ -645,6 +643,9 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         // repeated failures enter a bounded-rate cooldown, not a permanent
         // fallback. A healthy30s interval resets that failure streak.
         var delay = NativeRetryDelay(root.NativeUncertainties);
+        var waiting=MappingLabel(root)+": native tracking recovery scheduled after completed full verification; retry in "+delay.TotalSeconds+"s. Folder events remain enabled.";
+        root.TrackingNotice=waiting;
+        service.PublishNativeTracking(new(root.Mapping.MappingId,MappingLabel(root),waiting,waiting,false,true));
         root.Native = Task.Run(async () =>
         {
             try
@@ -654,6 +655,9 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 await Task.Delay(delay, root.Stop.Token);
                 root.SubscriptionReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 root.NativeReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var restarting=MappingLabel(root)+": restarting native tracking after completed full verification. Pending work retained.";
+                root.TrackingNotice=restarting;
+                service.PublishNativeTracking(new(root.Mapping.MappingId,MappingLabel(root),restarting,restarting,false,true));
                 await NativeAsync(root);
             }
             catch (OperationCanceledException) when (root.Stop.IsCancellationRequested) { }
