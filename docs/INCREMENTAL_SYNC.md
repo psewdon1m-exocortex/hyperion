@@ -24,6 +24,9 @@ audit inventory has the same count and byte limits and counts only UTF-8
 path bytes. Both limits apply across all mappings. Completed inventory is
 retired transactionally. On reopening the queue, Hyperion reconstructs usage
 from the durable rows. SQLite tracks subsequent changes in the same transaction.
+The read-only NTFS tracking database has a separate 4 GiB disk budget per
+mapping to accommodate its namespace tables and indexes. The free-space
+reserve and the limits on the journal inbox and evidence still apply.
 Capacity/source failures retain a verification obligation and delay retries.
 Default periodic verification is due 30 minutes after successful completion.
 An explicit verification overrides that deadline; timer ticks do not overlap.
@@ -32,8 +35,11 @@ foreground work. Partial selections never authorize remote deletion. In ordinary
 synchronization, the per-folder Exact mirror setting defaults to enabled,
 including for existing profiles. At the end of a complete audit Hyperion lists
 the Saturn folder, revalidates local membership, and moves excluded or server-only
-entries to Trash. With Exact mirror off, deletion only applies to previously
-synchronized files whose remote ETag still matches.
+entries to Trash. The WebDAV inventory for one mirror is bounded by 1,000,000
+entries and 256 MiB for the combined UTF-8 relative paths and absolute URIs.
+An incomplete listing cannot authorize deletion. With Exact mirror off,
+deletion only applies to previously synchronized files whose remote ETag still
+matches.
 
 Pause/remove closes a mapping's admission, cancels and joins its leases, then
 changes its durable configuration. Removal detaches the mapping; it preserves
