@@ -184,16 +184,9 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             using var tx = _db.BeginTransaction();
             using var root = Command(tx, "SELECT sequence FROM incremental_roots WHERE mapping=$id AND generation=$generation AND enabled=1", ("$id", id), ("$generation", generation));
             if (await root.ExecuteScalarAsync(ct) is not long sequence) return false;
-            using var occupancy = Command(tx, "SELECT COALESCE(SUM(pending),0),COALESCE(SUM(path_bytes),0) FROM usage_by_root");
-            long count, bytes;
-            await using (var reader = await occupancy.ExecuteReaderAsync(ct)) { await reader.ReadAsync(ct); count = reader.GetInt64(0); bytes = reader.GetInt64(1); }
-            // Reserve the whole bounded page, conservatively counting duplicates.
-            // Overflow never looks clean: a retained audit obligation owns it.
-            if (count + paths.Count > MaximumPaths || bytes + paths.Sum(path => System.Text.Encoding.UTF8.GetByteCount(path) + 128L) > MaximumPathBytes)
-            {
-                using var gap = Command(tx, "UPDATE incremental_roots SET audit_required=1,audit_due=0,error=CASE WHEN error='RecoveryRequired' THEN error ELSE 'PathCapacity' END WHERE mapping=$id", ("$id", id));
-                await gap.ExecuteNonQueryAsync(ct); await tx.CommitAsync(ct); return false;
-            }
+            // Replay can include existing paths. Charge only the rows actually inserted,
+            // and keep the audit obligation atomic with rejecting an oversized page.
+            tx.Save("admission");
             foreach (var path in paths)
             {
                 sequence = checked(sequence + 1);
@@ -202,6 +195,21 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
                     ON CONFLICT(mapping,path) DO UPDATE SET revision=$revision,audit=MIN(audit,$audit),due=MIN(due,$due)
                     """, ("$id", id), ("$path", path), ("$revision", sequence), ("$audit", audit ? 1 : 0), ("$due", Now));
                 await insert.ExecuteNonQueryAsync(ct);
+            }
+            using var occupancy = Command(tx, "SELECT COALESCE(SUM(pending),0),COALESCE(SUM(path_bytes),0) FROM usage_by_root");
+            bool overflow;
+            await using (var reader = await occupancy.ExecuteReaderAsync(ct))
+            {
+                await reader.ReadAsync(ct);
+                overflow = reader.GetInt64(0) > MaximumPaths || reader.GetInt64(1) > MaximumPathBytes;
+            }
+            if (overflow)
+            {
+                tx.Rollback("admission");
+                using var gap = Command(tx, "UPDATE incremental_roots SET audit_required=1,audit_due=0,error=CASE WHEN error='RecoveryRequired' THEN error ELSE 'PathCapacity' END WHERE mapping=$id", ("$id", id));
+                await gap.ExecuteNonQueryAsync(ct);
+                await tx.CommitAsync(ct);
+                return false;
             }
             using var advance = Command(tx, "UPDATE incremental_roots SET sequence=$sequence WHERE mapping=$id", ("$sequence", sequence), ("$id", id));
             await advance.ExecuteNonQueryAsync(ct); await tx.CommitAsync(ct); return true;
@@ -328,13 +336,6 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             using var tx = _db.BeginTransaction();
             using var current = Command(tx, "SELECT 1 FROM incremental_roots WHERE mapping=$id AND generation=$generation AND audit_epoch=$epoch AND audit_building=1 AND enabled=1", ("$id", id), ("$generation", generation), ("$epoch", epoch));
             if (await current.ExecuteScalarAsync(ct) is null) return false;
-            using var capacity = Command(tx, "SELECT COALESCE(SUM(members),0),COALESCE(SUM(member_bytes),0) FROM usage_by_root");
-            await using (var reader = await capacity.ExecuteReaderAsync(ct))
-            {
-                await reader.ReadAsync(ct);
-                if (reader.GetInt64(0) + paths.Count > MaximumPaths || reader.GetInt64(1) + paths.Sum(item => (long)System.Text.Encoding.UTF8.GetByteCount(item.Path)) > MaximumPathBytes)
-                    throw new IOException("Concurrent audit inventory capacity reached; existing scheduling evidence is retained.");
-            }
             foreach (var (path, directory) in paths)
             {
                 Validate(path);
@@ -343,6 +344,13 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
                     ON CONFLICT(mapping,path) DO UPDATE SET epoch=excluded.epoch,directory=excluded.directory
                     """, ("$id", id), ("$epoch", epoch), ("$path", path), ("$directory", directory ? 1 : 0));
                 await insert.ExecuteNonQueryAsync(ct);
+            }
+            using var capacity = Command(tx, "SELECT COALESCE(SUM(members),0),COALESCE(SUM(member_bytes),0) FROM usage_by_root");
+            await using (var reader = await capacity.ExecuteReaderAsync(ct))
+            {
+                await reader.ReadAsync(ct);
+                if (reader.GetInt64(0) > MaximumPaths || reader.GetInt64(1) > MaximumPathBytes)
+                    throw new IOException("Concurrent audit inventory capacity reached; existing scheduling evidence is retained.");
             }
             await tx.CommitAsync(ct); return true;
         }, ct);
