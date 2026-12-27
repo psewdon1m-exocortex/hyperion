@@ -5,6 +5,37 @@ namespace Hyperion.Core.Tests;
 public sealed class IncrementalSyncQueueTests
 {
     [Fact]
+    public async Task CapacityAccountingSurvivesDuplicatePathsRollbackAndRestart()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Combine(Path.GetTempPath(), "hyperion-capacity-" + Guid.NewGuid().ToString("N"), "queue.db");
+        var roots = new Dictionary<string, (string, bool)> { ["one"] = ("source", true), ["two"] = ("other", true) };
+        await using (var queue = await IncrementalSyncQueue.OpenAsync(path, ct: ct))
+        {
+            await queue.ConfigureAsync(roots, ct);
+            await queue.EnqueueAsync("one", 1, ["folder/файл", "folder/файл"], audit: true, ct: ct);
+            await queue.EnqueueAsync("two", 1, ["other"], ct: ct);
+            var epoch = await queue.BeginAuditAsync("one", 1, ct);
+            await queue.SaveAuditMembersAsync("one", 1, epoch, [("folder/файл", false)], ct);
+            await Assert.ThrowsAsync<ArgumentException>(() => queue.SaveAuditMembersAsync("one", 1, epoch,
+                [("rolled-back", false), ("../invalid", false)], ct));
+            Assert.Single(await queue.ReadAuditMembersAsync("one", epoch, ct: ct));
+            Assert.All(await queue.RootsAsync(ct), root => Assert.Equal(1, root.Pending));
+        }
+        await using (var queue = await IncrementalSyncQueue.OpenAsync(path, ct: ct))
+        {
+            await queue.ConfigureAsync(roots, ct);
+            Assert.All(await queue.RootsAsync(ct), root => Assert.Equal(1, root.Pending));
+            var next = Assert.Single(await queue.PeekAsync(ct: ct));
+            Assert.Equal("two", next.MappingId);
+            Assert.True(await queue.AcknowledgeAsync(next, ct));
+            Assert.True(await queue.DisableAsync("one", ct));
+            Assert.All(await queue.RootsAsync(ct), root => Assert.Equal(0, root.Pending));
+            Assert.Empty(await queue.ReadAuditMembersAsync("one", 1, ct: ct));
+        }
+    }
+
+    [Fact]
     public async Task OptionalPeriodicAuditCannotSuppressMandatoryAuditOrDeferredPathDeadline()
     {
         var ct = TestContext.Current.CancellationToken;

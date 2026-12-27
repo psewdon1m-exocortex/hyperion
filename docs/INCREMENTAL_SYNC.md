@@ -18,8 +18,12 @@ and resume always require a byte audit, including same-size/same-mtime edits.
 
 Verification builds are serialized and persisted in pages of 500. Data batches
 contain at most 128 audit paths or 32 foreground paths while an audit is active.
-The queue admits at most 200,000 paths and 64 MiB of path bytes. Audit inventory
-has the same global bounds; completed inventory is retired transactionally.
+The queue admits at most 1,000,000 paths and 256 MiB across the profile.
+Each queued path costs its UTF-8 byte length plus 128 bytes. The separate
+audit inventory has the same count and byte limits and counts only UTF-8
+path bytes. Both limits apply across all mappings. Completed inventory is
+retired transactionally. On reopening the queue, Hyperion reconstructs usage
+from the durable rows. SQLite tracks subsequent changes in the same transaction.
 Capacity/source failures retain a verification obligation and delay retries.
 Default periodic verification is due 30 minutes after successful completion.
 An explicit verification overrides that deadline; timer ticks do not overlap.
