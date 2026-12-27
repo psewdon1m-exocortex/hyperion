@@ -667,7 +667,8 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, HyperionStat
                 var relative = next.Prefix.Length == 0 ? name : next.Prefix + "/" + name;
                 if (policy?.Excludes(relative) == true) continue;
                 metadataBytes += Encoding.UTF8.GetByteCount(relative) + Encoding.UTF8.GetByteCount(child.AbsoluteUri);
-                if (result.Count >= 100_000 || metadataBytes > 32L * 1024 * 1024 || !names.Add(UnicodeNames.Key(relative)))
+                if (result.Count >= IncrementalSyncQueue.MaximumPaths || metadataBytes > IncrementalSyncQueue.MaximumPathBytes
+                    || !names.Add(UnicodeNames.Key(relative)))
                     throw new InvalidDataException("WebDAV tree exceeds its metadata limit or contains duplicate names.");
                 var etag = properties.SelectMany(value => value!.Elements(dav + "getetag")).SingleOrDefault()?.Value;
                 result.Add(new RemoteEntry(child, relative, collection, etag));

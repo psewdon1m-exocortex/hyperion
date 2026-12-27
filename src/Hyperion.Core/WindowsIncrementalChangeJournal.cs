@@ -10,6 +10,10 @@ internal sealed record ReadOnlyNativeDiagnostic(ReadOnlyNativeStatus Status,stri
 // guarded-writer enrollment. Uncertainty requests a full audit explicitly.
 public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
 {
+    // At one million paths the namespace tables and their indexes alone can
+    // exceed 1 GiB. This is a disk budget for the read-only tracking database,
+    // independent of the path, evidence, inbox and free-space limits.
+    private const long NativeDatabaseBudget = 4L * 1024 * 1024 * 1024;
     private readonly WindowsLocalCoherenceCoordinator _coordinator;
     private readonly LocalSourceJournalSession _session;
     private readonly string _database;
@@ -52,7 +56,7 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
             var nativeBinding = binding;
             binding = await store.ResolveReadOnlyChangeBindingAsync(nativeBinding, ct);
             session = await store.OpenLocalJournalSessionAsync(binding, bounds, bounds.NextUsn,
-                new(MaximumDatabaseBytes: 1024L * 1024 * 1024), LocalJournalReadMode.IdentityOnly, ct);
+                new(MaximumDatabaseBytes: NativeDatabaseBudget), LocalJournalReadMode.IdentityOnly, ct);
             var prior = await session.ResumeReadOnlyCoherenceAsync(ct);
             if (!(await session.ReadStateAsync(ct)).Cursor.Valid || prior is null && await session.HasReadOnlyChangeAnchorAsync(ct))
             {
@@ -64,7 +68,9 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
             // it never clears the durable queue or old gapped subscriptions.
             for(var batch=0;batch<128;batch++)
                 if((await session.RetireReadOnlyChangeHistoryBatchAsync(ct)).ChangedRows==0)break;
-            var anchor = prior is null ? await coordinator.BuildAnchorAsync(session, cancellationToken: ct) : null;
+            var anchor = prior is null ? await coordinator.BuildAnchorAsync(session,
+                new(MaximumProfileBytes: NativeDatabaseBudget),
+                new(MaximumProfileBytes: NativeDatabaseBudget), ct) : null;
             if (anchor is not null && await coordinator.QualifyReadOnlyExternalAsync(session, anchor.CoherenceId, ct) == ReadOnlyNativeStatus.RequiresAudit)
                 throw new LocalSourceGapException("ReadOnlyNamespaceUncertain", "A fresh native namespace is not yet qualified; full verification remains required.");
             var id = prior ?? anchor!.CoherenceId;

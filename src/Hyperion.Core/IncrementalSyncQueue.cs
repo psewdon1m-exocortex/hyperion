@@ -17,8 +17,8 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
     private readonly SemaphoreSlim _serial = new(1, 1);
     private readonly TimeProvider _clock;
     private bool _disposed;
-    public const int MaximumPaths = 200_000;
-    public const long MaximumPathBytes = 64L * 1024 * 1024;
+    public const int MaximumPaths = 1_000_000;
+    public const long MaximumPathBytes = 256L * 1024 * 1024;
     private IncrementalSyncQueue(SqliteConnection db, FileStream owner, TimeProvider clock) => (_db, _owner, _clock) = (db, owner, clock);
 
     public static async Task<IncrementalSyncQueue> OpenAsync(string path, TimeProvider? clock = null, CancellationToken ct = default)
@@ -69,9 +69,42 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
                   PRIMARY KEY(mapping,path));
                 CREATE INDEX IF NOT EXISTS incremental_paths_ready ON incremental_paths(audit,due,mapping,revision);
                 CREATE INDEX IF NOT EXISTS incremental_paths_due ON incremental_paths(due,mapping);
+                CREATE INDEX IF NOT EXISTS incremental_paths_dispatch ON incremental_paths(mapping,audit,revision,due);
                 CREATE TABLE IF NOT EXISTS incremental_audit_members(
                   mapping TEXT NOT NULL REFERENCES incremental_roots(mapping), epoch INTEGER NOT NULL,
                   path TEXT NOT NULL, directory INTEGER NOT NULL, PRIMARY KEY(mapping,path));
+
+                -- The owner lock and the private connection cover all queue writes.
+                -- Rebuild once on open instead of rescanning every row per page.
+                CREATE TEMP TABLE usage_by_root(
+                  mapping TEXT PRIMARY KEY, pending INTEGER NOT NULL DEFAULT 0,
+                  path_bytes INTEGER NOT NULL DEFAULT 0, members INTEGER NOT NULL DEFAULT 0,
+                  member_bytes INTEGER NOT NULL DEFAULT 0);
+                INSERT INTO usage_by_root(mapping,pending,path_bytes)
+                  SELECT mapping,COUNT(*),SUM(length(CAST(path AS BLOB))+128)
+                  FROM incremental_paths GROUP BY mapping;
+                INSERT INTO usage_by_root(mapping,members,member_bytes)
+                  SELECT mapping,COUNT(*),SUM(length(CAST(path AS BLOB)))
+                  FROM incremental_audit_members GROUP BY mapping
+                  ON CONFLICT(mapping) DO UPDATE SET members=excluded.members,member_bytes=excluded.member_bytes;
+                CREATE TEMP TRIGGER count_path_insert AFTER INSERT ON main.incremental_paths BEGIN
+                  INSERT INTO usage_by_root(mapping,pending,path_bytes)
+                    VALUES(NEW.mapping,1,length(CAST(NEW.path AS BLOB))+128)
+                    ON CONFLICT(mapping) DO UPDATE SET pending=pending+1,path_bytes=path_bytes+excluded.path_bytes;
+                END;
+                CREATE TEMP TRIGGER count_path_delete AFTER DELETE ON main.incremental_paths BEGIN
+                  UPDATE usage_by_root SET pending=pending-1,path_bytes=path_bytes-length(CAST(OLD.path AS BLOB))-128
+                    WHERE mapping=OLD.mapping;
+                END;
+                CREATE TEMP TRIGGER count_member_insert AFTER INSERT ON main.incremental_audit_members BEGIN
+                  INSERT INTO usage_by_root(mapping,members,member_bytes)
+                    VALUES(NEW.mapping,1,length(CAST(NEW.path AS BLOB)))
+                    ON CONFLICT(mapping) DO UPDATE SET members=members+1,member_bytes=member_bytes+excluded.member_bytes;
+                END;
+                CREATE TEMP TRIGGER count_member_delete AFTER DELETE ON main.incremental_audit_members BEGIN
+                  UPDATE usage_by_root SET members=members-1,member_bytes=member_bytes-length(CAST(OLD.path AS BLOB))
+                    WHERE mapping=OLD.mapping;
+                END;
                 """;
             await command.ExecuteNonQueryAsync(ct);
             await tx.CommitAsync(ct);
@@ -134,7 +167,7 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
         var roots = new List<IncrementalRootWork>();
         using var command = Command(null, """
             SELECT mapping,generation,enabled,audit_required,audit_building,audit_epoch,audit_due,
-              (SELECT COUNT(*) FROM incremental_paths p WHERE p.mapping=r.mapping),error
+              COALESCE((SELECT pending FROM usage_by_root WHERE mapping=r.mapping),0),error
             FROM incremental_roots r ORDER BY served,mapping
             """);
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -151,16 +184,9 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             using var tx = _db.BeginTransaction();
             using var root = Command(tx, "SELECT sequence FROM incremental_roots WHERE mapping=$id AND generation=$generation AND enabled=1", ("$id", id), ("$generation", generation));
             if (await root.ExecuteScalarAsync(ct) is not long sequence) return false;
-            using var occupancy = Command(tx, "SELECT COUNT(*),COALESCE(SUM(length(CAST(path AS BLOB))+128),0) FROM incremental_paths");
-            long count, bytes;
-            await using (var reader = await occupancy.ExecuteReaderAsync(ct)) { await reader.ReadAsync(ct); count = reader.GetInt64(0); bytes = reader.GetInt64(1); }
-            // Reserve the whole bounded page, conservatively counting duplicates.
-            // Overflow never looks clean: a retained audit obligation owns it.
-            if (count + paths.Count > MaximumPaths || bytes + paths.Sum(path => System.Text.Encoding.UTF8.GetByteCount(path) + 128L) > MaximumPathBytes)
-            {
-                using var gap = Command(tx, "UPDATE incremental_roots SET audit_required=1,audit_due=0,error=CASE WHEN error='RecoveryRequired' THEN error ELSE 'PathCapacity' END WHERE mapping=$id", ("$id", id));
-                await gap.ExecuteNonQueryAsync(ct); await tx.CommitAsync(ct); return false;
-            }
+            // Replay can include existing paths. Charge only the rows actually inserted,
+            // and keep the audit obligation atomic with rejecting an oversized page.
+            tx.Save("admission");
             foreach (var path in paths)
             {
                 sequence = checked(sequence + 1);
@@ -169,6 +195,21 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
                     ON CONFLICT(mapping,path) DO UPDATE SET revision=$revision,audit=MIN(audit,$audit),due=MIN(due,$due)
                     """, ("$id", id), ("$path", path), ("$revision", sequence), ("$audit", audit ? 1 : 0), ("$due", Now));
                 await insert.ExecuteNonQueryAsync(ct);
+            }
+            using var occupancy = Command(tx, "SELECT COALESCE(SUM(pending),0),COALESCE(SUM(path_bytes),0) FROM usage_by_root");
+            bool overflow;
+            await using (var reader = await occupancy.ExecuteReaderAsync(ct))
+            {
+                await reader.ReadAsync(ct);
+                overflow = reader.GetInt64(0) > MaximumPaths || reader.GetInt64(1) > MaximumPathBytes;
+            }
+            if (overflow)
+            {
+                tx.Rollback("admission");
+                using var gap = Command(tx, "UPDATE incremental_roots SET audit_required=1,audit_due=0,error=CASE WHEN error='RecoveryRequired' THEN error ELSE 'PathCapacity' END WHERE mapping=$id", ("$id", id));
+                await gap.ExecuteNonQueryAsync(ct);
+                await tx.CommitAsync(ct);
+                return false;
             }
             using var advance = Command(tx, "UPDATE incremental_roots SET sequence=$sequence WHERE mapping=$id", ("$sequence", sequence), ("$id", id));
             await advance.ExecuteNonQueryAsync(ct); await tx.CommitAsync(ct); return true;
@@ -192,14 +233,22 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             using var tx = _db.BeginTransaction();
             string id; bool audit;
             using (var next = Command(tx, $"""
-                SELECT p.mapping,p.audit FROM incremental_paths p JOIN incremental_roots r ON r.mapping=p.mapping
-                WHERE r.enabled=1 AND COALESCE(r.error,'')<>'RecoveryRequired' AND p.due<=$now {condition}
-                ORDER BY {(auditTurn ? "p.audit DESC" : "p.audit")},r.served,p.revision LIMIT 1
+                SELECT mapping,audit FROM (
+                    SELECT r.mapping,kind.audit,r.served,
+                        (SELECT p.revision FROM incremental_paths p INDEXED BY incremental_paths_dispatch
+                         WHERE p.mapping=r.mapping AND p.audit=kind.audit AND p.due<=$now {condition}
+                         ORDER BY p.revision LIMIT 1) AS first_revision
+                    FROM incremental_roots r CROSS JOIN (SELECT 0 AS audit UNION ALL SELECT 1) kind
+                    WHERE r.enabled=1 AND COALESCE(r.error,'')<>'RecoveryRequired'
+                )
+                WHERE first_revision IS NOT NULL
+                ORDER BY {(auditTurn ? "audit DESC" : "audit")},served,first_revision LIMIT 1
                 """, new[] { ("$now", (object)Now) }.Concat(extra).ToArray()))
             await using (var reader = await next.ExecuteReaderAsync(ct))
             { if (!await reader.ReadAsync(ct)) return result; id = reader.GetString(0); audit = reader.GetBoolean(1); }
             using (var query = Command(tx, $"""
-                SELECT r.generation,p.path,p.revision FROM incremental_paths p JOIN incremental_roots r ON r.mapping=p.mapping
+                SELECT r.generation,p.path,p.revision FROM incremental_paths p INDEXED BY incremental_paths_dispatch
+                JOIN incremental_roots r ON r.mapping=p.mapping
                 WHERE p.mapping=$id AND p.audit=$audit AND p.due<=$now {condition} ORDER BY p.revision LIMIT $limit
                 """, new[] { ("$id", (object)id), ("$audit", audit ? 1 : 0), ("$now", Now), ("$limit", limit) }.Concat(extra).ToArray()))
             await using (var reader = await query.ExecuteReaderAsync(ct))
@@ -287,18 +336,21 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             using var tx = _db.BeginTransaction();
             using var current = Command(tx, "SELECT 1 FROM incremental_roots WHERE mapping=$id AND generation=$generation AND audit_epoch=$epoch AND audit_building=1 AND enabled=1", ("$id", id), ("$generation", generation), ("$epoch", epoch));
             if (await current.ExecuteScalarAsync(ct) is null) return false;
-            using var capacity = Command(tx, "SELECT COUNT(*),COALESCE(SUM(length(CAST(path AS BLOB))),0) FROM incremental_audit_members");
-            await using (var reader = await capacity.ExecuteReaderAsync(ct))
-            {
-                await reader.ReadAsync(ct);
-                if (reader.GetInt64(0) + paths.Count > MaximumPaths || reader.GetInt64(1) + paths.Sum(item => (long)System.Text.Encoding.UTF8.GetByteCount(item.Path)) > MaximumPathBytes)
-                    throw new IOException("Concurrent audit inventory capacity reached; existing scheduling evidence is retained.");
-            }
             foreach (var (path, directory) in paths)
             {
                 Validate(path);
-                using var insert = Command(tx, "INSERT OR REPLACE INTO incremental_audit_members VALUES($id,$epoch,$path,$directory)", ("$id", id), ("$epoch", epoch), ("$path", path), ("$directory", directory ? 1 : 0));
+                using var insert = Command(tx, """
+                    INSERT INTO incremental_audit_members VALUES($id,$epoch,$path,$directory)
+                    ON CONFLICT(mapping,path) DO UPDATE SET epoch=excluded.epoch,directory=excluded.directory
+                    """, ("$id", id), ("$epoch", epoch), ("$path", path), ("$directory", directory ? 1 : 0));
                 await insert.ExecuteNonQueryAsync(ct);
+            }
+            using var capacity = Command(tx, "SELECT COALESCE(SUM(members),0),COALESCE(SUM(member_bytes),0) FROM usage_by_root");
+            await using (var reader = await capacity.ExecuteReaderAsync(ct))
+            {
+                await reader.ReadAsync(ct);
+                if (reader.GetInt64(0) > MaximumPaths || reader.GetInt64(1) > MaximumPathBytes)
+                    throw new IOException("Concurrent audit inventory capacity reached; existing scheduling evidence is retained.");
             }
             await tx.CommitAsync(ct); return true;
         }, ct);
@@ -325,7 +377,8 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
     {
         using var command = Command(null, """
             SELECT MIN(due) FROM (
-              SELECT p.due FROM incremental_paths p JOIN incremental_roots r ON r.mapping=p.mapping WHERE r.enabled=1 AND COALESCE(r.error,'')<>'RecoveryRequired'
+              SELECT (SELECT MIN(p.due) FROM incremental_paths p WHERE p.mapping=r.mapping) AS due
+              FROM incremental_roots r WHERE r.enabled=1 AND COALESCE(r.error,'')<>'RecoveryRequired'
               UNION ALL
               SELECT r.audit_due FROM incremental_roots r WHERE r.enabled=1 AND r.audit_building=0 AND COALESCE(r.error,'')<>'RecoveryRequired'
                 AND NOT EXISTS(SELECT 1 FROM incremental_paths p WHERE p.mapping=r.mapping)
