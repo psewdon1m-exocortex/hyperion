@@ -189,6 +189,12 @@ internal sealed class DesktopSyncController : IAsyncDisposable
                 }));
                 var result = await Service.SyncIncrementalAsync(ClientId, _mappings.Values.ToArray(), Connection!, ct: ct, detailed: progress, forceAudit: force);
                 ct.ThrowIfCancellationRequested();
+                if (!State.Mirrors.Any(mirror => mirror.Enabled))
+                {
+                    Status = Outcome.Stopped;
+                    Notice = null;
+                    break;
+                }
                 ApplyStatistics(result.Mirrors); State.AccentColor = result.Palette.AccentColor; State.LastRun = DateTimeOffset.Now;
                 foreach (var mirror in State.Mirrors)
                     mirror.Scheduled = result.Scheduled.FirstOrDefault(item => item.MappingId == mirror.Id);
@@ -324,6 +330,11 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             if(!enabled)_activity.End(mirror.Id,Outcome.Stopped,"Folder paused; original files retained.");
             if (_mappings.TryGetValue(mirror.Id, out var mapping)) _mappings[mirror.Id] = mapping with { Enabled = enabled };
             mirror.Enabled = enabled; mirror.Scheduled = null; _progress = null;
+            if (!enabled && !State.Mirrors.Any(item => item.Enabled))
+            {
+                Status = Outcome.Stopped;
+                Notice = null;
+            }
             State.AddLog(enabled ? "Folder enabled" : "Folder paused", mirror.Path); _views.Write(State);
         }
         finally { mirror.Configuring = false; Announce(); }

@@ -59,6 +59,40 @@ public sealed class IncrementalSyncQueueTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedSyncDelaySchedulesInitialVerificationBeforeLaterChanges(bool interrupted)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "queue.db");
+        var clock = new DelayClock();
+        var roots = new Dictionary<string, (string, bool)> { ["one"] = ("source", true) };
+        await using var queue = await IncrementalSyncQueue.OpenAsync(file, clock, ct);
+        await queue.ConfigureAsync(roots, ct);
+        var epoch = await queue.BeginAuditAsync("one", 1, ct);
+        await queue.FinishAuditBuildAsync("one", 1, epoch, ct);
+        if (!interrupted) await queue.CompleteAuditAsync("one", 1, epoch, null, ct);
+        await queue.ConfigureAsync(roots, ct, new Dictionary<string, int> { ["one"] = 3600 });
+        var due = clock.Current.AddHours(1).ToUnixTimeMilliseconds();
+        clock.Current = clock.Current.AddMinutes(15);
+        await queue.EnqueueAsync("one", 2, ["busy"], ct: ct);
+        Assert.Equal(due, await queue.NextDueAsync(ct));
+        clock.Current = clock.Current.AddMinutes(45);
+        Assert.Empty(await queue.PeekAsync(ct: ct));
+        Assert.Equal(due, Assert.Single(await queue.RootsAsync(ct)).AuditDueMilliseconds);
+        await queue.RequireAuditAsync("one", ct, settled: true);
+        var next = await queue.BeginAuditAsync("one", 2, ct);
+        await queue.EnqueueAsync("one", 2, ["busy", "stable"], audit: true, ct: ct);
+        await queue.FinishAuditBuildAsync("one", 2, next, ct);
+        var stable = Assert.Single(await queue.PeekAsync(ct: ct));
+        Assert.Equal("stable", stable.Path);
+        await queue.AcknowledgeAsync(stable, ct);
+        Assert.Empty(await queue.PeekAsync(ct: ct));
+        clock.Current = clock.Current.AddMinutes(15);
+        Assert.Equal("busy", Assert.Single(await queue.PeekAsync(ct: ct)).Path);
+    }
+
     [Fact]
     public async Task CapacityAccountingSurvivesDuplicatePathsRollbackAndRestart()
     {

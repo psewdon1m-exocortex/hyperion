@@ -29,6 +29,56 @@ public sealed partial class DesktopTests
         => Assert.Equal(expected, DesktopSyncController.ExclusionPath(@"C:\Work\Notes", input));
 
     [Fact]
+    public Task ChangingDelayAndExclusionsDuringAnActiveSessionPreservesFolderAndFiles() => Sta.Run(async () =>
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var profile = Profile();
+        var source = Path.Combine(Path.GetDirectoryName(profile.StateDirectory)!, "source");
+        Directory.CreateDirectory(source);
+        var file = Path.Combine(source, "work.txt");
+        await File.WriteAllTextAsync(file, "original", ct);
+        var client = await new ClientIdentityStore(profile.StateDirectory).GetOrCreateAsync(ct);
+        var store = new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db"));
+        await store.InitializeAsync(ct);
+        await store.AddMappingAsync(new("source", client, source, true, DateTimeOffset.UtcNow), ct);
+        new WindowsConnectionStore(profile.StateDirectory).Write(new(new("https://kernel.test"), new string('a',43), new string('b',43), "Assigned"));
+        using var transport = new HeldTransport();
+        using var http = new HttpClient(transport);
+        await using var controller = await DesktopSyncController.OpenAsync(profile, () => new(profile, http));
+        var mirror = Assert.Single(controller.State.Mirrors);
+        var active = controller.StartAsync(false);
+        try
+        {
+            await transport.Entered.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+            var change = controller.SetSyncDelayAsync(mirror, 3600);
+            Assert.False(change.IsCompleted);
+            await controller.StopAsync().WaitAsync(TimeSpan.FromSeconds(15), ct);
+            await change.WaitAsync(TimeSpan.FromSeconds(15), ct);
+            await active;
+            Assert.True(transport.Cancelled);
+            Assert.Equal(3600, mirror.SyncDelaySeconds);
+            Assert.True(mirror.Enabled);
+            Assert.Equal("original", await File.ReadAllTextAsync(file, ct));
+            controller.Resume();
+            await controller.StartAsync(false).WaitAsync(TimeSpan.FromSeconds(15), ct);
+            await controller.SaveExclusionsAsync(mirror, [], ["work.txt"]);
+            Assert.Equal("work.txt", Assert.Single(mirror.Excluded));
+            Assert.Equal(3600, mirror.SyncDelaySeconds);
+            await controller.SaveExclusionsAsync(mirror, ["work.txt"], []);
+            Assert.Empty(mirror.Excluded);
+            Assert.Equal("original", await File.ReadAllTextAsync(file, ct));
+            var waiting = controller.StartAsync(false);
+            await controller.SetMappingEnabledAsync(mirror, false);
+            await waiting.WaitAsync(TimeSpan.FromSeconds(15), ct);
+            Assert.Equal(Outcome.Stopped, controller.Status);
+            Assert.Null(mirror.Scheduled);
+            Assert.DoesNotContain(controller.State.Log, entry => entry.Action == "Waiting to retry");
+            Assert.Equal(0, transport.Mutations);
+        }
+        finally { await controller.StopAsync(); }
+    });
+
+    [Fact]
     public Task AddedFolderIsPersistedPausedWhileExclusionsAreConfiguredWithoutNetworkWork() => Sta.Run(async () =>
     {
         var profile = Profile();

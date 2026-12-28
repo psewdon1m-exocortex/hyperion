@@ -321,11 +321,13 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
         var delay = settled ? 0 : _delays.GetValueOrDefault(id);
         using var command = Command(null, """
             UPDATE incremental_roots SET audit_required=1,
-                audit_due=CASE WHEN $due=0 THEN 0
+                audit_due=CASE WHEN audit_required=1 AND audit_due>0 AND $preserve=1 THEN audit_due
+                    WHEN $due=0 THEN 0
                     WHEN audit_required=1 AND audit_due>0 THEN MIN(audit_due,$due)
                     ELSE $due END
             WHERE mapping=$id
-            """, ("$id", id), ("$due", delay == 0 ? 0 : Now + delay * 1000L));
+            """, ("$id", id), ("$due", delay == 0 ? 0 : Now + delay * 1000L),
+            ("$preserve", settled && _delays.ContainsKey(id)));
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }, ct);
 
@@ -430,7 +432,7 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
               FROM incremental_roots r WHERE r.enabled=1 AND COALESCE(r.error,'')<>'RecoveryRequired'
               UNION ALL
               SELECT r.audit_due FROM incremental_roots r WHERE r.enabled=1 AND r.audit_building=0 AND COALESCE(r.error,'')<>'RecoveryRequired'
-                AND ((r.audit_epoch=0 AND r.audit_due>0)
+                AND ((r.audit_required=1 AND r.audit_due>0 AND r.error IS NULL)
                      OR NOT EXISTS(SELECT 1 FROM incremental_paths p WHERE p.mapping=r.mapping))
             )
             """);

@@ -24,7 +24,12 @@ from 00:00:01 through 24:00:00. Each changed path has its own deadline.
 Another event on the same path restarts its timer. A continuously rewritten
 file may never be uploaded. Other paths can become eligible independently.
 
-The initial check waits for the chosen interval. The queue persists the path
+The initial check waits for the chosen interval. A later edit starts a new
+timer for its path without moving the folder check. Changing the delay or
+exclusions starts a new check under the saved policy. Already admitted
+requests can finish before the setting is saved. Pausing a folder stops its
+work and removes its pending paths from the active schedule.
+The queue persists the path
 and deadline across restarts. The client reads the current file at dispatch.
 It does not save intermediate contents for this feature. Temporary files that
 disappear before dispatch are skipped. Existing remote copies remain subject

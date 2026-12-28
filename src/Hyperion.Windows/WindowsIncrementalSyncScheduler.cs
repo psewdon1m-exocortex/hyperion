@@ -130,8 +130,12 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                         continue;
                     }
                     if (root.Finishing || root.Build is { IsCompleted: false }) continue;
+                    // A new folder policy has its own deadline. An unrelated
+                    // path can still be waiting when the inventory becomes due.
+                    var scheduledAudit = root.Mapping.SyncDelaySeconds > 0 && state.AuditDueMilliseconds > 0
+                        && state.BlockReason is null;
                     if (state.AuditDueMilliseconds <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                        && (state.AuditBuilding || state.AuditRequired && state.Pending == 0 || state.AuditEpoch <= 0))
+                        && (state.AuditBuilding || state.AuditRequired && (state.Pending == 0 || scheduledAudit) || state.AuditEpoch <= 0))
                         root.Build = Task.Run(() => BuildAuditAsync(root,detailed));
                 }
                 var batch = await _queue.PeekAsync(auditTurn: ++turns % 8 == 0 && auditTask is null,
@@ -172,16 +176,20 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     || Volatile.Read(ref value.PendingObservations) > 0 || _overflow.ContainsKey(value.Mapping.MappingId))) { await Task.Delay(50, ct); continue; }
                 break;
             }
-            var currentRoots = await _queue!.RootsAsync(ct);
+            // A folder being paused can still have a queue entry while its
+            // native reader is draining. Only report the live generation.
+            var currentRoots = (await _queue!.RootsAsync(ct)).Where(state =>
+                state.Enabled && _roots.TryGetValue(state.MappingId, out var root)
+                && root.Generation == state.Generation && !root.Stop.IsCancellationRequested).ToArray();
             var scheduled = new List<WindowsSyncDelay>();
             long pending = 0;
-            foreach (var state in currentRoots.Where(root => root.Enabled))
+            foreach (var state in currentRoots)
             {
                 var waiting = await WaitingAsync(state, ct);
                 if (waiting is not null) scheduled.Add(waiting);
                 else pending += state.Pending + (state.AuditRequired || state.AuditEpoch > 0 ? 1 : 0);
             }
-            var recovery = currentRoots.Where(root => root.Enabled && root.BlockReason == "RecoveryRequired").Select(root => root.MappingId).ToArray();
+            var recovery = currentRoots.Where(root => root.BlockReason == "RecoveryRequired").Select(root => root.MappingId).ToArray();
             var stats = await new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db")).ListSyncMappingStatsAsync(clientId, ct);
             return new(uploaded, checked((int)Math.Min(pending, int.MaxValue)), _last?.Palette ?? SaturnPalette.Default, stats)
             { Scheduled = scheduled, RecoveryRequiredMappings = recovery, Notices = recovery.Select(id => _roots.GetValueOrDefault(id)?.RecoveryMessage ?? "A retired original upload requires review before this folder can write.")
@@ -201,7 +209,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         if (!_roots.TryGetValue(state.MappingId, out var root) || root.Mapping.SyncDelaySeconds == 0
             || state.BlockReason is not null) return null;
         var next = await _queue!.NextPathDueAsync(state.MappingId, ct);
-        if (state.AuditRequired && (next is null || state.AuditEpoch <= 0))
+        if (state.AuditRequired && (next is null || state.AuditDueMilliseconds > 0))
             next = Math.Min(next ?? long.MaxValue, state.AuditDueMilliseconds);
         return next > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             ? new(state.MappingId, state.Pending, DateTimeOffset.FromUnixTimeMilliseconds(next.Value))
@@ -473,6 +481,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         await _configuration.WaitAsync(ct);
         try
         {
+            if (_stop.IsCancellationRequested) return;
             _queue ??= await IncrementalSyncQueue.OpenAsync(Path.Combine(profile.StateDirectory, "incremental-sync", "queue.db"), ct: ct);
             var state = new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db")); await state.InitializeAsync(ct);
             var mappings = (await state.ListMappingsAsync(ct)).Where(value => value.ClientInstanceId == clientId).ToArray();
@@ -877,7 +886,13 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();
-        foreach (var root in _roots.Values) await StopRootAsync(root);
+        // Join any policy refresh before closing readers and checkpointing.
+        await _configuration.WaitAsync();
+        try
+        {
+            foreach (var root in _roots.Values) await StopRootAsync(root);
+        }
+        finally { _configuration.Release(); }
         if (_pump is not null) await _pump;
         await _run.WaitAsync();
         try { if (_queue is not null) await _queue.DisposeAsync(); }
