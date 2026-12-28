@@ -13,6 +13,7 @@ public sealed record WindowsSyncResult(int UploadedFiles, int DeferredFiles, Sat
     public IReadOnlyList<string> RecoveryRequiredMappings { get; init; } = [];
     public IReadOnlyList<string> Notices { get; init; } = [];
     public IReadOnlyList<WindowsSyncDelay> Scheduled { get; init; } = [];
+    internal bool PolicyChanged { get; init; }
     internal bool AuditRestartRequired { get; init; }
     internal bool YieldedToChanges { get; init; }
 }
@@ -180,6 +181,23 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             var paths = FolderExclusions.Read(mapping) ?? await FolderExclusions.ReadRetainedAsync(mapping, cancellationToken);
             exclusions.Add(mapping.MappingId, new MappingSyncPolicy("legacy", paths));
         }
+        var state = new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db"));
+        await state.InitializeAsync(cancellationToken);
+        var savedMappings = (await state.ListMappingsAsync(cancellationToken))
+            .Where(mapping => mapping.ClientInstanceId == clientInstanceId)
+            .ToDictionary(mapping => mapping.MappingId, StringComparer.Ordinal);
+        if (selection is not null)
+        {
+            // Selection precedes admission. A settings write can win the
+            // gate between those steps, including while a prior PUT drains.
+            var selected = mappings.FirstOrDefault(mapping => mapping.MappingId == selection.MappingId);
+            if (selected is null || !savedMappings.TryGetValue(selection.MappingId, out var current)
+                || !current.Enabled || current.LocalPath != selected.LocalPath
+                || current.SyncDelaySeconds != selected.SyncDelaySeconds
+                || current.ExactMirrorEnabled != selected.ExactMirrorEnabled
+                || exclusions[selection.MappingId].Hash != selection.PolicyHash)
+                return new(0, 0, SaturnPalette.Default, []) { PolicyChanged = true };
+        }
         if (mappings.GroupBy(mapping => WebDavSyncClient.CanonicalPathKey(MappingName(mapping))).Any(group => group.Count() > 1))
             throw new InvalidDataException("Selected directories have colliding Saturn folder names; recovery cannot choose an owner.");
         var prepared = await PrepareAsync(clientInstanceId, connection, cancellationToken);
@@ -228,11 +246,6 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             return await SyncGuardedAsync(clientInstanceId, mappings, prepared, capability, progress, cancellationToken);
         }
         {
-            var state = new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db"));
-            await state.InitializeAsync(cancellationToken);
-            var savedMappings = (await state.ListMappingsAsync(cancellationToken))
-                .Where(mapping => mapping.ClientInstanceId == clientInstanceId)
-                .ToDictionary(mapping => mapping.MappingId, StringComparer.Ordinal);
             var client = new WebDavSyncClient(_http, state) { RetainedOriginalsDirectory = Path.Combine(profile.StateDirectory, "legacy-originals") };
             var metadata = new WindowsSyncMetadataClient(_capabilitiesHttp);
             var metadataCapability = await metadata.NegotiateAsync(prepared.SaturnOrigin, prepared.RootId, prepared.SaturnToken, cancellationToken);

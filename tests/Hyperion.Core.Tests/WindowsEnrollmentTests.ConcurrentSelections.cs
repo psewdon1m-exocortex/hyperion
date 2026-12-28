@@ -28,7 +28,8 @@ public sealed partial class WindowsEnrollmentTests
         using var http = new HttpClient(handler);
         await using var service = new WindowsSyncService(new("parallelfixture", directory, false), http);
         var connection = new WindowsConnection(new("https://kernel.test"), "fixture", new string('b', 43), "Assigned");
-        WindowsSyncSelection Select(string path) => new(mapping.MappingId, new([new(Path.Combine(source, path), path, false)], []), false);
+        WindowsSyncSelection Select(string path) => new(mapping.MappingId, new MappingSyncPolicy("legacy", []).Hash,
+            new([new(Path.Combine(source, path), path, false)], []), false);
         var audit = service.SyncSelectedAsync("client", [mapping], connection, Select("blocked.md"), null, ct);
         await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
         var foreground = await service.SyncSelectedAsync("client", [mapping], connection, Select("urgent.md"), null, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
@@ -39,6 +40,43 @@ public sealed partial class WindowsEnrollmentTests
         await audit.WaitAsync(TimeSpan.FromSeconds(5), ct);
         Assert.Empty(await state.ListMappingsAsync(ct));
         Assert.All(Directory.EnumerateFiles(source), file => Assert.Equal("same", File.ReadAllText(file)));
+    }
+
+    [Theory]
+    [InlineData("exclude")]
+    [InlineData("delay")]
+    [InlineData("mirror")]
+    public async Task PolicyChangesInvalidateSelectedWorkBeforeNetworkAdmission(string change)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var directory = Path.Combine(Path.GetTempPath(), "hyperion-policy-admission-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(directory, "source");
+        Directory.CreateDirectory(source);
+        var file = Path.Combine(source, "late.txt");
+        await File.WriteAllTextAsync(file, "original", ct);
+        var state = new HyperionStateStore(Path.Combine(directory, "hyperion.db"));
+        await state.InitializeAsync(ct);
+        var mapping = new SyncMapping("mapping", "client", source, true, DateTimeOffset.UtcNow);
+        await state.AddMappingAsync(mapping, ct);
+        var remote = new System.Collections.Concurrent.ConcurrentDictionary<string, CorpusItem>(StringComparer.Ordinal);
+        using var backend = new CorpusMetadataHandler(new Handler("Assigned"), remote);
+        using var http = new HttpClient(backend);
+        await using var service = new WindowsSyncService(new("admission", directory, false), http);
+        var connection = new WindowsConnection(new("https://kernel.test"), "fixture", new string('b', 43), "Assigned");
+        var policy = new MappingSyncPolicy("legacy", []);
+        var snapshot = new WindowsLocalSnapshot([new(file, "late.txt", false)], []);
+        if (change == "exclude") await service.SetExcludedFoldersAsync(mapping, ["late.txt"], [], ct);
+        if (change == "delay") await service.SetSyncDelayAsync(mapping.MappingId, "client", 3600, ct);
+        if (change == "mirror") await service.SetExactMirrorEnabledAsync(mapping.MappingId, "client", false, ct);
+        foreach (var complete in new[] { false, true })
+        {
+            var selection = new WindowsSyncSelection(mapping.MappingId, policy.Hash, snapshot, complete);
+            var result = await service.SyncSelectedAsync("client", [mapping], connection, selection, null, ct);
+            Assert.True(result.PolicyChanged);
+            Assert.Equal(0, result.UploadedFiles);
+        }
+        Assert.Equal(0, backend.Requests);
+        Assert.Equal("original", await File.ReadAllTextAsync(file, ct));
     }
 
     private sealed class SelectionBarrier(HttpMessageHandler inner) : DelegatingHandler(inner)
