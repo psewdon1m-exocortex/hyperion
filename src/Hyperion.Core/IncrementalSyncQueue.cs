@@ -193,7 +193,7 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
         return roots;
     }, ct);
 
-    public Task<bool> EnqueueAsync(string id, long generation, IReadOnlyList<string> paths, bool audit = false, CancellationToken ct = default)
+    public Task<bool> EnqueueAsync(string id, long generation, IReadOnlyList<string> paths, bool audit = false, CancellationToken ct = default, bool forceAudit = false)
         => Serial(async () =>
         {
             if (paths.Count > 500) throw new ArgumentOutOfRangeException(nameof(paths));
@@ -204,8 +204,8 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             // Replay can include existing paths. Charge only the rows actually inserted,
             // and keep the audit obligation atomic with rejecting an oversized page.
             tx.Save("admission");
-            // Only a change restarts the timer. An audit must neither shorten
-            // an existing quiet period nor perpetually push it out.
+            // An ordinary audit preserves the quiet period. Explicit Sync now
+            // also admits paths replayed between RunNow and the inventory page.
             var delay = _delays.GetValueOrDefault(id);
             var due = Now + (audit ? 0 : delay * 1000L);
             foreach (var path in paths)
@@ -214,9 +214,9 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
                 using var insert = Command(tx, """
                     INSERT INTO incremental_paths VALUES($id,$path,$revision,$audit,$due)
                     ON CONFLICT(mapping,path) DO UPDATE SET revision=$revision,audit=MIN(audit,$audit),
-                        due=CASE WHEN $delayed=0 THEN MIN(due,$due)
+                        due=CASE WHEN $delayed=0 OR $force=1 THEN MIN(due,$due)
                                  WHEN $audit=1 THEN due ELSE $due END
-                    """, ("$id", id), ("$path", path), ("$revision", sequence), ("$audit", audit ? 1 : 0), ("$due", due), ("$delayed", delay > 0));
+                    """, ("$id", id), ("$path", path), ("$revision", sequence), ("$audit", audit ? 1 : 0), ("$due", due), ("$delayed", delay > 0), ("$force", audit && forceAudit));
                 await insert.ExecuteNonQueryAsync(ct);
             }
             using var occupancy = Command(tx, "SELECT COALESCE(SUM(pending),0),COALESCE(SUM(path_bytes),0) FROM usage_by_root");
@@ -321,11 +321,13 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
         var delay = settled ? 0 : _delays.GetValueOrDefault(id);
         using var command = Command(null, """
             UPDATE incremental_roots SET audit_required=1,
-                audit_due=CASE WHEN $due=0 THEN 0
+                audit_due=CASE WHEN audit_required=1 AND audit_due>0 AND $preserve=1 THEN audit_due
+                    WHEN $due=0 THEN 0
                     WHEN audit_required=1 AND audit_due>0 THEN MIN(audit_due,$due)
                     ELSE $due END
             WHERE mapping=$id
-            """, ("$id", id), ("$due", delay == 0 ? 0 : Now + delay * 1000L));
+            """, ("$id", id), ("$due", delay == 0 ? 0 : Now + delay * 1000L),
+            ("$preserve", settled && _delays.ContainsKey(id)));
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }, ct);
 
@@ -430,7 +432,7 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
               FROM incremental_roots r WHERE r.enabled=1 AND COALESCE(r.error,'')<>'RecoveryRequired'
               UNION ALL
               SELECT r.audit_due FROM incremental_roots r WHERE r.enabled=1 AND r.audit_building=0 AND COALESCE(r.error,'')<>'RecoveryRequired'
-                AND ((r.audit_epoch=0 AND r.audit_due>0)
+                AND ((r.audit_required=1 AND r.audit_due>0 AND r.error IS NULL)
                      OR NOT EXISTS(SELECT 1 FROM incremental_paths p WHERE p.mapping=r.mapping))
             )
             """);

@@ -18,6 +18,7 @@ public sealed partial class WindowsSyncService
 
     public async Task NotifyMappingsChangedAsync(CancellationToken ct = default)
     {
+        if (_admissionPaused) return;
         if (_incremental is { } scheduler)
             await Task.Run(() => scheduler.RefreshAsync(ct), ct);
         NotifyIncrementalWork();
