@@ -92,7 +92,11 @@ public sealed partial class HyperionStateStore
     // reader; new metadata admission stops if outstanding frames exceed budget.
     public async Task<BootstrapCheckpointResult> CheckBootstrapWalAsync(bool force = false, CancellationToken cancellationToken = default)
     {
-        var physical = File.Exists(databasePath + "-wal") ? new FileInfo(databasePath + "-wal").Length : 0;
+        // SQLite may remove its WAL as the last connection closes. Read
+        // the length once and tolerate only disappearance of the sidecar.
+        long physical;
+        try { physical = new FileInfo(databasePath + "-wal").Length; }
+        catch (FileNotFoundException) { physical = 0; }
         var last = Volatile.Read(ref _bootstrapLastCheckpoint);
         var now = Environment.TickCount64;
         if (!force && (physical <= BootstrapWalAdmissionBytes || now < Interlocked.Read(ref _bootstrapNextCheckpointAt)))

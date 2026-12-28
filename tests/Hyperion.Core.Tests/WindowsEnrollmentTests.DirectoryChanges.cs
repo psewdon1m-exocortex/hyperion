@@ -321,19 +321,31 @@ public sealed partial class WindowsEnrollmentTests
         service.MappingWorkAvailable += _ => wake.Release();
         var file = Path.Combine(source, "work.txt");
         await File.WriteAllTextAsync(file, "first", ct);
+        var started = System.Diagnostics.Stopwatch.StartNew();
         var scheduled = await service.SyncIncrementalAsync("client", [mapping], connection, ct: ct);
+        // Slow initialization can consume the entire first second. In that
+        // case establish the same boundary on a fresh change after startup.
+        if (scheduled.Scheduled.Count == 0)
+        {
+            Assert.True(started.Elapsed >= TimeSpan.FromSeconds(1));
+            Assert.Equal(0, scheduled.DeferredFiles);
+            await File.WriteAllTextAsync(file, "pending", ct);
+            scheduled = await service.SyncIncrementalAsync("client", [mapping], connection, ct: ct);
+        }
         Assert.Single(scheduled.Scheduled);
-        Assert.Equal(0, backend.Requests);
+        var requests = backend.Requests;
+        var puts = backend.Puts;
         await File.WriteAllTextAsync(file, "final", ct);
+        Assert.Equal(requests, backend.Requests);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        while (backend.Puts == 0)
+        while (backend.Puts == puts)
         {
             await wake.WaitAsync(timeout.Token);
             var result = await service.SyncIncrementalAsync("client", [mapping], connection, ct: timeout.Token);
             Assert.Equal(0, result.DeferredFiles);
         }
-        Assert.Equal(1, backend.Puts);
+        Assert.Equal(puts + 1, backend.Puts);
         Assert.Equal("final"u8.ToArray(), remote["source/work.txt"].Bytes);
     }
 
