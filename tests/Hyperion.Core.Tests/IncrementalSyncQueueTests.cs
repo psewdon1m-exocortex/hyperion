@@ -59,6 +59,27 @@ public sealed class IncrementalSyncQueueTests
         }
     }
 
+    [Fact]
+    public async Task SyncDelayManualInventoryAdmitsLateReplayOnlyForAnExplicitCheck()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "queue.db");
+        var clock = new DelayClock();
+        await using var queue = await IncrementalSyncQueue.OpenAsync(file, clock, ct);
+        await queue.ConfigureAsync(new Dictionary<string, (string, bool)> { ["one"] = ("source", true) }, ct,
+            new Dictionary<string, int> { ["one"] = 3600 });
+        await queue.RunNowAsync("one", ct);
+        var epoch = await queue.BeginAuditAsync("one", 1, ct);
+        await queue.EnqueueAsync("one", 1, ["replayed"], ct: ct);
+        await queue.EnqueueAsync("one", 1, ["replayed"], audit: true, ct: ct, forceAudit: true);
+        await queue.FinishAuditBuildAsync("one", 1, epoch, ct);
+        var admitted = Assert.Single(await queue.PeekAsync(ct: ct));
+        Assert.Equal("replayed", admitted.Path);
+        await queue.EnqueueAsync("one", 1, ["replayed"], ct: ct);
+        Assert.False(await queue.AcknowledgeAsync(admitted, ct));
+        Assert.Empty(await queue.PeekAsync(ct: ct));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

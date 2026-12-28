@@ -96,7 +96,11 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             if (forceAudit)
                 foreach (var root in _roots.Values)
                 {
-                    if (root.Mapping.SyncDelaySeconds > 0) await _queue!.RunNowAsync(root.Mapping.MappingId, ct);
+                    if (root.Mapping.SyncDelaySeconds > 0)
+                    {
+                        await root.NativeReady.Task.WaitAsync(ct);
+                        if (!root.Stop.IsCancellationRequested) await _queue!.RunNowAsync(root.Mapping.MappingId, ct);
+                    }
                     else await _queue!.RequireAuditAsync(root.Mapping.MappingId, ct);
                 }
             var uploaded = 0; var turns = 0;
@@ -135,8 +139,8 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     var scheduledAudit = root.Mapping.SyncDelaySeconds > 0 && state.AuditDueMilliseconds > 0
                         && state.BlockReason is null;
                     if (state.AuditDueMilliseconds <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                        && (state.AuditBuilding || state.AuditRequired && (state.Pending == 0 || scheduledAudit) || state.AuditEpoch <= 0))
-                        root.Build = Task.Run(() => BuildAuditAsync(root,detailed));
+                        && (state.AuditBuilding || state.AuditRequired && (state.Pending == 0 || scheduledAudit || forceAudit) || state.AuditEpoch <= 0))
+                        root.Build = Task.Run(() => BuildAuditAsync(root, detailed, forceAudit));
                 }
                 var batch = await _queue.PeekAsync(auditTurn: ++turns % 8 == 0 && auditTask is null,
                     limit: auditTask is null ? 128 : 32, ct: ct,
@@ -765,7 +769,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             ActivityOnly=Volatile.Read(ref _foregroundActive)>0 };
     }
 
-    private async Task BuildAuditAsync(Root root,IProgress<WindowsSyncProgress>? detailed)
+    private async Task BuildAuditAsync(Root root, IProgress<WindowsSyncProgress>? detailed, bool forceAudit)
     {
         var admitted = false;
         try
@@ -810,7 +814,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 if (!await _queue.SaveAuditMembersAsync(root.Mapping.MappingId, root.Generation, epoch, batch.Select(entry => (entry.RelativePath, entry.IsDirectory)).ToArray(), ct)) return;
                 var foregroundBootstrap = firstPage && root.InitialWork && _auditInFlight.Count > 0 && root.Mapping.SyncDelaySeconds == 0;
                 firstPage = false;
-                if (!await _queue.EnqueueAsync(root.Mapping.MappingId, root.Generation, batch.Select(entry => entry.RelativePath).ToArray(), audit: !foregroundBootstrap, ct: ct))
+                if (!await _queue.EnqueueAsync(root.Mapping.MappingId, root.Generation, batch.Select(entry => entry.RelativePath).ToArray(), audit: !foregroundBootstrap, ct: ct, forceAudit: forceAudit))
                     throw new IOException("Durable change queue capacity reached; audit obligation retained.");
             }
             await _queue.FinishAuditBuildAsync(root.Mapping.MappingId, root.Generation, epoch, ct);
