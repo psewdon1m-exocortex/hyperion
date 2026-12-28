@@ -20,7 +20,7 @@ function Start-Client {
         if ($p.MainWindowHandle -ne 0 -and $p.MainWindowTitle -eq "Hyperion $([char]0xb7) $profile" -and (Test-Path (Join-Path $state 'hyperion.db'))) { return $p }
         Start-Sleep -Milliseconds 100
     }
-    throw 'Missing test window.'
+    throw "Missing test window. Title $($p.MainWindowTitle), database $(Test-Path (Join-Path $state 'hyperion.db'))."
 }
 function Close-Client($p) {
     if (!$p.CloseMainWindow() -or !$p.WaitForExit(25000)) { throw 'The test client did not stop cleanly.' }
@@ -51,8 +51,8 @@ function Wait-Log([string]$action, [int]$count) {
     throw "Activity missing: $action"
 }
 New-Item -ItemType Directory -Path $state,$source | Out-Null
-@{Schema='neptune.desktop-view.v1';Theme="Dark";Alias='Saturn';StayInTray=$false;ConnectionPaused=$false;Log=@()} |
-    ConvertTo-Json | Set-Content -LiteralPath $log -Encoding UTF8
+$view = @{Schema='neptune.desktop-view.v1';Theme="Dark";Alias='Saturn';StayInTray=$false;ConnectionPaused=$false;Log=@()}
+[IO.File]::WriteAllText($log, ($view | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 $client = Start-Client
 Close-Client $client
 $testFile = Join-Path $source 'work.txt'
