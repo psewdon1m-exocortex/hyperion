@@ -99,8 +99,58 @@ public sealed partial class DesktopTests
         Assert.False(controller.Active);
     });
 
+    [Theory]
+    [InlineData("00:00:01", 1)]
+    [InlineData("01:00:00", 3600)]
+    [InlineData("23:59:59", 86399)]
+    [InlineData("24:00:00", 86400)]
+    public void SyncDelayAcceptsWholeSecondsWithinOneDay(string value, int seconds)
+        => Assert.Equal(seconds, DesktopWindow.ParseSyncDelay(value));
+
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("24:00:01")]
+    [InlineData("01:60:00")]
+    [InlineData("-1:00:00")]
+    [InlineData("1:00")]
+    public void SyncDelayRejectsInvalidDurations(string value)
+        => Assert.Throws<ArgumentException>(() => DesktopWindow.ParseSyncDelay(value));
+
     [Fact]
-    public Task FolderRowsKeepFourCompactSquareActionsAndReturnToOverview() => Sta.Run(async () =>
+    public Task SyncDelayEditorStartsAtOneHourAndPersistsPausedFolderSettings() => Sta.Run(async () =>
+    {
+        var profile = Profile();
+        var source = Path.Combine(Path.GetDirectoryName(profile.StateDirectory)!, "source");
+        Directory.CreateDirectory(source);
+        await using (var controller = await DesktopSyncController.OpenAsync(profile))
+        {
+            await controller.AddMappingAsync(source);
+            var mirror = Assert.Single(controller.State.Mirrors);
+            Assert.False(mirror.Enabled);
+            using var owner = new DesktopWindow(controller, withTray: false, startAutomatically: false);
+            _ = new System.Windows.Interop.WindowInteropHelper(owner).EnsureHandle();
+            var dialog = owner.SyncDelayDialog(mirror);
+            var field = Assert.Single(ExclusionElements<Controls.TextBox>(dialog));
+            var enabled = Assert.Single(ExclusionElements<Controls.CheckBox>(dialog));
+            Assert.Equal("01:00:00", field.Text);
+            Assert.False(field.IsEnabled);
+            enabled.IsChecked = true;
+            Assert.True(field.IsEnabled);
+            dialog.Close();
+            await controller.SetSyncDelayAsync(mirror, 3600);
+            Assert.False(controller.Active);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => controller.SetProtectedSynchronizationAsync(true));
+        }
+        await using var reopened = await DesktopSyncController.OpenAsync(profile);
+        var restored = Assert.Single(reopened.State.Mirrors);
+        Assert.Equal(3600, restored.SyncDelaySeconds);
+        Assert.False(restored.Enabled);
+        await reopened.SetSyncDelayAsync(restored, 0);
+        Assert.Equal(0, restored.SyncDelaySeconds);
+    });
+
+    [Fact]
+    public Task FolderRowsKeepFiveCompactSquareActionsAndReturnToOverview() => Sta.Run(async () =>
     {
         await using var controller = await DesktopSyncController.OpenAsync(Profile());
         controller.State.Mirrors.Add(new Mirror
@@ -128,8 +178,9 @@ public sealed partial class DesktopTests
         var rail = Assert.Single(row.Children.OfType<CardRail>());
         var slots = rail.Children.Cast<Controls.Viewbox>().ToArray();
         var cards = slots.Select(slot => Assert.IsAssignableFrom<Controls.Primitives.ButtonBase>(slot.Child)).ToArray();
-        Assert.Equal(new[] { "Exclusions", "Remove", "Sync this folder", "Exact mirror" }, cards.Select(card => (string)card.Content));
-        Assert.True(Assert.IsType<Controls.Primitives.ToggleButton>(cards[^1]).IsChecked == true);
+        Assert.Equal(new[] { "Exclusions", "Remove", "Sync delay", "Exact mirror", "Sync this folder" }, cards.Select(card => (string)card.Content));
+        Assert.True(Assert.IsType<Controls.Primitives.ToggleButton>(cards[3]).IsChecked == true);
+        Assert.Equal("Sync delay Off", AutomationProperties.GetName(cards[2]));
         Assert.InRange(row.ActualHeight, 1, 100);
 
         foreach (var card in cards)
@@ -144,7 +195,7 @@ public sealed partial class DesktopTests
         Assert.Equal(2, nextRow.TranslatePoint(new Point(), page).Y - row.TranslatePoint(new Point(0, row.ActualHeight), page).Y, precision: 1);
         var nextRail = Assert.Single(nextRow.Children.OfType<CardRail>());
         var nextCard = Assert.IsAssignableFrom<Controls.Primitives.ButtonBase>(
-            nextRail.Children.OfType<Controls.Viewbox>().Last().Child);
+            nextRail.Children.OfType<Controls.Viewbox>().ElementAt(3).Child);
         await CheckHoverClearance();
         foreach (var look in new[] { Look.Dark, Look.Light, Look.Dark })
         {
@@ -155,7 +206,7 @@ public sealed partial class DesktopTests
             else Assert.IsType<ImageBrush>(details.Background);
             Assert.Same(cards[0].Background, details.Background);
             Assert.Same(nextCard.Background, details.Background);
-            Assert.Same(resources["Accent"], cards[^1].Background);
+            Assert.Same(resources["Accent"], cards[3].Background);
             var folderPath = Assert.IsType<Controls.TextBlock>(summary.Children[0]);
             var ink = dark ? Color.FromRgb(24, 24, 22) : Color.FromRgb(237, 233, 223);
             Assert.Equal(ink, Assert.IsType<SolidColorBrush>(folderPath.Foreground).Color);
@@ -174,7 +225,7 @@ public sealed partial class DesktopTests
 
         async Task CheckHoverClearance()
         {
-            var transitioning = new[] { cards[0], cards[^1], nextCard };
+            var transitioning = new[] { cards[0], cards[3], nextCard };
             foreach (var card in transitioning)
                 Assert.True(VisualStateManager.GoToState(card, "MouseOver", useTransitions: false));
             await Task.Delay(40, TestContext.Current.CancellationToken);
@@ -191,7 +242,7 @@ public sealed partial class DesktopTests
             }
             Assert.False(rail.ClipToBounds);
             Assert.True(previousRight > rail.TranslatePoint(new Point(rail.ActualWidth, 0), page).X);
-            var hovered = SurfaceBounds(cards[^1]);
+            var hovered = SurfaceBounds(cards[3]);
             Assert.True(hovered.Height > slots[^1].ActualHeight);
             Assert.InRange(SurfaceBounds(nextCard).Top - hovered.Bottom, .9, 2);
 

@@ -30,10 +30,16 @@ public sealed class SyncStateMigrationTests
         await fixture.Store.InitializeAsync(Ct);
         var migrated = Assert.Single(await fixture.Store.ListMappingsAsync(Ct));
         Assert.False(migrated.Enabled);
+        Assert.Equal(0, migrated.SyncDelaySeconds);
+        await fixture.Store.SetSyncDelayAsync(migrated.MappingId, migrated.ClientInstanceId, 86400, Ct);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => fixture.Store.SetSyncDelayAsync(migrated.MappingId, migrated.ClientInstanceId, 86401, Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => fixture.Store.SetSyncDelayAsync(migrated.MappingId, migrated.ClientInstanceId, -1, Ct));
         Assert.True(migrated.ExactMirrorEnabled);
         await fixture.Store.SetExactMirrorEnabledAsync(migrated.MappingId, migrated.ClientInstanceId, false, Ct);
         await fixture.Store.InitializeAsync(Ct);
-        Assert.False(Assert.Single(await fixture.Store.ListMappingsAsync(Ct)).ExactMirrorEnabled);
+        var updated = Assert.Single(await fixture.Store.ListMappingsAsync(Ct));
+        Assert.False(updated.ExactMirrorEnabled);
+        Assert.Equal(86400, updated.SyncDelaySeconds);
         Assert.Equal("C:/paused-source", Assert.Single(await fixture.Store.ListMappingsAsync(Ct)).LocalPath);
         Assert.Equal("legacy-hash", (await fixture.Store.GetSyncFileAsync("mapping-a", "kept.txt", Ct))!.Sha256);
         Assert.Equal("kept-upload", Assert.Single(await fixture.Store.ListSyncUploadCheckpointsAsync("opaque-scope", Ct)).UploadId);

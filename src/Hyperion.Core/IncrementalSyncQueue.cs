@@ -17,6 +17,7 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
     private readonly SemaphoreSlim _serial = new(1, 1);
     private readonly TimeProvider _clock;
     private bool _disposed;
+    private Dictionary<string, int> _delays = new(StringComparer.Ordinal);
     public const int MaximumPaths = 1_000_000;
     public const long MaximumPathBytes = 256L * 1024 * 1024;
     private IncrementalSyncQueue(SqliteConnection db, FileStream owner, TimeProvider clock) => (_db, _owner, _clock) = (db, owner, clock);
@@ -135,10 +136,19 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
 
     // Call before any dispatch, also after restart. Missing roots become
     // tombstones; their generations cannot accidentally admit a captured list.
-    public Task<bool> ConfigureAsync(IReadOnlyDictionary<string, (string Fingerprint, bool Enabled)> roots, CancellationToken ct = default)
+    public Task<bool> ConfigureAsync(IReadOnlyDictionary<string, (string Fingerprint, bool Enabled)> roots, CancellationToken ct = default,
+        IReadOnlyDictionary<string, int>? delays = null)
         => Serial(async () =>
         {
             if (roots.Count > 256) throw new InvalidOperationException("Incremental mapping capacity exceeded.");
+            var configured = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var id in roots.Keys)
+            {
+                var seconds = delays?.GetValueOrDefault(id) ?? 0;
+                ArgumentOutOfRangeException.ThrowIfNegative(seconds);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(seconds, SyncMapping.MaximumDelaySeconds);
+                if (seconds > 0) configured.Add(id, seconds);
+            }
             using var tx = _db.BeginTransaction();
             var existing = new Dictionary<string, (string Fingerprint, bool Enabled)>(StringComparer.Ordinal);
             using (var read = Command(tx, "SELECT mapping,fingerprint,enabled FROM incremental_roots"))
@@ -149,17 +159,24 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             foreach (var id in existing.Keys.Union(roots.Keys, StringComparer.Ordinal))
             {
                 (string Fingerprint, bool Enabled) desired = roots.GetValueOrDefault(id, (existing.GetValueOrDefault(id).Fingerprint ?? "retired", false));
+                // A delay change fences prior work like any other folder policy
+                // change. An identical configuration preserves persisted deadlines.
+                var delay = configured.GetValueOrDefault(id);
+                if (delay > 0) desired.Fingerprint += ":delay-" + delay;
                 if (existing.TryGetValue(id, out var prior) && prior == desired) continue;
                 using var set = Command(tx, """
-                    INSERT INTO incremental_roots(mapping,fingerprint,generation,enabled) VALUES($id,$fingerprint,1,$enabled)
+                    INSERT INTO incremental_roots(mapping,fingerprint,generation,enabled,audit_due) VALUES($id,$fingerprint,1,$enabled,$due)
                     ON CONFLICT(mapping) DO UPDATE SET fingerprint=$fingerprint,generation=generation+1,enabled=$enabled,
-                      audit_required=1,audit_building=0,audit_due=0,error=NULL;
+                      audit_required=1,audit_building=0,audit_due=$due,error=NULL;
                     DELETE FROM incremental_paths WHERE mapping=$id;
                     DELETE FROM incremental_audit_members WHERE mapping=$id;
-                    """, ("$id", id), ("$fingerprint", desired.Fingerprint), ("$enabled", desired.Enabled ? 1 : 0));
+                    """, ("$id", id), ("$fingerprint", desired.Fingerprint), ("$enabled", desired.Enabled ? 1 : 0),
+                    ("$due", delay == 0 ? 0 : Now + delay * 1000L));
                 await set.ExecuteNonQueryAsync(ct);
             }
-            await tx.CommitAsync(ct); return true;
+            await tx.CommitAsync(ct);
+            _delays = configured;
+            return true;
         }, ct);
 
     public Task<IReadOnlyList<IncrementalRootWork>> RootsAsync(CancellationToken ct = default) => Serial<IReadOnlyList<IncrementalRootWork>>(async () =>
@@ -187,13 +204,19 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             // Replay can include existing paths. Charge only the rows actually inserted,
             // and keep the audit obligation atomic with rejecting an oversized page.
             tx.Save("admission");
+            // Only a change restarts the timer. An audit must neither shorten
+            // an existing quiet period nor perpetually push it out.
+            var delay = _delays.GetValueOrDefault(id);
+            var due = Now + (audit ? 0 : delay * 1000L);
             foreach (var path in paths)
             {
                 sequence = checked(sequence + 1);
                 using var insert = Command(tx, """
                     INSERT INTO incremental_paths VALUES($id,$path,$revision,$audit,$due)
-                    ON CONFLICT(mapping,path) DO UPDATE SET revision=$revision,audit=MIN(audit,$audit),due=MIN(due,$due)
-                    """, ("$id", id), ("$path", path), ("$revision", sequence), ("$audit", audit ? 1 : 0), ("$due", Now));
+                    ON CONFLICT(mapping,path) DO UPDATE SET revision=$revision,audit=MIN(audit,$audit),
+                        due=CASE WHEN $delayed=0 THEN MIN(due,$due)
+                                 WHEN $audit=1 THEN due ELSE $due END
+                    """, ("$id", id), ("$path", path), ("$revision", sequence), ("$audit", audit ? 1 : 0), ("$due", due), ("$delayed", delay > 0));
                 await insert.ExecuteNonQueryAsync(ct);
             }
             using var occupancy = Command(tx, "SELECT COALESCE(SUM(pending),0),COALESCE(SUM(path_bytes),0) FROM usage_by_root");
@@ -206,7 +229,7 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
             if (overflow)
             {
                 tx.Rollback("admission");
-                using var gap = Command(tx, "UPDATE incremental_roots SET audit_required=1,audit_due=0,error=CASE WHEN error='RecoveryRequired' THEN error ELSE 'PathCapacity' END WHERE mapping=$id", ("$id", id));
+                using var gap = Command(tx, "UPDATE incremental_roots SET audit_required=1,audit_due=$due,error=CASE WHEN error='RecoveryRequired' THEN error ELSE 'PathCapacity' END WHERE mapping=$id", ("$id", id), ("$due", due));
                 await gap.ExecuteNonQueryAsync(ct);
                 await tx.CommitAsync(ct);
                 return false;
@@ -240,6 +263,7 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
                          ORDER BY p.revision LIMIT 1) AS first_revision
                     FROM incremental_roots r CROSS JOIN (SELECT 0 AS audit UNION ALL SELECT 1) kind
                     WHERE r.enabled=1 AND COALESCE(r.error,'')<>'RecoveryRequired'
+                      AND EXISTS(SELECT 1 FROM incremental_paths ready WHERE ready.mapping=r.mapping AND ready.due<=$now)
                 )
                 WHERE first_revision IS NOT NULL
                 ORDER BY {(auditTurn ? "audit DESC" : "audit")},served,first_revision LIMIT 1
@@ -292,10 +316,35 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }, ct);
 
-    public Task<bool> RequireAuditAsync(string id, CancellationToken ct = default) => Serial(async () =>
+    public Task<bool> RequireAuditAsync(string id, CancellationToken ct = default, bool settled = false) => Serial(async () =>
     {
-        using var command = Command(null, "UPDATE incremental_roots SET audit_required=1,audit_due=0 WHERE mapping=$id", ("$id", id));
+        var delay = settled ? 0 : _delays.GetValueOrDefault(id);
+        using var command = Command(null, """
+            UPDATE incremental_roots SET audit_required=1,
+                audit_due=CASE WHEN $due=0 THEN 0
+                    WHEN audit_required=1 AND audit_due>0 THEN MIN(audit_due,$due)
+                    ELSE $due END
+            WHERE mapping=$id
+            """, ("$id", id), ("$due", delay == 0 ? 0 : Now + delay * 1000L));
         return await command.ExecuteNonQueryAsync(ct) == 1;
+    }, ct);
+
+    public Task<bool> RunNowAsync(string id, CancellationToken ct = default) => Serial(async () =>
+    {
+        using var tx = _db.BeginTransaction();
+        using var command = Command(tx, """
+            UPDATE incremental_paths SET due=0 WHERE mapping=$id AND due>$now;
+            UPDATE incremental_roots SET audit_required=1,audit_due=0 WHERE mapping=$id AND enabled=1;
+            """, ("$id", id), ("$now", Now));
+        var changed = await command.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return changed != 0;
+    }, ct);
+
+    public Task<long?> NextPathDueAsync(string id, CancellationToken ct = default) => Serial<long?>(async () =>
+    {
+        using var command = Command(null, "SELECT MIN(due) FROM incremental_paths WHERE mapping=$id", ("$id", id));
+        return await command.ExecuteScalarAsync(ct) is long due ? due : null;
     }, ct);
 
     public Task<bool> RequireOriginalRecoveryAsync(string id, long generation, CancellationToken ct = default) => Serial(async () =>
@@ -381,7 +430,8 @@ public sealed class IncrementalSyncQueue : IAsyncDisposable
               FROM incremental_roots r WHERE r.enabled=1 AND COALESCE(r.error,'')<>'RecoveryRequired'
               UNION ALL
               SELECT r.audit_due FROM incremental_roots r WHERE r.enabled=1 AND r.audit_building=0 AND COALESCE(r.error,'')<>'RecoveryRequired'
-                AND NOT EXISTS(SELECT 1 FROM incremental_paths p WHERE p.mapping=r.mapping)
+                AND ((r.audit_epoch=0 AND r.audit_due>0)
+                     OR NOT EXISTS(SELECT 1 FROM incremental_paths p WHERE p.mapping=r.mapping))
             )
             """);
         return await command.ExecuteScalarAsync(ct) is long due ? due : null;

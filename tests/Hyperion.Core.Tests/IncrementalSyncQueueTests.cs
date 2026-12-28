@@ -4,6 +4,61 @@ namespace Hyperion.Core.Tests;
 
 public sealed class IncrementalSyncQueueTests
 {
+    private sealed class DelayClock : TimeProvider
+    {
+        public DateTimeOffset Current { get; set; } = DateTimeOffset.UnixEpoch.AddDays(1);
+        public override DateTimeOffset GetUtcNow() => Current;
+    }
+
+    [Fact]
+    public async Task SyncDelayCoalescesByPathAcrossRestartWithoutPostponingNeighbors()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "queue.db");
+        var clock = new DelayClock();
+        var roots = new Dictionary<string, (string, bool)> { ["delayed"] = ("source", true), ["normal"] = ("other", true) };
+        var delays = new Dictionary<string, int> { ["delayed"] = 3600 };
+        var initialDue = clock.Current.AddHours(1).ToUnixTimeMilliseconds();
+        await using (var queue = await IncrementalSyncQueue.OpenAsync(file, clock, ct))
+        {
+            await queue.ConfigureAsync(roots, ct, delays);
+            await queue.EnqueueAsync("delayed", 1, ["busy", "stable"], ct: ct);
+            await queue.EnqueueAsync("normal", 1, ["now"], ct: ct);
+            var immediate = Assert.Single(await queue.PeekAsync(ct: ct));
+            Assert.Equal("now", immediate.Path);
+            await queue.AcknowledgeAsync(immediate, ct);
+            clock.Current = clock.Current.AddMinutes(45);
+            await queue.EnqueueAsync("delayed", 1, ["busy", "busy"], ct: ct);
+            await queue.EnqueueAsync("delayed", 1, ["busy", "stable"], audit: true, ct: ct);
+            Assert.Empty(await queue.PeekAsync(ct: ct));
+            Assert.Equal(2, (await queue.RootsAsync(ct)).Single(r => r.MappingId == "delayed").Pending);
+        }
+        await using (var queue = await IncrementalSyncQueue.OpenAsync(file, clock, ct))
+        {
+            await queue.ConfigureAsync(roots, ct, delays);
+            await queue.RequireAuditAsync("delayed", ct);
+            Assert.Equal(initialDue, await queue.NextPathDueAsync("delayed", ct));
+            Assert.Equal(initialDue, (await queue.RootsAsync(ct)).Single(r => r.MappingId == "delayed").AuditDueMilliseconds);
+            clock.Current = clock.Current.AddMinutes(15);
+            var stable = Assert.Single(await queue.PeekAsync(ct: ct));
+            Assert.Equal("stable", stable.Path);
+            await queue.AcknowledgeAsync(stable, ct);
+            clock.Current = clock.Current.AddMinutes(44).AddSeconds(59);
+            Assert.Empty(await queue.PeekAsync(ct: ct));
+            clock.Current = clock.Current.AddSeconds(1);
+            var busy = Assert.Single(await queue.PeekAsync(ct: ct));
+            Assert.Equal("busy", busy.Path);
+            await queue.EnqueueAsync("delayed", 1, ["busy"], ct: ct);
+            Assert.False(await queue.AcknowledgeAsync(busy, ct));
+            Assert.Empty(await queue.PeekAsync(ct: ct));
+            await queue.RunNowAsync("delayed", ct);
+            Assert.Equal("busy", Assert.Single(await queue.PeekAsync(ct: ct)).Path);
+            await queue.ConfigureAsync(roots, ct, new Dictionary<string, int> { ["delayed"] = 1 });
+            Assert.False(await queue.EnqueueAsync("delayed", 1, ["stale"], ct: ct));
+            Assert.Empty(await queue.PeekAsync(ct: ct));
+        }
+    }
+
     [Fact]
     public async Task CapacityAccountingSurvivesDuplicatePathsRollbackAndRestart()
     {

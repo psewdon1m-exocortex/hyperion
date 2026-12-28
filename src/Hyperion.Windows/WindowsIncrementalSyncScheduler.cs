@@ -70,6 +70,8 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
     private Task? _pump;
     private long _urgent;
     private volatile bool _guarded;
+    private sealed record ConfigurationContext(string Client, WindowsConnection Connection);
+    private volatile ConfigurationContext? _configurationContext;
     private int _foregroundActive;
     private WindowsSyncResult? _last;
     private readonly ConcurrentDictionary<(string MappingId, string Path), byte> _auditInFlight = new();
@@ -83,9 +85,20 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         Task<WindowsSyncResult?>? auditTask = null;
         try
         {
+            _configurationContext = new(clientId, connection);
             await ConfigureAsync(clientId, connection, ct);
-            if (_guarded) return await service.SyncAsync(clientId, requested, connection, progress, ct, detailed);
-            if (forceAudit) foreach (var root in _roots.Values) await _queue!.RequireAuditAsync(root.Mapping.MappingId, ct);
+            if (_guarded)
+            {
+                if (_roots.Values.Any(root => root.Mapping.SyncDelaySeconds > 0))
+                    throw new InvalidOperationException("Sync delay requires ordinary synchronization.");
+                return await service.SyncAsync(clientId, requested, connection, progress, ct, detailed);
+            }
+            if (forceAudit)
+                foreach (var root in _roots.Values)
+                {
+                    if (root.Mapping.SyncDelaySeconds > 0) await _queue!.RunNowAsync(root.Mapping.MappingId, ct);
+                    else await _queue!.RequireAuditAsync(root.Mapping.MappingId, ct);
+                }
             var uploaded = 0; var turns = 0;
             while (true)
             {
@@ -129,11 +142,11 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     if (batch[0].Audit)
                     {
                         foreach (var item in batch) _auditInFlight.TryAdd((item.MappingId, item.Path), 1);
-                        auditTask = ProcessBatchAsync(clientId, connection, batch, progress, ct, detailed);
+                        auditTask = ProcessBatchAsync(clientId, connection, batch, progress, ct, detailed, forceAudit);
                     }
                     else
                     {
-                        var completed = await ProcessBatchAsync(clientId, connection, batch, progress, ct, detailed);
+                        var completed = await ProcessBatchAsync(clientId, connection, batch, progress, ct, detailed, forceAudit);
                         if (completed is not null)
                         {
                             _last = completed; uploaded += completed.UploadedFiles;
@@ -160,11 +173,18 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 break;
             }
             var currentRoots = await _queue!.RootsAsync(ct);
-            var pending = currentRoots.Where(root => root.Enabled).Sum(root => root.Pending + (root.AuditRequired || root.AuditEpoch > 0 ? 1 : 0));
+            var scheduled = new List<WindowsSyncDelay>();
+            long pending = 0;
+            foreach (var state in currentRoots.Where(root => root.Enabled))
+            {
+                var waiting = await WaitingAsync(state, ct);
+                if (waiting is not null) scheduled.Add(waiting);
+                else pending += state.Pending + (state.AuditRequired || state.AuditEpoch > 0 ? 1 : 0);
+            }
             var recovery = currentRoots.Where(root => root.Enabled && root.BlockReason == "RecoveryRequired").Select(root => root.MappingId).ToArray();
             var stats = await new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db")).ListSyncMappingStatsAsync(clientId, ct);
             return new(uploaded, checked((int)Math.Min(pending, int.MaxValue)), _last?.Palette ?? SaturnPalette.Default, stats)
-            { RecoveryRequiredMappings = recovery, Notices = recovery.Select(id => _roots.GetValueOrDefault(id)?.RecoveryMessage ?? "A retired original upload requires review before this folder can write.")
+            { Scheduled = scheduled, RecoveryRequiredMappings = recovery, Notices = recovery.Select(id => _roots.GetValueOrDefault(id)?.RecoveryMessage ?? "A retired original upload requires review before this folder can write.")
                 .ToArray() };
         }
         finally
@@ -176,8 +196,20 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         }
     }
 
+    private async Task<WindowsSyncDelay?> WaitingAsync(IncrementalRootWork state, CancellationToken ct)
+    {
+        if (!_roots.TryGetValue(state.MappingId, out var root) || root.Mapping.SyncDelaySeconds == 0
+            || state.BlockReason is not null) return null;
+        var next = await _queue!.NextPathDueAsync(state.MappingId, ct);
+        if (state.AuditRequired && (next is null || state.AuditEpoch <= 0))
+            next = Math.Min(next ?? long.MaxValue, state.AuditDueMilliseconds);
+        return next > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            ? new(state.MappingId, state.Pending, DateTimeOffset.FromUnixTimeMilliseconds(next.Value))
+            : null;
+    }
+
     private async Task<WindowsSyncResult?> ProcessBatchAsync(string clientId, WindowsConnection connection,
-        IReadOnlyList<IncrementalPathWork> batch, IProgress<string>? progress, CancellationToken ct, IProgress<WindowsSyncProgress>? detailed)
+        IReadOnlyList<IncrementalPathWork> batch, IProgress<string>? progress, CancellationToken ct, IProgress<WindowsSyncProgress>? detailed, bool forceAudit)
     {
         if (!_roots.TryGetValue(batch[0].MappingId, out var root) || root.Stop.IsCancellationRequested)
         {
@@ -209,7 +241,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     // rename. On NTFS that old path can still open the new name.
                     // Revalidate the current namespace before publishing either
                     // spelling; an actual two-name collision still fails closed.
-                    await _queue!.RequireAuditAsync(root.Mapping.MappingId, workStop.Token);
+                    await _queue!.RequireAuditAsync(root.Mapping.MappingId, workStop.Token, settled: true);
                     foreach (var item in batch.Where(item => aliases.Contains(WebDavSyncClient.CanonicalPathKey(item.Path))))
                         await _queue.AcknowledgeAsync(item, workStop.Token);
                     batch = batch.Where(item => !aliases.Contains(WebDavSyncClient.CanonicalPathKey(item.Path))).ToArray();
@@ -222,18 +254,41 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     if (batch.Any(item => !root.Policy.Excludes(item.Path) && !root.Names.ContainsKey(WebDavSyncClient.CanonicalPathKey(item.Path)) ))
                         newNamespace = true;
             if (newNamespace)
-                await _queue!.RequireAuditAsync(root.Mapping.MappingId, workStop.Token);
+                await _queue!.RequireAuditAsync(root.Mapping.MappingId, workStop.Token, settled: true);
             var snapshot = SelectPaths(root, batch);
+            if (root.Mapping.SyncDelaySeconds > 0 && !forceAudit)
+            {
+                // A restart can miss a watcher event. Do not read newly written
+                // bytes just because an older entry is already due.
+                var now = DateTimeOffset.UtcNow;
+                var quiet = TimeSpan.FromSeconds(root.Mapping.SyncDelaySeconds);
+                var waiting = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var entry in snapshot.Entries.Where(entry => !entry.IsDirectory))
+                {
+                    var changed = File.GetLastWriteTimeUtc(entry.FullPath);
+                    if (changed > now.UtcDateTime || now.UtcDateTime - changed >= quiet) continue;
+                    var item = batch.First(value => value.Path == entry.RelativePath);
+                    await _queue!.DeferAsync(item, quiet - (now.UtcDateTime - changed) + TimeSpan.FromMilliseconds(1), workStop.Token);
+                    _auditInFlight.TryRemove((item.MappingId, item.Path), out _);
+                    waiting.Add(item.Path);
+                }
+                if (waiting.Count > 0)
+                {
+                    batch = batch.Where(item => !waiting.Contains(item.Path)).ToArray();
+                    if (batch.Count == 0) return null;
+                    snapshot = SelectPaths(root, batch);
+                }
+            }
             var selected = batch.ToDictionary(value => value.Path, StringComparer.Ordinal);
             foreach (var item in batch.Where(item => !snapshot.Entries.Any(entry => entry.RelativePath == item.Path)))
             {
-                if (!root.Policy.Excludes(item.Path)) await _queue!.RequireAuditAsync(item.MappingId, ct);
+                if (!root.Policy.Excludes(item.Path)) await _queue!.RequireAuditAsync(item.MappingId, ct, settled: true);
                 await _queue!.AcknowledgeAsync(item, ct);
                 _auditInFlight.TryRemove((item.MappingId, item.Path), out _);
             }
             foreach (var item in batch.Where(item => !item.Audit && snapshot.Entries.Any(entry => entry.IsDirectory && entry.RelativePath == item.Path)))
             {
-                await _queue!.RequireAuditAsync(item.MappingId, ct);
+                await _queue!.RequireAuditAsync(item.MappingId, ct, settled: true);
                 // A moved-in populated directory can produce only one watcher
                 // event. Persist its descendants as urgent work before retiring
                 // that event; they must not wait behind the existing audit.
@@ -289,7 +344,9 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             await RecordRecoveryAsync(result, ct);
             foreach (var item in batch.Where(item => snapshot.Entries.Any(entry => entry.IsDirectory && entry.RelativePath == item.Path)))
                 await _queue!.AcknowledgeAsync(item, ct);
-            if (result.DeferredFiles > 0) foreach (var item in batch) await _queue!.DeferAsync(item, TimeSpan.FromSeconds(30), ct);
+            if (result.DeferredFiles > 0)
+                foreach (var item in batch)
+                    await _queue!.DeferAsync(item, TimeSpan.FromSeconds(Math.Max(30, root.Mapping.SyncDelaySeconds)), ct);
             if (!result.Guarded && !isAudit && !root.InitialWork) detailed?.Report(RootProgress(root,
                 new(result.DeferredFiles>0?SyncProgressStage.Waiting:SyncProgressStage.Completed)) with
                 { Activity="changes", Event=WindowsSyncEvent.FolderCompleted, UploadedFiles=result.UploadedFiles, DeferredFiles=result.DeferredFiles });
@@ -423,6 +480,8 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             var confirmed = stats.Keys.ToHashSet(StringComparer.Ordinal);
             var preferences = new WindowsPreferencesStore(profile.StateDirectory).Read();
             Volatile.Write(ref _periodicMinutes, preferences.AutomaticVerification ? preferences.VerificationIntervalMinutes : -1);
+            if (preferences.ProtectedSynchronizationEnabled && mappings.Any(mapping => mapping.Enabled && mapping.SyncDelaySeconds > 0))
+                throw new InvalidOperationException("Disable folder sync delays before using Protected mode.");
             var desired = new Dictionary<string, (string Fingerprint, bool Enabled)>(StringComparer.Ordinal);
             var policies = new Dictionary<string, MappingSyncPolicy>(StringComparer.Ordinal);
             foreach (var mapping in mappings)
@@ -446,7 +505,8 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 if (!mapping.ExactMirrorEnabled) fingerprint += ":preserve-server-files";
                 desired.Add(mapping.MappingId, (fingerprint, mapping.Enabled));
             }
-            await _queue.ConfigureAsync(desired, ct);
+            await _queue.ConfigureAsync(desired, ct,
+                mappings.ToDictionary(mapping => mapping.MappingId, mapping => mapping.SyncDelaySeconds, StringComparer.Ordinal));
             var queueRoots = await _queue.RootsAsync(ct);
             foreach (var root in queueRoots.Where(root => root.Enabled))
                 if (stats.TryGetValue(root.MappingId, out var prior))
@@ -520,15 +580,21 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                 }
                 foreach (var (key, set) in paths)
                 {
-                    await _queue!.EnqueueAsync(key.Item1, key.Item2, set.ToArray(), ct: _stop.Token); changed = true;
+                    var saved = await _queue!.EnqueueAsync(key.Item1, key.Item2, set.ToArray(), ct: _stop.Token);
+                    if (!saved) changed = true;
                     if (_roots.TryGetValue(key.Item1, out var root) && root.Generation == key.Item2)
                     {
                         Interlocked.Add(ref root.PendingObservations, -observations[key]);
+                        if (root.Mapping.SyncDelaySeconds == 0) changed = true;
                         lock (root.ProgressLock) foreach (var path in set) root.AuditDone.Remove(path);
                     }
                 }
                 foreach (var id in _overflow.Keys)
-                    if (_overflow.TryRemove(id, out _)) { await _queue!.RequireAuditAsync(id, _stop.Token); changed = true; }
+                    if (_overflow.TryRemove(id, out _))
+                    {
+                        await _queue!.RequireAuditAsync(id, _stop.Token);
+                        if (_roots.TryGetValue(id, out var root) && root.Mapping.SyncDelaySeconds == 0) changed = true;
+                    }
                 if (changed) { Interlocked.Increment(ref _urgent); service.NotifyIncrementalWork(); }
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 if (now - checkedAt >= 1000)
@@ -536,6 +602,13 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     checkedAt = now;
                     var next = await _queue!.NextDueAsync(_stop.Token);
                     if (next is { } due && due <= now && due != announced) { announced = due; service.NotifyIncrementalWork(); }
+                    if (next is null || next > now) announced = long.MinValue;
+                    if (_roots.Values.Any(root => root.Mapping.SyncDelaySeconds > 0))
+                    {
+                        foreach (var state in await _queue.RootsAsync(_stop.Token))
+                            if (state.Enabled && _roots.TryGetValue(state.MappingId, out var root) && root.Mapping.SyncDelaySeconds > 0)
+                                service.PublishDelay(state.MappingId, await WaitingAsync(state, _stop.Token));
+                    }
                 }
                 await Task.Delay(100, _stop.Token);
             }
@@ -581,7 +654,11 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
                     {
                     var saved = await _queue!.EnqueueAsync(root.Mapping.MappingId, root.Generation, paths.Where(path => !root.Policy.Excludes(path)).ToArray(), ct: ct);
                     if (saved) lock (root.ProgressLock) foreach (var path in paths) root.AuditDone.Remove(path);
-                    if (saved && paths.Count > 0) { Interlocked.Increment(ref _urgent); service.NotifyIncrementalWork(); }
+                    if (saved && relevant && root.Mapping.SyncDelaySeconds == 0)
+                    {
+                        Interlocked.Increment(ref _urgent);
+                        service.NotifyIncrementalWork();
+                    }
                     return saved;
                     }
                     finally { if (relevant) Interlocked.Decrement(ref root.PendingObservations); }
@@ -722,7 +799,7 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             foreach (var batch in snapshot.Entries.Chunk(500))
             {
                 if (!await _queue.SaveAuditMembersAsync(root.Mapping.MappingId, root.Generation, epoch, batch.Select(entry => (entry.RelativePath, entry.IsDirectory)).ToArray(), ct)) return;
-                var foregroundBootstrap = firstPage && root.InitialWork && _auditInFlight.Count > 0;
+                var foregroundBootstrap = firstPage && root.InitialWork && _auditInFlight.Count > 0 && root.Mapping.SyncDelaySeconds == 0;
                 firstPage = false;
                 if (!await _queue.EnqueueAsync(root.Mapping.MappingId, root.Generation, batch.Select(entry => entry.RelativePath).ToArray(), audit: !foregroundBootstrap, ct: ct))
                     throw new IOException("Durable change queue capacity reached; audit obligation retained.");
@@ -787,8 +864,8 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
         }
         finally { _configuration.Release(); }
     }
-    internal Task RefreshAsync(string clientId, WindowsConnection connection, CancellationToken ct)
-        => ConfigureAsync(clientId, connection, ct);
+    internal Task RefreshAsync(CancellationToken ct)
+        => _configurationContext is { } current ? ConfigureAsync(current.Client, current.Connection, ct) : Task.CompletedTask;
     internal void UseGuarded() => _guarded = true;
     private async Task StopRootAsync(Root root)
     {

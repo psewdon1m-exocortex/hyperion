@@ -5,14 +5,21 @@ namespace Hyperion.Windows;
 public sealed partial class WindowsSyncService
 {
     private WindowsIncrementalSyncScheduler? _incremental;
+    internal event Action<string, WindowsSyncDelay?>? DelayChanged;
+    internal void PublishDelay(string id, WindowsSyncDelay? value)
+    {
+        foreach (var handler in DelayChanged?.GetInvocationList() ?? [])
+            try { ((Action<string, WindowsSyncDelay?>)handler)(id, value); }
+            catch (Exception) { System.Diagnostics.Debug.WriteLine("Sync delay subscriber failed."); }
+    }
     public bool HasIncrementalScheduler => _incremental is not null;
     public long MappingGeneration(string mappingId) => _mappingWork.Generation(mappingId);
     internal void NotifyIncrementalWork() => MappingWorkAvailable?.Invoke("");
 
     public async Task NotifyMappingsChangedAsync(CancellationToken ct = default)
     {
-        if (_incremental is not null && _recoveryConnection is { } connection)
-            await Task.Run(() => _incremental.RefreshAsync(connection.Client, connection.Connection, ct), ct);
+        if (_incremental is { } scheduler)
+            await Task.Run(() => scheduler.RefreshAsync(ct), ct);
         NotifyIncrementalWork();
     }
 
