@@ -12,9 +12,11 @@ public sealed record WindowsSyncResult(int UploadedFiles, int DeferredFiles, Sat
 {
     public IReadOnlyList<string> RecoveryRequiredMappings { get; init; } = [];
     public IReadOnlyList<string> Notices { get; init; } = [];
+    public IReadOnlyList<WindowsSyncDelay> Scheduled { get; init; } = [];
     internal bool AuditRestartRequired { get; init; }
     internal bool YieldedToChanges { get; init; }
 }
+public sealed record WindowsSyncDelay(string MappingId, long Paths, DateTimeOffset Due);
 public sealed record WindowsConnectionResult(SaturnPalette Palette, WindowsConnection Connection);
 
 public sealed partial class WindowsSyncService(WindowsProfileContext profile, HttpClient? httpClient = null) : IAsyncDisposable
@@ -137,7 +139,9 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         IProgress<string>? progress = null,
         CancellationToken cancellationToken = default,
         IProgress<WindowsSyncProgress>? detailedProgress = null)
-        => SyncCoreAsync(clientInstanceId, mappings, connection, progress, cancellationToken, detailedProgress, null);
+        => mappings.Any(mapping => mapping.Enabled && mapping.SyncDelaySeconds > 0)
+            ? SyncIncrementalAsync(clientInstanceId, mappings, connection, progress, cancellationToken, detailedProgress)
+            : SyncCoreAsync(clientInstanceId, mappings, connection, progress, cancellationToken, detailedProgress, null);
 
     internal Task<WindowsSyncResult> SyncSelectedAsync(string clientInstanceId, IReadOnlyList<SyncMapping> mappings,
         WindowsConnection connection, WindowsSyncSelection selection, IProgress<string>? progress,
@@ -160,6 +164,9 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         ObjectDisposedException.ThrowIf(_disposed, this);
         if(_admissionPaused)throw new InvalidOperationException("Profile admission is paused for checkpoint/update.");
         WindowsGuardedCapabilities.RequireModeEnabledForRetainedState(profile.StateDirectory);
+        if (mappings.Any(mapping => mapping.Enabled && mapping.SyncDelaySeconds > 0)
+            && new WindowsPreferencesStore(profile.StateDirectory).Read().ProtectedSynchronizationEnabled)
+            throw new InvalidOperationException("Disable folder sync delays before using Protected mode.");
         RememberConnection(clientInstanceId, connection);
         routeCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Network.Admit());
         cancellationToken = routeCancellation.Token;
@@ -199,7 +206,8 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     // that a same-named folder is its original owner. Keep it
                     // for explicit review rather than inventing an attribution.
                     legacyRecovery.RequireRetainedOriginalOwner(root, prepared.SaturnToken);
-                    if (!SelectedDataActive && (selection is null || selection.MappingId == mapping.MappingId))
+                    if (!SelectedDataActive && (selection is null || selection.MappingId == mapping.MappingId)
+                        && (mapping.SyncDelaySeconds == 0 || selection is null || selection.CompleteAudit))
                         await legacyRecovery.RecoverRetainedUploadsAsync(prepared.NamespaceRoot, prepared.SaturnToken, recoveryWork.Token,
                         target => !exclusions[mapping.MappingId].Excludes(Uri.UnescapeDataString(root.MakeRelativeUri(target).OriginalString)),
                         new SyncProgressCallback<Uri>(target => WindowsSyncProgressReporter.Status(progress, $"Recovering upload Â· {Uri.UnescapeDataString(target.Segments[^1])}")),
@@ -366,7 +374,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                             fileCompleted=true;
                             break;
                         }
-                        catch (Exception error) when (IsTransientSourceMutation(error) && attempt + 1 < SourceReadAttempts)
+                        catch (Exception error) when (mapping.SyncDelaySeconds == 0 && IsTransientSourceMutation(error) && attempt + 1 < SourceReadAttempts)
                         {
                             sourceWasUnstable = true;
                             await Task.Delay(SourceReadRetryDelay, cancellationToken);

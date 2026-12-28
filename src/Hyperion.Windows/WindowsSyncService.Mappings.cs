@@ -16,6 +16,23 @@ public sealed partial class WindowsSyncService
     public Task RemoveMappingAsync(string mappingId, string clientId, CancellationToken ct = default)
         => ChangeMappingAsync(mappingId, clientId, false, true, ct);
 
+    public async Task SetSyncDelayAsync(string mappingId, string clientId, int seconds, CancellationToken ct = default)
+    {
+        await _syncGate.WaitAsync(ct);
+        try
+        {
+            await JoinSelectedDataAsync(ct);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var preferences = new WindowsPreferencesStore(profile.StateDirectory);
+            if (seconds > 0 && (preferences.Read().ProtectedSynchronizationEnabled || preferences.HasRetainedProtectedState()))
+                throw new InvalidOperationException("Sync delay is available in ordinary synchronization only.");
+            var state = new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db"));
+            await state.SetSyncDelayAsync(mappingId, clientId, seconds, ct);
+        }
+        finally { _syncGate.Release(); }
+        await NotifyMappingsChangedAsync(ct);
+    }
+
     public async Task SetExactMirrorEnabledAsync(string mappingId, string clientId, bool enabled, CancellationToken ct = default)
     {
         await _syncGate.WaitAsync(ct);

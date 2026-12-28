@@ -70,6 +70,47 @@ internal sealed partial class DesktopWindow
         if (dialog.Window.ShowDialog() == true) Render();
     }
 
+    private void EditSyncDelay(Mirror mirror)
+    {
+        if (!mirror.Configuring && SyncDelayDialog(mirror).ShowDialog() == true) Render();
+    }
+
+    internal Window SyncDelayDialog(Mirror mirror)
+    {
+        var dialog = MakeDialog("Sync delay", mirror.Path, appChrome: true);
+        Add(dialog.Panel, Text("Each change restarts the timer for that path. A file that keeps changing may never sync. Sync now runs immediately.", 13, "Muted"), 0, 8);
+        var enabled = new CheckBox { Content = "Delay this folder", IsChecked = mirror.SyncDelaySeconds > 0 };
+        var protectedMode = state.ProtectedSynchronizationEnabled || state.RetainedProtectedState;
+        if (protectedMode)
+        {
+            Add(dialog.Panel, Text("Sync delay requires ordinary synchronization.", 13, "Muted"), 0, 8);
+            enabled.IsEnabled = false;
+        }
+        dialog.Panel.Children.Add(enabled);
+        var seconds = mirror.SyncDelaySeconds == 0 ? Hyperion.Core.SyncMapping.DefaultDelaySeconds : mirror.SyncDelaySeconds;
+        var field = Field(dialog.Panel, "Delay (hours:minutes:seconds)", TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss"));
+        field.MaxLength = 8;
+        if (seconds == Hyperion.Core.SyncMapping.MaximumDelaySeconds) field.Text = "24:00:00";
+        field.IsEnabled = enabled.IsChecked == true;
+        enabled.Checked += (_, _) => field.IsEnabled = true;
+        enabled.Unchecked += (_, _) => field.IsEnabled = false;
+        Add(dialog.Panel, Text("00:00:01 to 24:00:00", 12, "Muted", mono: true), 4);
+        ConfirmAsync(dialog, "Save", async () =>
+        {
+            await engine.SetSyncDelayAsync(mirror, enabled.IsChecked == true ? ParseSyncDelay(field.Text) : 0);
+            return true;
+        });
+        return dialog.Window;
+    }
+
+    internal static int ParseSyncDelay(string text)
+    {
+        if (text == "24:00:00") return Hyperion.Core.SyncMapping.MaximumDelaySeconds;
+        if (TimeSpan.TryParseExact(text, @"hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture, out var value)
+            && value.TotalSeconds >= 1) return (int)value.TotalSeconds;
+        throw new ArgumentException("Enter a delay from 00:00:01 to 24:00:00.");
+    }
+
     private void EditExclusions(Mirror mirror)
     {
         if (mirror.Configuring) return;

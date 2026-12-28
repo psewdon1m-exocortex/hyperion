@@ -101,12 +101,12 @@ internal sealed partial class DesktopWindow
     private Grid FolderRow(Mirror mirror)
     {
         var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CardGap) });
         row.ColumnDefinitions.Add(new ColumnDefinition
         {
             Width = new GridLength(1, GridUnitType.Star),
-            MaxWidth = 4 * FolderTileSize + 3 * CardGap
+            MaxWidth = 5 * FolderTileSize + 4 * CardGap
         });
 
         var available = !mirror.Configuring && !state.Configuring;
@@ -120,7 +120,18 @@ internal sealed partial class DesktopWindow
             ? $"{mirror.ConfirmedFiles} files · {Amount(mirror.ConfirmedBytes)} · checked {Moment(checkedAt)}"
             : "Not checked yet";
         Add(details, Text(confirmed, 12, "FolderSummaryMuted", mono: true), 2);
-        Add(details, Text($"Exclusions {mirror.Excluded.Count}", 12, "FolderSummaryMuted", mono: true), 2);
+        var summary = $"Exclusions {mirror.Excluded.Count}";
+        if (mirror.Scheduled is { } waiting)
+            summary += waiting.Paths > 0
+                ? $" · {waiting.Paths} waiting · {waiting.Due.ToLocalTime():dd MMM HH:mm:ss}"
+                : $" · Next check {waiting.Due.ToLocalTime():dd MMM HH:mm:ss}";
+        else if (mirror.SyncDelaySeconds > 0)
+            summary += " · Delay " + DelayLabel(mirror.SyncDelaySeconds);
+        var status = Text(summary, 12, "FolderSummaryMuted", mono: true);
+        status.TextWrapping = TextWrapping.NoWrap;
+        status.TextTrimming = TextTrimming.CharacterEllipsis;
+        status.ToolTip = summary;
+        Add(details, status, 2);
         var info = Frame(details, "NavPaper", null, new Thickness(0), new Thickness(13, 8, 13, 8));
         Paint(info, Border.CornerRadiusProperty, "CardCornerRadius");
         var review = new MenuItem { Header = "Review", IsEnabled = available };
@@ -141,7 +152,21 @@ internal sealed partial class DesktopWindow
         }
         var remove = ActionCard("Remove", FolderRemoveGlyph, () => RemoveMirror(mirror));
         Paint(remove, Control.ForegroundProperty, "NavDanger");
-        var rail = new CardRail([exclusions, remove, FolderSyncCard(mirror), ExactMirrorCard(mirror)], CardGap, fitSquares: true)
+        var delay = ActionCard("Sync delay", FolderDelayGlyph, () => EditSyncDelay(mirror));
+        var label = DelayLabel(mirror.SyncDelaySeconds);
+        var face = Stack();
+        face.Children.Add((Path)delay.Tag);
+        var duration = new TextBlock { Text = label, FontSize = 11, TextAlignment = TextAlignment.Center };
+        face.Children.Add(duration);
+        delay.Tag = face;
+        delay.ToolTip = "Sync delay · " + label;
+        AutomationProperties.SetName(delay, "Sync delay " + label);
+        if (mirror.SyncDelaySeconds > 0)
+        {
+            Paint(delay, Control.BackgroundProperty, "Accent");
+            Paint(delay, Control.ForegroundProperty, "OnAccent");
+        }
+        var rail = new CardRail([exclusions, remove, delay, ExactMirrorCard(mirror), FolderSyncCard(mirror)], CardGap, fitSquares: true)
         {
             ClipToBounds = false,
             VerticalAlignment = VerticalAlignment.Top
@@ -161,6 +186,15 @@ internal sealed partial class DesktopWindow
             return card;
         }
     }
+
+    private static string DelayLabel(int seconds) => seconds switch
+    {
+        0 => "Off",
+        86400 => "1 day",
+        _ when seconds % 3600 == 0 => $"{seconds / 3600} h",
+        _ when seconds % 60 == 0 => $"{seconds / 60} min",
+        _ => $"{seconds} s"
+    };
 
     private ToggleButton FolderSyncCard(Mirror mirror)
     {
@@ -418,7 +452,9 @@ internal sealed partial class DesktopWindow
         var protectedMode = Check("Enable when available", state.ProtectedSynchronizationEnabled,
             enabled => _ = CommandAsync(() => engine.SetProtectedSynchronizationAsync(enabled)));
         AutomationProperties.SetAutomationId(protectedMode, "ProtectedSynchronization");
-        protectedMode.IsEnabled = !state.Configuring;
+        protectedMode.IsEnabled = !state.Configuring && (state.ProtectedSynchronizationEnabled || state.Mirrors.All(mirror => mirror.SyncDelaySeconds == 0));
+        if (!protectedMode.IsEnabled && !state.Configuring)
+            protectedMode.ToolTip = "Disable folder sync delays before enabling Protected mode.";
         var protectedDetail = engine.ProtectedModePaused
             ? "This profile's protected work is paused. Re-enable to resume; recovery data is kept."
             : state.ProtectedSynchronizationEnabled

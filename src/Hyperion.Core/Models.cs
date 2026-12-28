@@ -142,6 +142,9 @@ public sealed record SyncMapping(
     DateTimeOffset CreatedAt)
 {
     public bool ExactMirrorEnabled { get; init; } = true;
+    public const int DefaultDelaySeconds = 3600;
+    public const int MaximumDelaySeconds = 86400;
+    public int SyncDelaySeconds { get; init; }
 }
 
 public sealed record SyncMappingMirrorState(

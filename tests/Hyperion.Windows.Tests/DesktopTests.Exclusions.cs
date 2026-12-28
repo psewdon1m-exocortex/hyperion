@@ -52,7 +52,8 @@ public sealed partial class DesktopTests
             var page = Assert.IsType<Controls.StackPanel>(viewport.Content);
             var row = Assert.IsType<Controls.Grid>(page.Children[2]);
             var rail = Assert.Single(row.Children.OfType<CardRail>());
-            var exactMirror = Assert.IsType<Controls.Primitives.ToggleButton>(rail.Children.OfType<Controls.Viewbox>().Last().Child);
+            var exactMirror = rail.Children.OfType<Controls.Viewbox>().Select(slot => slot.Child)
+                .OfType<Controls.Primitives.ToggleButton>().Single(card => Equals(card.Content, "Exact mirror"));
             var peer = new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(exactMirror);
             var toggle = Assert.IsAssignableFrom<System.Windows.Automation.Provider.IToggleProvider>(
                 peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle));

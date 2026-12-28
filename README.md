@@ -7,6 +7,9 @@ Windows client for synchronizing selected folders through Saturn.
 [Documentation](docs/README.md) · [Releases](https://github.com/psewdon1m-exocortex/hyperion/releases)
 
 Hyperion is the Windows synchronization client for Saturn, formerly Neptune.
+Version **0.3.11** adds an optional per-folder sync delay for ordinary Windows
+synchronization. Each changed path waits for its own quiet period before transfer.
+See [Sync delay](docs/INCREMENTAL_SYNC.md#sync-delay).
 Version **0.3.10** supports up to one million paths and 256 MiB of path
 accounting per profile for incremental work and full verification. The WebDAV
 mirror inventory has the same limits per folder.

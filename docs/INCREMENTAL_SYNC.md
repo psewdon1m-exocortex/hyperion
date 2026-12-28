@@ -16,6 +16,34 @@ audit; recoverable failures use bounded retries and cooldown. See
 The native cursor proves namespace continuity, not unchanged content: startup
 and resume always require a byte audit, including same-size/same-mtime edits.
 
+## Sync delay
+
+In **Folders**, open **Sync delay** and enable the setting for a folder.
+The default is off. The editor starts at 01:00:00 and accepts whole seconds
+from 00:00:01 through 24:00:00. Each changed path has its own deadline.
+Another event on the same path restarts its timer. A continuously rewritten
+file may never be uploaded. Other paths can become eligible independently.
+
+The initial check waits for the chosen interval. The queue persists the path
+and deadline across restarts. The client reads the current file at dispatch.
+It does not save intermediate contents for this feature. Temporary files that
+disappear before dispatch are skipped. Existing remote copies remain subject
+to the usual complete mirror check and deletion grace period. Cleanup waits
+for the folder's outstanding work to finish, so a busy file can delay cleanup
+of other entries. This does not delay the transfer of other eligible files.
+
+Periodic checks preserve existing path deadlines. **Sync now** requests an
+immediate verification of enabled folders. Changing the setting or resuming a
+paused folder starts a new verification under the selected policy. The folder
+card shows the delay, waiting paths and the next scheduled check. The times are
+eligibility times. Network availability and other work can affect dispatch.
+
+Sync delay is for ordinary synchronization. Disable folder delays before
+turning on Protected mode. Protected recovery must complete under its own
+admission rules. The setting does not change server schedules or host backups.
+
+## Verification and mirror safety
+
 Verification builds are serialized and persisted in pages of 500. Data batches
 contain at most 128 audit paths or 32 foreground paths while an audit is active.
 The queue admits at most 1,000,000 paths and 256 MiB across the profile.

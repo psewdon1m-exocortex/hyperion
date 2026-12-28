@@ -27,6 +27,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     internal Mirror? Current => _progress?.MappingId is { } id ? State.Mirrors.SingleOrDefault(mirror => mirror.Id == id) : null;
     internal string Headline => _stopping ? "Stopping synchronization…" : Active ? Display.Title : ProtectedModePaused ? "Protected synchronization paused" : Status switch
     {
+        Outcome.Waiting when State.Mirrors.Any(m => m.Scheduled is not null) && Service.NetworkDiagnostic is null => "Waiting for sync delay",
         Outcome.Completed => !NativeTrackingPending?"Changes processed":NativeTrackingNeedsAttention?"Changes processed · native tracking unavailable":"Changes processed · native tracking recovering", Outcome.Stopped => "Sync stopped", Outcome.Waiting => Service.NetworkState == "Recovering operations" ? "Recovering operations" : Service.NetworkDiagnostic?.Title ?? "Waiting to retry",
         Outcome.Failed => "Needs attention", _ => "Ready to sync"
     };
@@ -86,6 +87,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             }
             await controller.ReloadMappingsAsync();
             controller.Service.MappingWorkAvailable += controller.OnWork;
+            controller.Service.DelayChanged += controller.OnDelay;
             controller.Service.NetworkDiagnosticChanged += controller.OnNetworkDiagnostic;
             controller.Service.NativeTrackingChanged += controller.OnNativeTracking;
             NetworkChange.NetworkAddressChanged += controller.NetworkChanged;
@@ -136,6 +138,15 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         AppendActivity("Native tracking · "+Sanitize(notice.MappingName),Sanitize(notice.Detail),notice.Warning?LogLevel.Warning:LogLevel.Info);
         Announce(false);
     });
+    private void OnDelay(string id, WindowsSyncDelay? scheduled) => _dispatch(() =>
+    {
+        if (_disposed || State.Mirrors.FirstOrDefault(m => m.Id == id) is not { } mirror
+            || !mirror.Enabled || mirror.SyncDelaySeconds == 0 || mirror.Scheduled == scheduled) return;
+        mirror.Scheduled = scheduled;
+        if (scheduled is not null && !Active && Status == Outcome.Completed) Status = Outcome.Waiting;
+        Announce();
+    });
+
     private void OnWork(string mappingId) => _dispatch(() =>
     {
         if (_disposed || _stopping || !CanRun) return;
@@ -179,11 +190,17 @@ internal sealed class DesktopSyncController : IAsyncDisposable
                 var result = await Service.SyncIncrementalAsync(ClientId, _mappings.Values.ToArray(), Connection!, ct: ct, detailed: progress, forceAudit: force);
                 ct.ThrowIfCancellationRequested();
                 ApplyStatistics(result.Mirrors); State.AccentColor = result.Palette.AccentColor; State.LastRun = DateTimeOffset.Now;
-                Status = result.RecoveryRequiredMappings.Count > 0 ? Outcome.Failed : result.DeferredFiles == 0 ? Outcome.Completed : Outcome.Waiting;
+                foreach (var mirror in State.Mirrors)
+                    mirror.Scheduled = result.Scheduled.FirstOrDefault(item => item.MappingId == mirror.Id);
+                Status = result.RecoveryRequiredMappings.Count > 0 ? Outcome.Failed
+                    : result.DeferredFiles == 0 && result.Scheduled.Count == 0 ? Outcome.Completed : Outcome.Waiting;
                 Notice = result.Notices.Count > 0 ? Sanitize(string.Join(Environment.NewLine, result.Notices))
                     : result.DeferredFiles > 0 ? $"{result.DeferredFiles} file(s) or folder(s) await retry." : null;
-                State.AddLog(Status == Outcome.Failed ? "Needs attention" : Status == Outcome.Completed ? "Verification completed" : "Waiting to retry",
-                        $"{result.UploadedFiles} processed · {result.DeferredFiles} deferred" + (Status == Outcome.Failed ? " · " + Notice : ""),
+                State.AddLog(Status == Outcome.Failed ? "Needs attention" : Status == Outcome.Completed ? "Verification completed"
+                        : result.Scheduled.Count > 0 ? "Sync scheduled" : "Waiting to retry",
+                        result.Scheduled.Count > 0 && Status == Outcome.Waiting
+                            ? $"{result.Scheduled.Count} folder(s) · next check {result.Scheduled.Min(item => item.Due).ToLocalTime():dd MMM HH:mm:ss}"
+                            : $"{result.UploadedFiles} processed · {result.DeferredFiles} deferred" + (Status == Outcome.Failed ? " · " + Notice : ""),
                         level: Status == Outcome.Failed ? LogLevel.Error : result.DeferredFiles > 0 ? LogLevel.Warning : LogLevel.Info);
                 _views.Write(State);
             }
@@ -277,6 +294,8 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         var resume = false;
         try
         {
+            if (enabled && State.Mirrors.Any(mirror => mirror.SyncDelaySeconds > 0))
+                throw new InvalidOperationException("Disable folder sync delays before enabling Protected mode.");
             resume = !_admissionHold || ProtectedModePaused;
             await StopAsync();
             var desired = _preferencesStore.ReadForUpdate() with { ProtectedSynchronizationEnabled = enabled };
@@ -304,12 +323,31 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             await Service.SetMappingEnabledAsync(mirror.Id, ClientId, enabled, command.Token);
             if(!enabled)_activity.End(mirror.Id,Outcome.Stopped,"Folder paused; original files retained.");
             if (_mappings.TryGetValue(mirror.Id, out var mapping)) _mappings[mirror.Id] = mapping with { Enabled = enabled };
-            mirror.Enabled = enabled; _progress = null;
+            mirror.Enabled = enabled; mirror.Scheduled = null; _progress = null;
             State.AddLog(enabled ? "Folder enabled" : "Folder paused", mirror.Path); _views.Write(State);
         }
         finally { mirror.Configuring = false; Announce(); }
         if (enabled && CanRun) OnWork("");
     }
+    internal async Task SetSyncDelayAsync(Mirror mirror, int seconds)
+    {
+        using var command = EnterCommand();
+        if (mirror.Configuring || mirror.SyncDelaySeconds == seconds) return;
+        mirror.Configuring = true;
+        Announce();
+        try
+        {
+            await Service.SetSyncDelayAsync(mirror.Id, ClientId, seconds, command.Token);
+            _mappings[mirror.Id] = _mappings[mirror.Id] with { SyncDelaySeconds = seconds };
+            mirror.SyncDelaySeconds = seconds;
+            mirror.Scheduled = null;
+            State.AddLog("Sync delay", mirror.Path + " · " + (seconds == 0 ? "Off" : TimeSpan.FromSeconds(seconds).ToString("c")));
+            _views.Write(State);
+        }
+        finally { mirror.Configuring = false; Announce(); }
+        if (mirror.Enabled && CanRun) OnWork("");
+    }
+
     internal async Task SetExactMirrorEnabledAsync(Mirror mirror, bool enabled)
     {
         using var command = EnterCommand();
@@ -433,6 +471,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
             var mirror = existing.GetValueOrDefault(mapping.MappingId) ?? new Mirror { Id = mapping.MappingId, Path = mapping.LocalPath };
             mirror.Path = mapping.LocalPath; mirror.Enabled = mapping.Enabled;
             mirror.ExactMirrorEnabled = mapping.ExactMirrorEnabled;
+            mirror.SyncDelaySeconds = mapping.SyncDelaySeconds;
             mirror.Excluded = (await Service.ReadExcludedFoldersAsync(mapping)).ToList(); State.Mirrors.Add(mirror);
         }
         ApplyStatistics(await _store.ListSyncMappingStatsAsync(ClientId));
@@ -465,7 +504,7 @@ internal sealed class DesktopSyncController : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
-        _disposed = true; Service.MappingWorkAvailable -= OnWork; Service.NetworkDiagnosticChanged -= OnNetworkDiagnostic; Service.NativeTrackingChanged -= OnNativeTracking;
+        _disposed = true; Service.MappingWorkAvailable -= OnWork; Service.DelayChanged -= OnDelay; Service.NetworkDiagnosticChanged -= OnNetworkDiagnostic; Service.NativeTrackingChanged -= OnNativeTracking;
         NetworkChange.NetworkAddressChanged -= NetworkChanged; NetworkChange.NetworkAvailabilityChanged -= AvailabilityChanged;
         SystemEvents.PowerModeChanged -= PowerChanged;
         await _lifetime.CancelAsync();
