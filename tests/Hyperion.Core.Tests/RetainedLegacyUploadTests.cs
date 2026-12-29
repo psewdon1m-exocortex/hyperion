@@ -11,6 +11,87 @@ namespace Hyperion.Core.Tests;
 public sealed class RetainedLegacyUploadTests
 {
     [Fact]
+    public async Task ConfirmedManifestCanDisappearDuringPendingEnumeration()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dir = Path.Combine(Path.GetTempPath(), "hyperion-pending-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var root = new Uri("https://saturn.test/dav/sync/fixture/");
+            var source = Path.Combine(dir, "input");
+            await File.WriteAllTextAsync(source, "original", ct);
+            var targets = new[] { new Uri(root, "a"), new Uri(root, "b") }
+                .OrderBy(target => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("scope\n" + target.AbsoluteUri))), StringComparer.Ordinal)
+                .ToArray();
+            await using var first = await RetainedLegacyUpload.OpenAsync(dir, "scope", targets[0], source, null, ct);
+            await using var second = await RetainedLegacyUpload.OpenAsync(dir, "scope", targets[1], source, null, ct);
+            using var pending = RetainedLegacyUpload.Pending(dir, "scope", root).GetEnumerator();
+            Assert.True(pending.MoveNext());
+            Assert.Equal(targets[0], pending.Current);
+            await second.ConfirmAsync();
+            Assert.True(pending.MoveNext());
+            Assert.Equal(targets[1], pending.Current);
+            Assert.False(pending.MoveNext());
+            Assert.Equal(targets[0], Assert.Single(RetainedLegacyUpload.Pending(dir, "scope", root)));
+            Assert.Single(Directory.GetFiles(dir, "*.bin"));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecoveryRechecksConfirmedPairUnderEntryLock(bool orphan)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dir = Path.Combine(Path.GetTempPath(), "hyperion-confirmed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var root = new Uri("https://saturn.test/dav/sync/fixture/");
+            var source = Path.Combine(dir, "input");
+            var spool = Path.Combine(dir, "spool");
+            await File.WriteAllTextAsync(source, "retained", ct);
+            var scope = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("https://saturn.test\nfixture")));
+            var target = new Uri(root, "file");
+            var original = await RetainedLegacyUpload.OpenAsync(spool, scope, target, source, null, ct);
+            var state = new HyperionStateStore(Path.Combine(dir, "state.db"));
+            await state.InitializeAsync(ct);
+            using var http = new HttpClient(new Handler(_ => throw new InvalidOperationException("Unexpected network replay")));
+            var client = new WebDavSyncClient(http, state) { RetainedOriginalsDirectory = spool };
+            var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task recovery;
+            await using (original)
+            {
+                recovery = client.RecoverRetainedUploadsAsync(root, "fixture", ct, includeTarget: item =>
+                {
+                    seen.TrySetResult();
+                    return item == target;
+                });
+                await seen.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                Assert.False(recovery.IsCompleted);
+                await original.ConfirmAsync();
+                if (orphan)
+                    await File.WriteAllTextAsync(Path.Combine(spool,
+                        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scope + "\n" + target.AbsoluteUri))) + ".bin"), "orphan", ct);
+            }
+            if (orphan)
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(() => recovery);
+                Assert.Single(Directory.GetFiles(spool, "*.bin"));
+            }
+            else
+            {
+                await recovery;
+                Assert.False(client.HasAnyRetainedOriginals());
+            }
+            Assert.Equal("retained", await File.ReadAllTextAsync(source, ct));
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public async Task DifferentOriginalsUploadInParallelWhileSameTargetRemainsExclusive()
     {
         var ct = TestContext.Current.CancellationToken;

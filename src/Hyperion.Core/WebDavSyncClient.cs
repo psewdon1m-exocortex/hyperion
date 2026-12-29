@@ -22,15 +22,21 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, HyperionStat
         if (RetainedOriginalsDirectory is not { } directory) return;
         // Partition recovery by an admitted mapping lease. Originals outside
         // that lease remain intact and continue to block a writer upgrade.
-        var pending = RetainedLegacyUpload.Pending(directory, UploadScope(namespaceRoot, token), namespaceRoot)
-            .Where(target => includeTarget is null || includeTarget(target)).ToArray();
-        if (mayRecover is not null && pending.Any(target => !mayRecover(target)))
+        var scope = UploadScope(namespaceRoot, token);
+        var inventory = await RetainedLegacyUpload.InventoryAsync(directory, ct);
+        var pending = inventory.Where(record => record.Scope == scope)
+            .Select(record => (Record: record, Target: new Uri(record.Target)))
+            .Where(item => namespaceRoot.IsBaseOf(item.Target) && (includeTarget is null || includeTarget(item.Target)))
+            .ToArray();
+        if (mayRecover is not null && pending.Any(item => !mayRecover(item.Target)))
             throw new InvalidOperationException("An excluded folder has an unfinished upload. Its original bytes and operation are retained. Restore the previous exclusions to recover it before changing this folder's policy.");
-        foreach (var target in pending)
+        foreach (var (record, target) in pending)
         {
             // Observing recovery must not change the retained operation's outcome.
             if (recoveryProgress is not null) try { recoveryProgress.Report(target); } catch { }
-            await UploadTargetAsync(target, token, "", ct);
+            if (state is null) throw new InvalidOperationException("Retained legacy uploads require durable checkpoint storage.");
+            await using var original = await RetainedLegacyUpload.OpenForRecoveryAsync(directory, record, RetainedOriginalOwner, ct);
+            if (original is not null) await UploadOriginalAsync(target, token, original, ct);
         }
     }
 
@@ -183,12 +189,17 @@ public sealed partial class WebDavSyncClient(HttpClient httpClient, HyperionStat
         {
             if (state is null) throw new InvalidOperationException("Retained legacy uploads require durable checkpoint storage.");
             await using var original = await RetainedLegacyUpload.OpenAsync(directory, UploadScope(target, token), target, localPath, expectedSha256, cancellationToken, RetainedOriginalOwner);
-            var confirmed = await UploadSealedAsync(target, token, original.Content, original.Sha256, original, cancellationToken);
-            await original.ConfirmAsync();
-            return confirmed;
+            return await UploadOriginalAsync(target, token, original, cancellationToken);
         }
         await using var snapshot = await LocalUploadSnapshot.CaptureAsync(localPath, expectedSha256, cancellationToken);
         return await UploadSealedAsync(target, token, snapshot.Content, snapshot.Sha256, null, cancellationToken);
+    }
+
+    private async Task<string> UploadOriginalAsync(Uri target, string token, RetainedLegacyUpload original, CancellationToken ct)
+    {
+        var confirmed = await UploadSealedAsync(target, token, original.Content, original.Sha256, original, ct);
+        await original.ConfirmAsync();
+        return confirmed;
     }
 
     private async Task<string> UploadSealedAsync(Uri target, string token, FileStream source, string digest, RetainedLegacyUpload? original, CancellationToken cancellationToken)
