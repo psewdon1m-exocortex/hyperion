@@ -18,7 +18,7 @@ $baseline = @{
 }
 $candidate = @{
     Name = 'hyperion-windows-0.3.13-win-x64.msi'
-    MSI = '0a7a8a97bf1e7d7965912aee1c973c8d4aef14da2f3d84494ee41b8efa3428a0'
+    MSI = '5ad2a86fd7b8ac5472e221851c66d368e0e7fc2e8a7f90f54c5fdc0f1e3ec274'
     Exe = '3568362504d02750e773979ce31c27847da72c39242795afed2eecd4e2bfd29b'
     Version = '0.3.13'
 }

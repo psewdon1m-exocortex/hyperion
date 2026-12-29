@@ -47,7 +47,7 @@ jobs:
             throw 'Qualification draft identity mismatch'
           }
           $asset = @($draft[0].assets | Where-Object name -eq $candidate)
-          if ($asset.Count -ne 1 -or $asset[0].digest -ne 'sha256:0a7a8a97bf1e7d7965912aee1c973c8d4aef14da2f3d84494ee41b8efa3428a0') {
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne 'sha256:5ad2a86fd7b8ac5472e221851c66d368e0e7fc2e8a7f90f54c5fdc0f1e3ec274') {
             throw 'Qualification MSI is absent or has a different SHA-256'
           }
           if ($PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Binary download requires native byte redirection' }

@@ -19,7 +19,7 @@ function Run([string]$exe,[string]$options){
 function Msi([string]$label,[string]$arg){Run 'C:\Windows\System32\msiexec.exe' ($arg+' /qn /norestart /l*v "'+(Join-Path $out "$label.log")+'"')}
 function Check([int]$code,[string]$step){if($code -ne 0){throw "$step exited $code"}}
 function Profile([string]$exe,[string]$name,[string]$command,[string]$result){Run $exe ('--profile '+$name+' --profile-command '+$command+' --output "'+$result+'"')}
-if((Hash $oldMsi) -cne '6496789374f09080840e79eba75ff4cbc33c4608184b9f919eddd02793a1b5c9' -or (Hash $newMsi) -cne '0a7a8a97bf1e7d7965912aee1c973c8d4aef14da2f3d84494ee41b8efa3428a0'){throw 'Exact MSI inputs changed'}
+if((Hash $oldMsi) -cne '6496789374f09080840e79eba75ff4cbc33c4608184b9f919eddd02793a1b5c9' -or (Hash $newMsi) -cne '5ad2a86fd7b8ac5472e221851c66d368e0e7fc2e8a7f90f54c5fdc0f1e3ec274'){throw 'Exact MSI inputs changed'}
 Add-Type -AssemblyName System.Security
 Add-Type -TypeDefinition @"
 using System;
