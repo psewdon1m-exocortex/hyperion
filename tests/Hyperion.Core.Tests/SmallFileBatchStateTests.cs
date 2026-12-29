@@ -144,9 +144,13 @@ public sealed partial class JournalGapReplacementTests
 
     [Theory]
     [InlineData("zero")][InlineData("bytes")][InlineData("corrupt")][InlineData("replace")][InlineData("cancel-before-copy")]
+    [InlineData("long-path")]
     public async Task SmallBatchNativeAggregateRetainsOriginalsAndRefusesChangedOrSubstitutedBytes(string scenario)
     {
-        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; } await using var f = await WindowsFreshCycleTests.Fixture.Create();
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = scenario == "long-path"
+            ? await WindowsFreshCycleTests.Fixture.CreateWithLongSpoolPath()
+            : await WindowsFreshCycleTests.Fixture.Create();
         var bytes = scenario == "zero" ? [] : Enumerable.Range(0, 262144).Select(n => (byte)n).ToArray();
         File.WriteAllBytes(Path.Combine(f.Source, "sealed"), bytes);
         await Medium(async () =>
@@ -155,6 +159,7 @@ public sealed partial class JournalGapReplacementTests
             var op = (string)(await f.Scalar("SELECT operation_id FROM local_cycle_work WHERE input_json IS NOT NULL"))!;
             await EnableBatch(s, e.ScopeId); var batch = Guid.NewGuid().ToString("D"); var row = await CreateBatch(s, e.ScopeId, batch, op);
             var work = await ReadWork(s, e.ScopeId, op); var resources = BatchResources(e); var file = Path.Combine(f.Directory, "spool", batch + ".spool");
+            if (scenario == "long-path") Assert.True(file.Length > 260);
             Func<string, CancellationToken, Task<LocalCycleWork>> read = (original, token) => SessionCall<LocalCycleWork>(s, "ReadCycleWorkAsync", e.ScopeId, original, token);
             Func<string, CancellationToken, Task> bind = async (identity, token) =>
             {

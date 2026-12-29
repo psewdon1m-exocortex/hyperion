@@ -60,6 +60,8 @@ public sealed partial class WindowsFreshCycleTests
         internal readonly string Directory;internal string Source=>Path.Combine(Directory,"source");internal string Database=>Path.Combine(Directory,"state.db");internal HyperionStateStore Store=null!;internal FakeRemote Remote=new();
         private Fixture(string root){_ownedRoot=root;Directory=Path.Combine(root,Guid.NewGuid().ToString("N"));}
         internal static Task<Fixture> Create(TimeProvider? clock=null)=>CreateAt(Root,clock);
+        internal static Task<Fixture> CreateWithLongSpoolPath()
+            => CreateAt(Path.Combine(Root, new string('a', Math.Max(1, 185 - Root.Length))), null);
         // Existing-volume ACL and expired-zero-cursor controls need the host's
         // original volume. A new private VHD has different ACLs and FirstUsn=0.
         // Allocate a fresh owned fixture there; never move an existing profile.

@@ -79,7 +79,7 @@ internal static class LocalSmallBatchSpool
     {
         if (!LocalCycleWire.Uuid(batch.Plan.BatchId)) throw new InvalidDataException("Invalid aggregate path identity.");
         var path = resources.PathFor(batch.Plan.BatchId);
-        var handle = CreateFileW(path, 0x80000000u | (deleting ? 0x00010000u : 0), 1, nint.Zero, 3, 0x00200000u | 0x08000000u, nint.Zero);
+        var handle = CreateFileW(WindowsNativePath.ForFile(path), 0x80000000u | (deleting ? 0x00010000u : 0), 1, nint.Zero, 3, 0x00200000u | 0x08000000u, nint.Zero);
         if (handle.IsInvalid) { var error = Failure(); handle.Dispose(); throw error; }
         try
         {
