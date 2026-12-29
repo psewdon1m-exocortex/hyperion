@@ -80,12 +80,8 @@ internal sealed partial class DesktopWindow
         var dialog = MakeDialog("Sync delay", mirror.Path, appChrome: true);
         Add(dialog.Panel, Text("Each change restarts the timer for that path. A file that keeps changing may never sync. Sync now runs immediately.", 13, "Muted"), 0, 8);
         var enabled = new CheckBox { Content = "Delay this folder", IsChecked = mirror.SyncDelaySeconds > 0 };
-        var protectedMode = state.ProtectedSynchronizationEnabled || state.RetainedProtectedState;
-        if (protectedMode)
-        {
-            Add(dialog.Panel, Text("Sync delay requires ordinary synchronization.", 13, "Muted"), 0, 8);
-            enabled.IsEnabled = false;
-        }
+        if (state.ProtectedSynchronizationEnabled)
+            Add(dialog.Panel, Text("Protected sync groups eligible small files when Saturn supports batches.", 13, "Muted"), 0, 8);
         dialog.Panel.Children.Add(enabled);
         var seconds = mirror.SyncDelaySeconds == 0 ? Hyperion.Core.SyncMapping.DefaultDelaySeconds : mirror.SyncDelaySeconds;
         var field = Field(dialog.Panel, "Delay (hours:minutes:seconds)", TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss"));

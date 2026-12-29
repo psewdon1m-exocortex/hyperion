@@ -128,6 +128,59 @@ public sealed partial class JournalGapReplacementTests
     { for (var n = 0; n < count; n++) File.WriteAllBytes(Path.Combine(f.Source, "file-" + n), Enumerable.Repeat((byte)n, size).ToArray()); }
 
     [Fact]
+    public async Task DelayedSmallBatchesSurviveRestartAndOnlyPublishMaturePaths()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        var clock = new Stage3Clock();
+        await using var f = await WindowsFreshCycleTests.Fixture.Create(clock);
+        var remote = new BatchRemote(f.Remote) { ExecutionJobs = true, ParallelJobs = 2 };
+        BatchFiles(f, 16);
+        long deadline;
+        await using (var first = await OpenBatchEngine(f, remote))
+        {
+            deadline = (await first.ConfigureSyncDelayAsync(900, false, Ct))!.Value;
+            Assert.Equal(clock.GetUtcNow().ToUnixTimeMilliseconds() + 900000, deadline);
+            clock.Advance(TimeSpan.FromSeconds(300));
+            Assert.Equal(deadline, await first.ConfigureSyncDelayAsync(900, false, Ct));
+            Assert.Equal(0, remote.BatchSends);
+        }
+        await using var engine = await OpenBatchEngine(f, remote, resume: true);
+        Assert.Equal(deadline, await engine.ConfigureSyncDelayAsync(900, false, Ct));
+        clock.Advance(TimeSpan.FromSeconds(601));
+        Assert.Null(await engine.ConfigureSyncDelayAsync(900, false, Ct));
+        Assert.True(await engine.EnableSmallFileBatchQualificationAsync(Ct));
+        var initial = await engine.InitialSyncAsync(Ct);
+        Assert.Null(initial.Error);
+        Assert.Equal(16, initial.PublishedFiles);
+        Assert.Equal(0, remote.IndividualPrepares);
+        Assert.Equal(16, remote.BatchSizes.Sum());
+
+        var names = Enumerable.Range(0, 16).Select(i => "next-" + i).ToArray();
+        foreach (var name in names) File.WriteAllText(Path.Combine(f.Source, name), name);
+        await Task.Delay(200, Ct);
+        await Session(engine).SaveEventHintsAsync(names, false, Ct);
+        var early = await engine.FreshSyncAsync(Ct);
+        Assert.Null(early.Error);
+        Assert.Equal(0, early.CapturedFiles);
+        Assert.Equal(0, early.PublishedFiles);
+        clock.Advance(TimeSpan.FromSeconds(800));
+        File.WriteAllText(Path.Combine(f.Source, names[0]), "final");
+        await Task.Delay(200, Ct);
+        await Session(engine).SaveEventHintsAsync([names[0]], false, Ct);
+        clock.Advance(TimeSpan.FromSeconds(101));
+        var mature = await engine.FreshSyncAsync(Ct);
+        Assert.Null(mature.Error);
+        Assert.Equal(15, mature.PublishedFiles);
+        Assert.Equal(31, remote.BatchSizes.Sum());
+        Assert.NotNull(await engine.NextSyncDeadlineAsync(Ct));
+        clock.Advance(TimeSpan.FromSeconds(800));
+        var last = await engine.FreshSyncAsync(Ct);
+        Assert.Null(last.Error);
+        Assert.Equal(1, last.PublishedFiles);
+        Assert.Null(await engine.NextSyncDeadlineAsync(Ct));
+    }
+
+    [Fact]
     public async Task SmallBatchNativeEnginePublishesFourOriginalsAndFreshCycleReadsNoSourceBytes()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; } await using var f = await WindowsFreshCycleTests.Fixture.Create(new Stage3Clock()); BatchFiles(f);

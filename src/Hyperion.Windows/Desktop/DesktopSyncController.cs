@@ -300,12 +300,11 @@ internal sealed class DesktopSyncController : IAsyncDisposable
         var resume = false;
         try
         {
-            if (enabled && State.Mirrors.Any(mirror => mirror.SyncDelaySeconds > 0))
-                throw new InvalidOperationException("Disable folder sync delays before enabling Protected mode.");
             resume = !_admissionHold || ProtectedModePaused;
             await StopAsync();
             var desired = _preferencesStore.ReadForUpdate() with { ProtectedSynchronizationEnabled = enabled };
             _preferencesStore.Write(desired); _preferences = desired;
+            await Service.ResetIncrementalSchedulerAsync();
             State.ProtectedSynchronizationEnabled = enabled;
             State.ProtectedMinimumFreeDiskBytes = desired.MinimumFreeDiskBytes;
             State.RetainedProtectedState = _preferencesStore.HasRetainedProtectedState();

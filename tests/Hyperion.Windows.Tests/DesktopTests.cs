@@ -139,11 +139,14 @@ public sealed partial class DesktopTests
             dialog.Close();
             await controller.SetSyncDelayAsync(mirror, 3600);
             Assert.False(controller.Active);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => controller.SetProtectedSynchronizationAsync(true));
+            await controller.SetProtectedSynchronizationAsync(true);
+            Assert.True(controller.State.ProtectedSynchronizationEnabled);
+            Assert.Equal(3600, mirror.SyncDelaySeconds);
         }
         await using var reopened = await DesktopSyncController.OpenAsync(profile);
         var restored = Assert.Single(reopened.State.Mirrors);
         Assert.Equal(3600, restored.SyncDelaySeconds);
+        Assert.True(reopened.State.ProtectedSynchronizationEnabled);
         Assert.False(restored.Enabled);
         await reopened.SetSyncDelayAsync(restored, 0);
         Assert.Equal(0, restored.SyncDelaySeconds);

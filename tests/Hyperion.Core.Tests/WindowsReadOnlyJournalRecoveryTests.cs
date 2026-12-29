@@ -32,6 +32,47 @@ public sealed partial class WindowsReadOnlyJournalRecoveryTests
             System.IO.Directory.Delete(path,true);return ValueTask.CompletedTask;
         }
     }
+    [Fact, Trait("Lane", "Live")]
+    public async Task ExhaustedReadOnlyEvidenceRebuildsOnceAndKeepsTheOriginal()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Windows NTFS required"); return; }
+        await using var f = new Fixture();
+        await using (var first = await f.Open()) await Session(first).MarkGapAsync("JournalGap", Ct);
+        await using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = f.Database, Pooling = false }.ToString()))
+        {
+            await db.OpenAsync(Ct);
+            using var command = db.CreateCommand();
+            command.CommandText = """
+                UPDATE local_coherence_roots SET status=2,bytes=1073725184,error='CoherenceCapacity';
+                UPDATE local_coherence_format SET bytes=1073725184;
+                """;
+            Assert.Equal(2, await command.ExecuteNonQueryAsync(Ct));
+        }
+        var before = await f.Original();
+        var audits = 0;
+        await using (var rebuilt = await f.Open((resumed, _) =>
+        {
+            Assert.False(resumed);
+            audits++;
+            return Task.CompletedTask;
+        }))
+        {
+            Assert.False(rebuilt.Resumed);
+            Assert.True(await rebuilt.TransferAsync((_, _) => Task.FromResult(true), Ct));
+        }
+        Assert.Equal(1, audits);
+        await using (var restarted = await f.Open()) Assert.True(restarted.Resumed);
+        Assert.Equal(before, await f.Original());
+        Assert.Equal("old!", File.ReadAllText(Path.Combine(f.Source, "one.md")));
+        var replacement = f.Directory + "-reader-v2";
+        Assert.True(File.Exists(Path.Combine(replacement, "reader.db")));
+        var candidate = new HyperionStateStore(Path.Combine(replacement, "reader.db"));
+        var property = typeof(HyperionStateStore).GetProperty("ConnectionString", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        using var pool = new SqliteConnection((string)property.GetValue(candidate)!);
+        SqliteConnection.ClearPool(pool);
+        Directory.Delete(replacement, true);
+    }
+
     private static LocalSourceJournalSession Session(WindowsIncrementalChangeJournal journal)
         =>(LocalSourceJournalSession)typeof(WindowsIncrementalChangeJournal).GetField("_session",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(journal)!;
 

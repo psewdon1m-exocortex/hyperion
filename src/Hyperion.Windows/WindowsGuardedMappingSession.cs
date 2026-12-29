@@ -105,6 +105,10 @@ internal sealed class WindowsGuardedMappingSession : IAsyncDisposable
         catch { stateLease.Dispose(); throw; }
     }
 
+    internal Task<long?> ConfigureDelayAsync(int seconds, bool force, CancellationToken ct)
+        => _engine.ConfigureSyncDelayAsync(seconds, force, ct);
+    internal Task<long?> NextDeadlineAsync(CancellationToken ct) => _engine.NextSyncDeadlineAsync(ct);
+
     internal async Task<(WindowsCycleResult Result, SyncMappingMirrorState? Stats)> SyncAsync(string mappingId, CancellationToken ct, IProgress<string>? progress=null)
     {
         _currentProgress=progress;

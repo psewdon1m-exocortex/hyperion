@@ -25,7 +25,15 @@ public sealed partial class HyperionStateStore
             var filter=originalsOnly?" AND input_json IS NOT NULL AND upload_id IS "+(priority==0?"NOT NULL":"NULL"):"";
             if(originalsOnly&&priority==1&&extensions)filter=" AND ((input_json IS NOT NULL AND upload_id IS NULL) OR EXISTS(SELECT 1 FROM client_stream_operations e WHERE e.operation_id=local_cycle_work.operation_id) OR EXISTS(SELECT 1 FROM client_namespace_operations e WHERE e.operation_id=local_cycle_work.operation_id) OR EXISTS(SELECT 1 FROM client_metadata_seals e WHERE e.operation_id=local_cycle_work.operation_id))";
             var due=extensions?" AND NOT EXISTS(SELECT 1 FROM client_operation_schedule s WHERE s.scope_id=local_cycle_work.scope_id AND s.operation_id=local_cycle_work.operation_id AND s.not_before>$now)":"";
-            await using var q=SyncCommand(c,t,"SELECT operation_id FROM local_cycle_work WHERE scope_id=$scope AND active=1 AND phase IN(0,1,2,3,4) AND (dispatch_id IS NULL OR dispatch_id<>$dispatch)"+filter+due+" ORDER BY work_no LIMIT 1");CycleId(q,id);q.Parameters.AddWithValue("$dispatch",dispatch);if(extensions)q.Parameters.AddWithValue("$now",Clock.GetUtcNow().ToUnixTimeMilliseconds());operation=await q.ExecuteScalarAsync(ct)as string;if(operation is not null)break;
+            // An event may arrive after claim but before capture. Retained wire
+            // originals must still recover; only unstarted work waits.
+            var quiet = !originalsOnly && extensions ? """
+                AND (phase<>0 OR input_json IS NOT NULL OR NOT EXISTS (
+                    SELECT 1 FROM client_event_inbox e JOIN local_cycle_scopes s ON s.root_key=e.root_key
+                    WHERE s.scope_id=$scope AND e.path=json_extract(local_cycle_work.entry_json,'$.relativePath')
+                    AND e.due_at>$now))
+                """ : "";
+            await using var q=SyncCommand(c,t,"SELECT operation_id FROM local_cycle_work WHERE scope_id=$scope AND active=1 AND phase IN(0,1,2,3,4) AND (dispatch_id IS NULL OR dispatch_id<>$dispatch)"+filter+due+quiet+" ORDER BY work_no LIMIT 1");CycleId(q,id);q.Parameters.AddWithValue("$dispatch",dispatch);if(extensions)q.Parameters.AddWithValue("$now",Clock.GetUtcNow().ToUnixTimeMilliseconds());operation=await q.ExecuteScalarAsync(ct)as string;if(operation is not null)break;
         }
         if(operation is null)return null;
         await using(var q=SyncCommand(c,t,"UPDATE local_cycle_work SET dispatch_id=$dispatch WHERE operation_id=$operation")){q.Parameters.AddWithValue("$dispatch",dispatch);q.Parameters.AddWithValue("$operation",operation);await q.ExecuteNonQueryAsync(ct);}
