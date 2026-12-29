@@ -16,10 +16,18 @@ public sealed partial class WindowsSyncService
     public long MappingGeneration(string mappingId) => _mappingWork.Generation(mappingId);
     internal void NotifyIncrementalWork() => MappingWorkAvailable?.Invoke("");
 
+    internal async Task ResetIncrementalSchedulerAsync()
+    {
+        var current = Interlocked.Exchange(ref _incremental, null);
+        if (current is not null) await current.DisposeAsync();
+    }
+
     public async Task NotifyMappingsChangedAsync(CancellationToken ct = default)
     {
         if (_admissionPaused) return;
-        if (_incremental is { } scheduler)
+        if (new WindowsPreferencesStore(profile.StateDirectory).Read().ProtectedSynchronizationEnabled)
+            await ResetIncrementalSchedulerAsync();
+        else if (_incremental is { } scheduler)
             await Task.Run(() => scheduler.RefreshAsync(ct), ct);
         NotifyIncrementalWork();
     }
@@ -29,6 +37,9 @@ public sealed partial class WindowsSyncService
         IProgress<WindowsSyncProgress>? detailed = null, bool forceAudit = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (mappings.Any(mapping => mapping.Enabled && mapping.SyncDelaySeconds > 0)
+            && new WindowsPreferencesStore(profile.StateDirectory).Read().ProtectedSynchronizationEnabled)
+            return Task.Run(() => SyncCoreAsync(clientId, mappings, connection, progress, ct, detailed, null, forceAudit), CancellationToken.None);
         _incremental ??= new(this, profile);
         var scheduler = _incremental;
         return Task.Run(() => scheduler.RunAsync(clientId, mappings, connection, progress, ct, detailed, forceAudit), CancellationToken.None);

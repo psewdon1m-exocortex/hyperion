@@ -38,6 +38,10 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
 
     public static async Task<WindowsIncrementalChangeJournal> OpenAsync(string database, string profileId, SyncMapping mapping,
         CancellationToken ct = default, Func<bool, CancellationToken, Task>? subscriptionReady = null)
+        => await OpenReaderAsync(database, profileId, mapping, ct, subscriptionReady, allowReplacement: true);
+
+    private static async Task<WindowsIncrementalChangeJournal> OpenReaderAsync(string database, string profileId,
+        SyncMapping mapping, CancellationToken ct, Func<bool, CancellationToken, Task>? subscriptionReady, bool allowReplacement)
     {
         var store = new HyperionStateStore(database); await store.InitializeAsync(ct);
         var saved = (await store.ListMappingsAsync(ct)).SingleOrDefault();
@@ -55,6 +59,21 @@ public sealed class WindowsIncrementalChangeJournal : IAsyncDisposable
                 "legacy-change-reader-v1", "windows-raw-nfc-v1");
             var nativeBinding = binding;
             binding = await store.ResolveReadOnlyChangeBindingAsync(nativeBinding, ct);
+            // A failed anchor cannot certify its own retirement. Keep its evidence
+            // and use one bounded replacement slot, never a chain of new databases.
+            if (allowReplacement && await store.NeedsFreshReadOnlyIndexAsync(ct))
+            {
+                var directory = Path.GetDirectoryName(Path.GetFullPath(database))!;
+                using var ancestry = WindowsBootstrapSourceCapture.HoldDirectoryPath(directory);
+                var replacement = directory + "-reader-v2";
+                Directory.CreateDirectory(replacement);
+                using var held = WindowsBootstrapSourceCapture.HoldDirectoryPath(replacement);
+                var candidate = Path.Combine(replacement, Path.GetFileName(database));
+                if (File.Exists(candidate) && (File.GetAttributes(candidate) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Native replacement index must be a regular file.");
+                await coordinator.DisposeAsync();
+                return await OpenReaderAsync(candidate, profileId, mapping, ct, subscriptionReady, allowReplacement: false);
+            }
             session = await store.OpenLocalJournalSessionAsync(binding, bounds, bounds.NextUsn,
                 new(MaximumDatabaseBytes: NativeDatabaseBudget), LocalJournalReadMode.IdentityOnly, ct);
             var prior = await session.ResumeReadOnlyCoherenceAsync(ct);

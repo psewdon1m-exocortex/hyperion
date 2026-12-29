@@ -89,8 +89,6 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             await ConfigureAsync(clientId, connection, ct);
             if (_guarded)
             {
-                if (_roots.Values.Any(root => root.Mapping.SyncDelaySeconds > 0))
-                    throw new InvalidOperationException("Sync delay requires ordinary synchronization.");
                 return await service.SyncAsync(clientId, requested, connection, progress, ct, detailed);
             }
             // A manual check applies only to the policies present when it
@@ -506,8 +504,6 @@ internal sealed class WindowsIncrementalSyncScheduler(WindowsSyncService service
             var confirmed = stats.Keys.ToHashSet(StringComparer.Ordinal);
             var preferences = new WindowsPreferencesStore(profile.StateDirectory).Read();
             Volatile.Write(ref _periodicMinutes, preferences.AutomaticVerification ? preferences.VerificationIntervalMinutes : -1);
-            if (preferences.ProtectedSynchronizationEnabled && mappings.Any(mapping => mapping.Enabled && mapping.SyncDelaySeconds > 0))
-                throw new InvalidOperationException("Disable folder sync delays before using Protected mode.");
             var desired = new Dictionary<string, (string Fingerprint, bool Enabled)>(StringComparer.Ordinal);
             var policies = new Dictionary<string, MappingSyncPolicy>(StringComparer.Ordinal);
             foreach (var mapping in mappings)

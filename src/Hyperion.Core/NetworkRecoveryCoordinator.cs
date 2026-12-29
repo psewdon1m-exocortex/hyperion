@@ -44,7 +44,7 @@ public sealed class NetworkRecoveryCoordinator : IAsyncDisposable
         => InvalidateCore(state, null, retryAfter);
     public void Invalidate(Exception error, TimeSpan? retryAfter = null)
     {
-        retryAfter ??= (error as GuardedCycleRemoteException)?.RetryAfter;
+        retryAfter ??= (error as GuardedCycleRemoteException)?.RetryAfter ?? (error as KernelRateLimitException)?.RetryAfter;
         var info = NetworkFailure.Describe(error);
         InvalidateCore(NetworkFailure.State(error) ?? info.State, info, retryAfter);
     }
@@ -140,7 +140,7 @@ public sealed class NetworkRecoveryCoordinator : IAsyncDisposable
                             _failure = NetworkFailure.Describe(error);
                             State = NetworkFailure.State(error) ?? "Waiting for connection recovery";
                             ExtendNotBefore(_retry);
-                            ExtendNotBefore((error as GuardedCycleRemoteException)?.RetryAfter);
+                            ExtendNotBefore((error as GuardedCycleRemoteException)?.RetryAfter ?? (error as KernelRateLimitException)?.RetryAfter);
                             notice = Notice(NetworkRecoveryStage.ProbeFailed);
                         }
                         Publish(notice);

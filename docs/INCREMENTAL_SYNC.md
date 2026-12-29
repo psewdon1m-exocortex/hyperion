@@ -43,9 +43,21 @@ paused folder starts a new verification under the selected policy. The folder
 card shows the delay, waiting paths and the next scheduled check. The times are
 eligibility times. Network availability and other work can affect dispatch.
 
-Sync delay is for ordinary synchronization. Disable folder delays before
-turning on Protected mode. Protected recovery must complete under its own
-admission rules. The setting does not change server schedules or host backups.
+Protected mode supports the same delay. Enable it in Settings on a qualified
+Saturn root, then select small-file batches in the folder's Review dialog.
+The first protected check waits for the configured interval. Later changes
+keep individual deadlines in the durable event inbox. The batch sender only
+groups ready work. Existing immutable uploads still follow their recovery rules.
+A delayed protected request requires a protected root and completion of ordinary
+uploads. If the capability is missing, the client stops that request and keeps
+the ordinary queue. The setting does not change server schedules or host backups.
+
+Ordinary selections share successful discovery for up to 30 seconds on the
+same connection. A Kernel 429 suspends new work until Retry-After, with a
+one-minute default. If a read-only native index contains uncertain history
+above its recovery threshold, a fresh index uses one separate slot. The
+original evidence and the ordinary queue are retained. A fresh subscription
+still requires full verification.
 
 ## Verification and mirror safety
 

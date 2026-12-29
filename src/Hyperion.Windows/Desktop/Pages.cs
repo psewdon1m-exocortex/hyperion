@@ -452,13 +452,11 @@ internal sealed partial class DesktopWindow
         var protectedMode = Check("Enable when available", state.ProtectedSynchronizationEnabled,
             enabled => _ = CommandAsync(() => engine.SetProtectedSynchronizationAsync(enabled)));
         AutomationProperties.SetAutomationId(protectedMode, "ProtectedSynchronization");
-        protectedMode.IsEnabled = !state.Configuring && (state.ProtectedSynchronizationEnabled || state.Mirrors.All(mirror => mirror.SyncDelaySeconds == 0));
-        if (!protectedMode.IsEnabled && !state.Configuring)
-            protectedMode.ToolTip = "Disable folder sync delays before enabling Protected mode.";
+        protectedMode.IsEnabled = !state.Configuring;
         var protectedDetail = engine.ProtectedModePaused
             ? "This profile's protected work is paused. Re-enable to resume; recovery data is kept."
             : state.ProtectedSynchronizationEnabled
-                ? "Uses protected sync when Saturn supports it. Before first activation, ordinary sync remains available otherwise."
+                ? "Delayed folders require a protected Saturn root. Small-file batches can be selected per folder."
                 : "Off by default. This reserve does not restrict ordinary synchronization.";
         AddSection("Protected mode",
             SettingsStack(6, protectedMode, Text(protectedDetail, 12, "Muted")),

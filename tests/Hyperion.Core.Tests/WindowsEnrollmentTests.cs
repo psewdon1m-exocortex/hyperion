@@ -321,11 +321,88 @@ public sealed partial class WindowsEnrollmentTests
         finally { SqliteConnection.ClearAllPools(); if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
 
+    [Fact]
+    public async Task DelayedProtectedRequestDoesNotFallBackToDavOnMissingCapability()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateTempSubdirectory("hyperion-protected-delay-");
+        try
+        {
+            var source = directory.CreateSubdirectory("source");
+            var mapping = new SyncMapping("folder", "client", source.FullName, true, DateTimeOffset.UtcNow) { SyncDelaySeconds = 900 };
+            var profile = new WindowsProfileContext("protected-test", directory.FullName, false);
+            var store = new HyperionStateStore(Path.Combine(directory.FullName, "hyperion.db"));
+            await store.InitializeAsync(ct);
+            await store.AddMappingAsync(mapping, ct);
+            var prefs = new WindowsPreferencesStore(directory.FullName);
+            prefs.Write(WindowsPreferences.Default with { ProtectedSynchronizationEnabled = true, SmallBatchMappings = [mapping.MappingId] });
+            using var handler = new Handler("Assigned");
+            using var http = new HttpClient(handler);
+            await using var service = new WindowsSyncService(profile, http);
+            var connection = new WindowsConnection(new Uri("https://kernel.test"), "fixture", new string('b', 43),
+                "Assigned", WindowsKernelCredentialKind.HyperionOutdoorToken);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.SyncIncrementalAsync("client", [mapping], connection, ct: ct));
+            Assert.Equal(1, handler.ProtectedCapabilityRequests);
+            Assert.Empty(handler.DavRequests);
+            Assert.False(prefs.HasRetainedProtectedState());
+            Assert.False(service.HasIncrementalScheduler);
+            Assert.Equal(900, Assert.Single(await store.ListMappingsAsync(ct)).SyncDelaySeconds);
+        }
+        finally { SqliteConnection.ClearAllPools(); directory.Delete(true); }
+    }
+
+    [Fact]
+    public async Task SelectedBatchesReuseDiscoveryOnlyForTheSameCredentials()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateTempSubdirectory("hyperion-lease-");
+        try
+        {
+            using var handler = new Handler("Assigned");
+            using var http = new HttpClient(handler);
+            await using var service = new WindowsSyncService(new("lease-test", directory.FullName, false), http);
+            var connection = new WindowsConnection(new Uri("https://kernel.test"), "fixture", new string('b', 43),
+                "Assigned", WindowsKernelCredentialKind.HyperionOutdoorToken);
+            for (var i = 0; i < 256; i++) await service.PrepareForSelectionAsync("client", connection, ct);
+            Assert.Equal(1, handler.OutdoorRequests);
+            await service.PrepareForSelectionAsync("client", connection with { KernelToken = "other" }, ct);
+            Assert.Equal(2, handler.OutdoorRequests);
+            await service.ConnectAsync("client", connection, ct);
+            Assert.Equal(3, handler.OutdoorRequests);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(0, 60)]
+    [InlineData(75, 75)]
+    public async Task KernelThrottleBlocksNewBatchesAndProbes(int header, int expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var handler = new Handler("Assigned") { KernelFailure = HttpStatusCode.TooManyRequests, RetrySeconds = header };
+        using var http = new HttpClient(handler);
+        var client = new KernelRegisterClient(http, Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        var error = await Assert.ThrowsAsync<KernelRateLimitException>(() => client.ResolveOutdoorAsync(
+            new Uri("https://kernel.test"), "fixture", ["services.saturn.sni"], ct));
+        Assert.Equal(HttpStatusCode.TooManyRequests, error.StatusCode);
+        var probes = 0;
+        await using var recovery = new NetworkRecoveryCoordinator(_ => { probes++; return Task.CompletedTask; }, TimeSpan.Zero);
+        DateTimeOffset? due = null;
+        recovery.DiagnosticChanged += notice => due = notice.NextAttempt;
+        var start = DateTimeOffset.UtcNow;
+        recovery.Invalidate(error);
+        Assert.InRange(due!.Value, start.AddSeconds(expected), start.AddSeconds(expected + 2));
+        Assert.Throws<NetworkUnavailableException>(() => recovery.Admit());
+        await Task.Delay(100, ct);
+        Assert.Equal(0, probes);
+    }
+
     private sealed class Handler(string? folder) : HttpMessageHandler
     {
         public Func<HttpRequestMessage, HttpResponseMessage?>? DavOverride { get; set; }
         public Func<HttpRequestMessage, HttpResponseMessage>? UploadCancelOverride { get; set; }
         public HttpStatusCode? KernelFailure {get;set;}
+        public int RetrySeconds { get; set; }
         public int EnrollmentRequests {get;private set;}
         public int OutdoorRequests { get; private set; }
         public int SnapshotRequests { get; private set; }
@@ -334,7 +411,12 @@ public sealed partial class WindowsEnrollmentTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var route = request.RequestUri!.AbsolutePath;
-            if (request.RequestUri.Host=="kernel.test" && KernelFailure is { } failure) return Task.FromResult(new HttpResponseMessage(failure));
+            if (request.RequestUri.Host=="kernel.test" && KernelFailure is { } failure)
+            {
+                var response = new HttpResponseMessage(failure);
+                if (RetrySeconds > 0) response.Headers.RetryAfter = new(TimeSpan.FromSeconds(RetrySeconds));
+                return Task.FromResult(response);
+            }
             HttpResponseMessage Json(object body) => new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
             if (route == "/api/v1/register/snapshot")
             {

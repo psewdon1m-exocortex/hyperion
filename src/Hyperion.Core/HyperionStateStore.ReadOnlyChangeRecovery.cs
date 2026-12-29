@@ -42,6 +42,22 @@ public sealed partial class HyperionStateStore
         return prior;
     }
 
+    internal async Task<bool> NeedsFreshReadOnlyIndexAsync(CancellationToken ct)
+    {
+        if (await PreflightCoherenceAsync(ct) == 0) return false;
+        await using var db = new SqliteConnection(LocalSourceCurrentReadOnlyConnectionString());
+        await db.OpenAsync(ct);
+        using var transaction = db.BeginTransaction(deferred: true);
+        using var check = SyncCommand(db, transaction, """
+            SELECT bytes >= $threshold
+                AND EXISTS (SELECT 1 FROM local_coherence_roots WHERE status = 2)
+                AND NOT EXISTS (SELECT 1 FROM local_coherence_roots WHERE status = 1)
+            FROM local_coherence_format WHERE singleton=1
+            """);
+        check.Parameters.AddWithValue("$threshold", new LocalCoherenceAdmission().MaximumEvidenceBytes * 3 / 4);
+        return await check.ExecuteScalarAsync(ct) is 1L;
+    }
+
     internal async Task<bool> HasReadOnlyChangeAnchorAsync(string root, string owner, CancellationToken ct)
     {
         if (await PreflightNamespaceAsync(ct) == 0) return false;

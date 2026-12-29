@@ -25,6 +25,47 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
     public event Action? WorkAvailable;
     private async Task StartWatcher(CancellationToken ct)
     { await _session.InitializeClientEvolutionAsync(ct);if(_remote is IWindowsCycleExtensions{NamespacePolicy:{ } authority})await _session.BindClientNamespaceAsync(ScopeId,authority,ct);_watcher.WorkAvailable+=OnLocalWorkAvailable;await _watcher.StartAsync(_session,ct);_schedule=await _session.ReadOperationScheduleAsync(ScopeId,ct);_watcher.ScheduleRetry(_schedule.NextAttemptUnixMilliseconds); }
+    private int _syncDelaySeconds;
+    private bool _manualCheck;
+
+    internal async Task<long?> ConfigureSyncDelayAsync(int seconds, bool force, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(seconds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(seconds, SyncMapping.MaximumDelaySeconds);
+        await _serial.WaitAsync(ct);
+        try
+        {
+            _manualCheck = force;
+            if (seconds == 0 && _syncDelaySeconds == 0) return null;
+            var due = await _session.ConfigureEventDelayAsync(ScopeId, seconds, !HasRetainedAnchor, force, ct);
+            _syncDelaySeconds = seconds;
+            _watcher.ScheduleRemaining((await _session.ReadEventHintsAsync(ct)).NextDue);
+            if (due is not null) _watcher.ScheduleRetry(due);
+            return due;
+        }
+        finally { _serial.Release(); }
+    }
+
+    internal async Task<long?> NextSyncDeadlineAsync(CancellationToken ct)
+        => _syncDelaySeconds == 0 ? null : (await _session.ReadEventHintsAsync(ct)).NextDue;
+
+    private async Task<bool> WaitForQuietFileAsync(LocalCycleWork work, CancellationToken ct)
+    {
+        if (_syncDelaySeconds == 0 || _manualCheck || work.Phase != LocalCycleWorkPhase.Queued || work.InputJson is not null)
+            return false;
+        await _watcher.FlushAsync(ct);
+        var path = work.Entry.RelativePath;
+        if (await _session.IsEventDelayedAsync(path, ct)) return true;
+        if (work.Entry.Directory) return false;
+
+        // A write can precede its watcher event or occur while the client is closed.
+        var changed = File.GetLastWriteTimeUtc(Path.Combine(_capture.RootProof.RootPath, path));
+        var elapsed = _session.Clock.GetUtcNow().UtcDateTime - changed;
+        if (elapsed < TimeSpan.Zero || elapsed >= TimeSpan.FromSeconds(_syncDelaySeconds)) return false;
+        _watcher.ScheduleRemaining(await _session.SaveEventHintsAsync([path], false, ct));
+        return true;
+    }
+
     public Task<MappingPolicyPreview> PreviewPolicyAsync(MappingSyncPolicy policy,CancellationToken ct=default)=>_session.PreviewPolicyAsync(ScopeId,policy,ct);
     public Task<MappingSyncPolicy> ReadMappingPolicyAsync(CancellationToken ct=default)=>_session.ReadMappingPolicyAsync(ScopeId,ct);
     public async Task ApplyPolicyAsync(MappingSyncPolicy policy,string digest,CancellationToken ct=default)
@@ -44,7 +85,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
                 // Subscribe before reading durable hints: an event before subscription
                 // (including a restored event) and one during the read both wake us.
                 var local=await _session.ReadEventHintsAsync(waiting.Token);
-                if(local.Gap||local.Hints.Count>0)return true;
+                if(local.Gap||local.Hints.Count>0 && (local.NextDue is null || local.NextDue <= _session.Clock.GetUtcNow().ToUnixTimeMilliseconds()))return true;
                 progress=await _session.ReadCycleRemoteProgressAsync(ScopeId,waiting.Token);
             }
             finally{_serial.Release();}
@@ -378,7 +419,8 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             {
                 _syncProgress.Stage(SyncProgressStage.Verifying);
                 await Observe(ct);await SyncRemote(ct);
-                await ProcessNamespace(ct);
+                if (_syncDelaySeconds == 0 || _manualCheck || await NextSyncDeadlineAsync(ct) is null)
+                    await ProcessNamespace(ct);
                 // Previous immutable receipts cannot clear later dirty pairs.
                 while(true){var receipts=await _session.ReadCycleActiveWorkAsync(ScopeId,true,ct);if(receipts.Count==0)break;await _session.AcknowledgeCycleWorksetAsync(ScopeId,receipts.Select(r=>r.OperationId).ToArray(),_capture.RootProof,ct);}
                 await PlanProgress(ct);await ProcessWork(()=>true,ct);if(Volatile.Read(ref _pauseNew)!=0)throw PausedWork();_syncProgress.Stage(SyncProgressStage.Verifying);await Observe(ct);await SyncRemote(ct);
@@ -405,7 +447,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
         var scope=await _session.ReadCycleScopeAsync(ScopeId,CancellationToken.None);LocalCoherenceState? local=_coherence is null?null:await _session.ReadCoherenceAsync(_coherence,CancellationToken.None);
         CyclePending pending;try{pending=await _session.ReadCyclePendingAsync(ScopeId,CancellationToken.None);}catch{pending=new(scope.Files,0,0);}
         LocalCycleRemoteProgress? remote;try{remote=await _session.ReadCycleRemoteProgressAsync(ScopeId,CancellationToken.None);}catch{remote=null;}
-        var agree=error is null&&scope.SeedComplete&&local?.Status==LocalCoherenceStatus.Anchored&&remote?.Complete==true&&pending.Pending==0;
+        var agree=error is null&&await NextSyncDeadlineAsync(CancellationToken.None) is null&&scope.SeedComplete&&local?.Status==LocalCoherenceStatus.Anchored&&remote?.Complete==true&&pending.Pending==0;
         _syncProgress.Stage(agree?SyncProgressStage.Completed:ct.IsCancellationRequested?SyncProgressStage.Cancelled:retryableFailure||error is null?SyncProgressStage.Waiting:SyncProgressStage.Failed);
         try{Volatile.Write(ref _schedule,await _session.ReadOperationScheduleAsync(ScopeId,CancellationToken.None));_watcher.ScheduleRetry(_schedule.NextAttemptUnixMilliseconds);if(_schedule.State is null)_coordinator.Diagnostics.ClearWait();}catch{_resources.Diagnostic();}
         return new(ScopeId,_coherence,local?.NamespaceCoverage??"Unknown",agree?"HistoricalAtAppliedEventBoundary":"Unknown",agree?"NoWorkAtAppliedEventBoundary":"PendingOrUncertain",local?.AppliedUsn??0,remote?.Sequence??0,pending.Pending,_capturedFiles-firstFiles,_capturedBytes-firstBytes,_received-firstReceived,_publishedFiles-firstPublished,_publishedDirectories-firstDirectories,pending.Conflicts,pending.Deferred,error){RetryState=error is null||retryableFailure?_schedule.State:null};
@@ -515,6 +557,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
         var work=initial;var largeTaken=false;var reserved=false;var capturedHere=false;
         try
         {
+            if (await WaitForQuietFileAsync(initial, ct)) return;
             if(!await _session.ScheduleReadyAsync(ScopeId,initial.OperationId,"work",ct))return;
             scheduled=true;_scheduledOperation.Value=initial.OperationId;
             _syncProgress.Start(initial.OperationId,initial.Entry.RelativePath);

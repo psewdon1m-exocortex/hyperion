@@ -30,10 +30,16 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
     private NetworkRecoveryCoordinator? _network;
     private (string Client, WindowsConnection Connection)? _recoveryConnection;
     private (Uri Origin, string Token)? _recoveryEndpoint;
+    private sealed record DiscoveryLease(string Client, WindowsConnection Connection, PreparedConnection Prepared, long Started);
+    private DiscoveryLease? _discovery;
+    private static readonly TimeSpan DiscoveryLifetime = TimeSpan.FromSeconds(30);
     private void RememberConnection(string client, WindowsConnection connection)
     {
-        if (_recoveryConnection is { } prior && (prior.Connection.KernelOrigin != connection.KernelOrigin || prior.Connection.SaturnToken != connection.SaturnToken))
+        if (_recoveryConnection is { } prior && (prior.Client != client || prior.Connection != connection))
+        {
             _recoveryEndpoint = null;
+            _discovery = null;
+        }
         _recoveryConnection = (client, connection);
     }
     public string NetworkState => _network?.State ?? "Online";
@@ -73,6 +79,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         {
             await JoinSelectedDataAsync(ct);
             ObjectDisposedException.ThrowIf(_disposed, this);
+            _discovery = null;
             foreach (var pair in _guardedSessions)
                 if (_guardedSessions.TryRemove(pair.Key, out var session)) await session.DisposeAsync();
             if (httpClient is null)
@@ -85,7 +92,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                 throw new NetworkUnavailableException("Complete enrollment before automatic network recovery.",
                     new("ENROLLMENT_REQUIRED", "Enrollment required", "Complete device enrollment before recovery", NetworkOperation.SaturnHeartbeat, nameof(NetworkUnavailableException)));
             if (_recoveryEndpoint is { } endpoint) await NetworkFailure.During(NetworkOperation.SaturnHeartbeat, () => SendHeartbeatAsync(endpoint.Origin, endpoint.Token, ct));
-            else await PrepareAsync(connection.Client, connection.Connection, ct);
+            else await PrepareForSelectionAsync(connection.Client, connection.Connection, ct);
         }
         finally { _syncGate.Release(); }
     }
@@ -103,7 +110,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             _incremental = null;
         }
         await _syncGate.WaitAsync(ct);
-        try{await JoinSelectedDataAsync(ct);foreach(var pair in _guardedSessions)if(_guardedSessions.TryRemove(pair.Key,out var session))await session.DisposeAsync();await WindowsProfileCommands.CheckpointAsync(profile,ct);}
+        try{_discovery=null;await JoinSelectedDataAsync(ct);foreach(var pair in _guardedSessions)if(_guardedSessions.TryRemove(pair.Key,out var session))await session.DisposeAsync();await WindowsProfileCommands.CheckpointAsync(profile,ct);}
         finally{_syncGate.Release();}
     }
     public void ResumeAdmission()=>_admissionPaused=false;
@@ -122,6 +129,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         {
             await JoinSelectedDataAsync(cancellationToken);
             RememberConnection(clientInstanceId, connection);
+            _discovery = null;
             var prepared = await PrepareAsync(clientInstanceId, connection, cancellationToken);
             var connected = connection with { SaturnToken = prepared.SaturnToken, RemoteFolder = prepared.RemoteFolder };
             _recoveryConnection = (clientInstanceId, connected);
@@ -151,7 +159,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
 
     private async Task<WindowsSyncResult> SyncCoreAsync(string clientInstanceId, IReadOnlyList<SyncMapping> mappings,
         WindowsConnection connection, IProgress<string>? progress, CancellationToken cancellationToken,
-        IProgress<WindowsSyncProgress>? detailedProgress, WindowsSyncSelection? selection)
+        IProgress<WindowsSyncProgress>? detailedProgress, WindowsSyncSelection? selection, bool forceAudit = false)
     {
         if (selection is not null) await _selectedCapacity.WaitAsync(cancellationToken);
         try { await _syncGate.WaitAsync(cancellationToken); }
@@ -165,9 +173,10 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         ObjectDisposedException.ThrowIf(_disposed, this);
         if(_admissionPaused)throw new InvalidOperationException("Profile admission is paused for checkpoint/update.");
         WindowsGuardedCapabilities.RequireModeEnabledForRetainedState(profile.StateDirectory);
-        if (mappings.Any(mapping => mapping.Enabled && mapping.SyncDelaySeconds > 0)
-            && new WindowsPreferencesStore(profile.StateDirectory).Read().ProtectedSynchronizationEnabled)
-            throw new InvalidOperationException("Disable folder sync delays before using Protected mode.");
+        var protectedDelay = mappings.Any(mapping => mapping.Enabled && mapping.SyncDelaySeconds > 0)
+            && new WindowsPreferencesStore(profile.StateDirectory).Read().ProtectedSynchronizationEnabled;
+        if (protectedDelay && selection is not null)
+            return new(0, 0, SaturnPalette.Default, []) { PolicyChanged = true };
         RememberConnection(clientInstanceId, connection);
         routeCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Network.Admit());
         cancellationToken = routeCancellation.Token;
@@ -200,7 +209,9 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         }
         if (mappings.GroupBy(mapping => WebDavSyncClient.CanonicalPathKey(MappingName(mapping))).Any(group => group.Count() > 1))
             throw new InvalidDataException("Selected directories have colliding Saturn folder names; recovery cannot choose an owner.");
-        var prepared = await PrepareAsync(clientInstanceId, connection, cancellationToken);
+        var prepared = selection is null && !protectedDelay
+            ? await PrepareAsync(clientInstanceId, connection, cancellationToken)
+            : await PrepareForSelectionAsync(clientInstanceId, connection, cancellationToken);
         // A server upgrade must not bypass an unfinished legacy original by
         // activating a fresh guarded writer. Reconcile it before negotiation.
         var legacyOriginals = Path.Combine(profile.StateDirectory, "legacy-originals");
@@ -224,7 +235,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                     // that a same-named folder is its original owner. Keep it
                     // for explicit review rather than inventing an attribution.
                     legacyRecovery.RequireRetainedOriginalOwner(root, prepared.SaturnToken);
-                    if (!SelectedDataActive && (selection is null || selection.MappingId == mapping.MappingId)
+                    if (!protectedDelay && !SelectedDataActive && (selection is null || selection.MappingId == mapping.MappingId)
                         && (mapping.SyncDelaySeconds == 0 || selection is null || selection.CompleteAudit))
                         await legacyRecovery.RecoverRetainedUploadsAsync(prepared.NamespaceRoot, prepared.SaturnToken, recoveryWork.Token,
                         target => !exclusions[mapping.MappingId].Excludes(Uri.UnescapeDataString(root.MakeRelativeUri(target).OriginalString)),
@@ -239,11 +250,13 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         var capability = await WindowsGuardedCapabilities.NegotiateAsync(_capabilitiesHttp, prepared.SaturnOrigin,
             prepared.SaturnToken, prepared.DeviceId, prepared.RootId, profile.StateDirectory, cancellationToken,
             allowEnrollment: !SelectedDataActive && !legacyRecovery.HasAnyRetainedOriginals());
+        if (protectedDelay && capability is null)
+            throw new InvalidOperationException("Protected synchronization with delay requires an available Saturn protected root and no unfinished ordinary uploads.");
         if (capability is not null)
         {
             _incremental?.UseGuarded();
             await JoinSelectedDataAsync(cancellationToken);
-            return await SyncGuardedAsync(clientInstanceId, mappings, prepared, capability, progress, cancellationToken);
+            return await SyncGuardedAsync(clientInstanceId, mappings, prepared, capability, progress, cancellationToken, forceAudit);
         }
         {
             var client = new WebDavSyncClient(_http, state) { RetainedOriginalsDirectory = Path.Combine(profile.StateDirectory, "legacy-originals") };
@@ -535,7 +548,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
     }
 
     private async Task<WindowsSyncResult> SyncGuardedAsync(string clientId, IReadOnlyList<SyncMapping> mappings,
-        PreparedConnection prepared, WindowsGuardedCapability capability, IProgress<string>? progress, CancellationToken ct)
+        PreparedConnection prepared, WindowsGuardedCapability capability, IProgress<string>? progress, CancellationToken ct, bool forceAudit)
     {
         var enabled = mappings.Where(m => m.Enabled).ToArray();
         if (enabled.Length > 16) throw new InvalidDataException("Guarded synchronization supports at most 16 active mappings per profile.");
@@ -558,6 +571,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         { if (_guardedSessions.TryRemove(old,out var retired)) await retired.DisposeAsync(); }
         var state = new HyperionStateStore(Path.Combine(profile.StateDirectory, "hyperion.db"));
         await state.InitializeAsync(ct); long uploaded = 0, deferred = 0;var mappingIndex=0;
+        var scheduled = new List<WindowsSyncDelay>();
         foreach (var mapping in enabled)
         {
             var profileCancellation = ct;
@@ -583,7 +597,22 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
             try
             {
                 await ApplyFolderExclusionsAsync(mapping, existing, ct);
+                var initialDue = await existing.ConfigureDelayAsync(mapping.SyncDelaySeconds, forceAudit, ct);
+                if (initialDue is long initialDeadline)
+                {
+                    var waiting = new WindowsSyncDelay(mapping.MappingId, 1, DateTimeOffset.FromUnixTimeMilliseconds(initialDeadline));
+                    scheduled.Add(waiting);
+                    PublishDelay(mapping.MappingId, waiting);
+                    WindowsSyncProgressReporter.Complete(mappingProgress, new(SyncProgressStage.Waiting), 0, 0, "protected");
+                    continue;
+                }
                 var cycle = await existing.SyncAsync(mapping.MappingId, ct, mappingProgress);
+                var deadline = await existing.NextDeadlineAsync(ct);
+                var pendingDelay = deadline is long nextDue
+                    ? new WindowsSyncDelay(mapping.MappingId, Math.Max(1, cycle.Result.PendingEntries), DateTimeOffset.FromUnixTimeMilliseconds(nextDue))
+                    : null;
+                if (pendingDelay is not null) scheduled.Add(pendingDelay);
+                PublishDelay(mapping.MappingId, pendingDelay);
                 if (cycle.Result.RetryState is "WAIT_CONNECTIVITY" or "AUTH_REQUIRED")
                 {
                     var next = existing.Diagnostics.Schedule?.NextAttemptUnixMilliseconds;
@@ -617,7 +646,24 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         }
         Network.Recovered();
         return new(checked((int)uploaded), checked((int)deferred), prepared.Palette,
-            await state.ListSyncMappingStatsAsync(clientId, ct), Guarded: true);
+            await state.ListSyncMappingStatsAsync(clientId, ct), Guarded: true) { Scheduled = scheduled };
+    }
+
+    // Selected batches enter under _syncGate. One authenticated discovery serves
+    // the current connection only. Explicit connect and full runs always rediscover.
+    internal async Task<PreparedConnection> PrepareForSelectionAsync(string clientInstanceId, WindowsConnection connection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_discovery is { } lease && lease.Client == clientInstanceId && lease.Connection == connection
+            && System.Diagnostics.Stopwatch.GetElapsedTime(lease.Started) < DiscoveryLifetime)
+            return lease.Prepared;
+
+        _discovery = null;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var prepared = await PrepareAsync(clientInstanceId, connection, ct);
+        if (connection.SaturnToken.Trim().Length == 43)
+            _discovery = new(clientInstanceId, connection, prepared, started);
+        return prepared;
     }
 
     private async Task<PreparedConnection> PrepareAsync(string clientInstanceId, WindowsConnection connection, CancellationToken cancellationToken)
@@ -666,7 +712,13 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
                 return new PreparedConnection(namespaceRoot, palette, saturnToken, remoteFolder, saturnOrigin, assignment.Id!, assignment.SyncRootId!);
             }
         }
-        catch (Exception error) { NetworkFailure.At(error, operation); throw; }
+        catch (Exception error)
+        {
+            // A Saturn heartbeat cannot prove that a rejected Kernel lookup recovered.
+            if (operation == NetworkOperation.KernelDiscovery) _recoveryEndpoint = null;
+            NetworkFailure.At(error, operation);
+            throw;
+        }
     }
 
     private async Task<string> RedeemSetupCodeAsync(Uri saturnOrigin, string code, CancellationToken cancellationToken)
@@ -733,7 +785,7 @@ public sealed partial class WindowsSyncService(WindowsProfileContext profile, Ht
         }
     }
 
-    private sealed record PreparedConnection(Uri NamespaceRoot, SaturnPalette Palette, string SaturnToken, string RemoteFolder, Uri SaturnOrigin, string DeviceId, string RootId);
+    internal sealed record PreparedConnection(Uri NamespaceRoot, SaturnPalette Palette, string SaturnToken, string RemoteFolder, Uri SaturnOrigin, string DeviceId, string RootId);
     private sealed record DeviceAssignment(string? Id, string? SyncRootId, string? SyncFolderName);
     private sealed record DeviceEnrollmentResponse(string Token);
     private sealed class SourceChangedDuringReadException : IOException { }

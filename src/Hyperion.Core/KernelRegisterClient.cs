@@ -8,11 +8,28 @@ using System.Text;
 
 namespace Hyperion.Core;
 
+internal sealed class KernelRateLimitException(TimeSpan retryAfter)
+    : HttpRequestException("Kernel discovery rate limited.", null, System.Net.HttpStatusCode.TooManyRequests)
+{
+    internal TimeSpan RetryAfter { get; } = retryAfter;
+}
+
 public sealed class KernelRegisterClient(HttpClient httpClient, string cachePath)
 {
     private static readonly Regex VoltReference = new(
         "^volt://[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/[1-5]$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static void EnsureDiscoverySuccess(HttpResponseMessage response)
+    {
+        if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            var delay = NetworkFailure.RetryAfter(response);
+            throw new KernelRateLimitException(delay is { } value && value > TimeSpan.Zero
+                ? value : TimeSpan.FromMinutes(1));
+        }
+        response.EnsureSuccessStatusCode();
+    }
 
     private sealed record MetadataCache(string Binding, DateTimeOffset SavedAt, string Snapshot);
     private static readonly HashSet<string> CacheableKeys = ["services.saturn.sni", "services.saturn.port", "services.saturn.paths.sync", "services.saturn.paths.sync_preferences"];
@@ -31,7 +48,7 @@ public sealed class KernelRegisterClient(HttpClient httpClient, string cachePath
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(kernelOrigin, "/api/v1/register/snapshot"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        EnsureDiscoverySuccess(response);
         using var downloaded = await BoundedJson.ReadAsync(response.Content, 1024 * 1024, cancellationToken);
         Validate(downloaded.RootElement);
 
@@ -92,7 +109,7 @@ public sealed class KernelRegisterClient(HttpClient httpClient, string cachePath
                     ? JsonContent.Create(new { keys = batch })
                     : JsonContent.Create(new { keys = batch, expected_register_revision = registerRevision });
                 using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                response.EnsureSuccessStatusCode();
+                EnsureDiscoverySuccess(response);
                 using var resolved = await BoundedJson.ReadAsync(response.Content, 1024 * 1024, cancellationToken);
                 if (resolved.RootElement.GetProperty("schema").GetString() != "exocortex.register.resolution.v1")
                     throw new InvalidDataException("Unsupported Kernel outdoor resolution schema.");
@@ -166,7 +183,7 @@ public sealed class KernelRegisterClient(HttpClient httpClient, string cachePath
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Content = JsonContent.Create(new { keys = batch });
             using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            EnsureDiscoverySuccess(response);
             using var resolved = await BoundedJson.ReadAsync(response.Content, 1024 * 1024, cancellationToken);
             if (resolved.RootElement.GetProperty("schema").GetString() != "exocortex.register.resolution.v1")
                 throw new InvalidDataException("Unsupported Kernel resolution schema.");
