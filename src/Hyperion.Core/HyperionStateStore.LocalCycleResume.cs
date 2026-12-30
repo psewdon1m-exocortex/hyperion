@@ -39,13 +39,35 @@ public sealed partial class HyperionStateStore
                         OR EXISTS(SELECT 1 FROM local_coherence_roots WHERE root_key=$root)
                     """);
                 CycleId(empty,id);empty.Parameters.AddWithValue("$root",root);
-                if(Convert.ToInt64(await empty.ExecuteScalarAsync(ct))==0)
+                var canResume=Convert.ToInt64(await empty.ExecuteScalarAsync(ct))==0;
+                if(!canResume && parentReconciliation)
+                {
+                    await using var continuation=SyncCommand(c,t,"""
+                        SELECT 1 FROM local_cycle_scopes p WHERE p.root_key=$root AND p.status=3
+                         AND p.error=$marker AND p.seed_complete=0 AND p.configuration=$binding
+                         AND NOT EXISTS(SELECT 1 FROM local_cycle_files WHERE scope_id=$scope)
+                         AND NOT EXISTS(SELECT 1 FROM local_cycle_work WHERE scope_id=$scope)
+                        """);
+                    CycleId(continuation,id);continuation.Parameters.AddWithValue("$root",root);
+                    continuation.Parameters.AddWithValue("$marker",InterruptedSeed+id);
+                    continuation.Parameters.AddWithValue("$binding",JsonSerializer.Serialize(configuration,LocalCycleWire.Json));
+                    canResume=await continuation.ExecuteScalarAsync(ct) is not null;
+                }
+                if(canResume)
                 {
                     await using var handoff=SyncCommand(c,t,"UPDATE local_cycle_scopes SET owner_epoch=$epoch,max_profile=$profile,free_floor=$floor WHERE scope_id=$scope");
                     CycleId(handoff,id);handoff.Parameters.AddWithValue("$epoch",state.Cursor.OwnerEpoch);handoff.Parameters.AddWithValue("$profile",budget.ProfileBytes);handoff.Parameters.AddWithValue("$floor",budget.MinimumFreeDiskBytes);
                     if(await handoff.ExecuteNonQueryAsync(ct)!=1)throw new InvalidDataException("Empty cycle owner handoff lost its scope.");
                     scope=await RequireCycle(c,t,root,owner,id,false,ct);await CommitCycle(c,t,before,ct);return scope;
                 }
+            }
+            if(parentReconciliation && await IsInterruptedSeed(c,t,scope,ct))
+            {
+                await using var retry=SyncCommand(c,t,"UPDATE local_cycle_scopes SET error=$retry WHERE scope_id=$scope AND status=0 AND seed_complete=0");
+                CycleId(retry,id);retry.Parameters.AddWithValue("$retry",InterruptedSeed);
+                if(await retry.ExecuteNonQueryAsync(ct)!=1)throw new InvalidDataException("Interrupted seed changed.");
+                await CommitCycle(c,t,before,ct);
+                return null;
             }
             throw new LocalSourceGapException("CycleResumeIncomplete","Interrupted namespace indexing cannot be called a retained coherent anchor.");
         }

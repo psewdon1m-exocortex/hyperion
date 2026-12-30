@@ -159,6 +159,8 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             session=await store.OpenLocalJournalSessionAsync(binding,bounds,bounds.NextUsn,new(MaximumDatabaseBytes:budget.ProfileBytes,MinimumFreeDiskBytes:budget.MinimumFreeDiskBytes),nativeMode,cancellationToken);
             var retained=restore?reconcileParents?await session.ResumeParentCycleAsync(configuration,budget,spool,cancellationToken):await session.ResumeCycleAsync(configuration,budget,spool,cancellationToken):null;
             var scope=retained?.ScopeId??await session.BeginCycleAsync(configuration,budget,cancellationToken);engine=new(configuration,remote,session,coordinator,capture,watcher,resources,scope,observer,reconcileParents);engine._coherence=retained?.CoherenceId;
+            if(restore&&reconcileParents)
+                await engine.ResumeInterruptedSeedAsync(cancellationToken);
             await engine.StartWatcher(cancellationToken);
             if(observer is not null)await observer(new(WindowsCycleStage.ScopeOpened,scope),cancellationToken);return engine;
         }

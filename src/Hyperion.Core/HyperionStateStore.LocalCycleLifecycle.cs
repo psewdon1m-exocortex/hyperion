@@ -83,7 +83,19 @@ public sealed partial class HyperionStateStore
         await r.DisposeAsync();
         q.CommandText="SELECT COUNT(*),COALESCE(SUM(CASE WHEN f.phase=4 THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN f.phase=2 THEN 0 ELSE 1 END),0) FROM local_cycle_scopes s JOIN local_cycle_refreshes g ON g.scope_id=s.active_remote JOIN local_cycle_refresh_conflicts x ON x.scope_id=g.scope_id AND x.pass=g.reconcile_pass JOIN local_cycle_files f ON f.scope_id=s.scope_id AND f.node_id=x.node_id WHERE s.scope_id=$scope";
         q.CommandText+=included;await using var extra=await q.ExecuteReaderAsync(ct);await extra.ReadAsync(ct);pending+=extra.GetInt64(1);conflicts+=extra.GetInt64(2);
-        return new(pending,conflicts,deferred);
+        await extra.DisposeAsync();
+        // Preserve the raw NTFS edges. A physical identity with multiple names
+        // cannot be used as a one-to-one ledger key or authorize a deletion.
+        q.CommandText="""
+            SELECT count(*) FROM local_cycle_scopes s
+            JOIN local_coherence_roots c ON c.coherence_id=s.coherence_id
+            JOIN local_namespace_entries e ON e.candidate_id=c.candidate_id
+            WHERE s.scope_id=$scope AND s.seed_complete=1 AND e.excluded=0
+              AND EXISTS(SELECT 1 FROM local_namespace_entries a INDEXED BY local_namespace_node_edges
+                         WHERE a.candidate_id=e.candidate_id AND a.node_id=e.node_id AND a.entry_id<>e.entry_id)
+            """;
+        var aliases=Convert.ToInt64(await q.ExecuteScalarAsync(ct));
+        return new(pending+aliases,conflicts,deferred+aliases);
     }
     // Resume unattempted deferred work only after an explicit caller request.
     // Original attempted intent, upload ID and sealed bytes are never replaced.
