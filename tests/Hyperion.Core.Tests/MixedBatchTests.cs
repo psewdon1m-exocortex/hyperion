@@ -82,8 +82,10 @@ public sealed partial class JournalGapReplacementTests
         Assert.Equal(originals, await f.Scalar("SELECT json_group_array(operation_id) FROM (SELECT operation_id FROM local_cycle_work ORDER BY work_no)"));
     }
 
-    [Fact]
-    public async Task CancelledEnumerationKeepsItsPublishedDirectoriesAndRestartsWithFreshProof()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelledEnumerationKeepsItsPublishedDirectoriesAndRestartsWithFreshProof(bool ownerExitedBeforeCancellation)
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
         await using var f = await WindowsFreshCycleTests.Fixture.Create(new Stage3Clock());
@@ -111,6 +113,12 @@ public sealed partial class JournalGapReplacementTests
             var interrupted = await engine.InitialSyncAsync(stop.Token);
             Assert.NotNull(interrupted.Error);
             Assert.True(interrupted.PublishedDirectories > 0);
+        }
+        if (ownerExitedBeforeCancellation)
+        {
+            // Reproduce the earlier client's persisted interrupted state on this
+            // disposable fixture only, before the next owner opens the database.
+            await f.Scalar("UPDATE local_coherence_roots SET status=0,error=NULL WHERE status=2; UPDATE local_namespace_candidates SET status=0,error=NULL WHERE status=2");
         }
         const string publishedIds = "SELECT json_group_array(operation_id) FROM (SELECT operation_id FROM local_cycle_work WHERE phase=5 AND result_json IS NOT NULL ORDER BY work_no)";
         var original = await f.Scalar(publishedIds);
