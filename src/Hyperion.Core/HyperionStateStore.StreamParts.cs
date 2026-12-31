@@ -5,14 +5,14 @@ namespace Hyperion.Core;
 public sealed partial class HyperionStateStore
 {
     private const string StreamPartsSchema="CREATE TABLE client_stream_parts(operation_id TEXT NOT NULL REFERENCES client_stream_operations(operation_id),part_index INTEGER NOT NULL CHECK(part_index>=0),chunk_json TEXT NOT NULL,PRIMARY KEY(operation_id,part_index)) WITHOUT ROWID";
-    private async Task EnsureStreamParts(CancellationToken ct)
+    private async Task EnsureStreamParts(LocalJournalAdmission admission, CancellationToken ct)
     {
         async Task<bool> Exists(){await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:true);await using var q=SyncCommand(c,t,"SELECT 1 FROM sqlite_master WHERE name='client_stream_parts'");return await q.ExecuteScalarAsync(ct)is not null;}
         if(await Exists())return;
         await using var migration=await AcquireSyncMigrationLockAsync(ct);if(await Exists())return;
         if(!await PreflightClientEvolution(ct))throw new InvalidDataException("Client schema must be qualified before adding stream ACKs.");
         var copy=checked(new FileInfo(databasePath).Length+(File.Exists(databasePath+"-wal")?new FileInfo(databasePath+"-wal").Length:0));
-        CheckLocalDiskAdmission(new(),checked(copy+NamespaceReserve(32)));
+        CheckLocalDiskAdmission(admission,checked(copy+NamespaceReserve(32)));
         var backup=databasePath+".pre-stream-v2-"+Guid.NewGuid().ToString("N")+".db";await CreateCoherenceDatabaseCopy(databasePath,backup,ct);
         var sha256=await HashSyncBackupAsync(backup,ct);await File.WriteAllTextAsync(backup+".json",JsonSerializer.Serialize(new{source=Path.GetFullPath(databasePath),backup,sha256,minimumWriter="neptune.client-evolution.v2"}),ct);
         using(var file=new FileStream(backup+".json",FileMode.Open,FileAccess.Write,FileShare.None))file.Flush(true);

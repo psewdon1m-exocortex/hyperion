@@ -3,11 +3,14 @@ using Microsoft.Data.Sqlite;
 namespace Hyperion.Core;
 public sealed partial class HyperionStateStore
 {
-    private async Task ClientAdmission(string root,string owner,string scope,int rows,CancellationToken ct)
+    private async Task<LocalJournalAdmission> ClientAdmission(string root,string owner,string scope,int rows,CancellationToken ct)
     {
         await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:true);
         var original=await RequireCycle(c,t,root,owner,scope,true,ct);await t.CommitAsync(ct);
-        await CheckLocalAdmissionAsync(new(MaximumDatabaseBytes:original.Budget.ProfileBytes,MinimumFreeDiskBytes:original.Budget.MinimumFreeDiskBytes),0,NamespaceReserve(rows),ct);
+        var admission = new LocalJournalAdmission(MaximumDatabaseBytes: original.Budget.ProfileBytes,
+            MinimumFreeDiskBytes: original.Budget.MinimumFreeDiskBytes);
+        await CheckLocalAdmissionAsync(admission, 0, NamespaceReserve(rows), ct);
+        return admission;
     }
     private static async Task<bool> HasClientOriginals(Microsoft.Data.Sqlite.SqliteConnection c,Microsoft.Data.Sqlite.SqliteTransaction t,string scope,bool unresolvedOnly,CancellationToken ct)
     {

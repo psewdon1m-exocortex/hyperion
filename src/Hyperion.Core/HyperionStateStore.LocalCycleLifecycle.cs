@@ -123,6 +123,9 @@ public sealed partial class HyperionStateStore
             await using var q=SyncCommand(c,t,"UPDATE local_cycle_work SET phase=CASE WHEN capture_proof IS NULL THEN 0 ELSE 1 END,error=NULL WHERE operation_id=$operation AND phase=8 AND input_json IS NULL;UPDATE local_cycle_files SET phase=1 WHERE scope_id=$scope AND node_id=$node");CycleId(q,id);q.Parameters.AddWithValue("$operation",row.Operation);q.Parameters.AddWithValue("$node",row.Node);await q.ExecuteNonQueryAsync(ct);
         }
         var reconsidered=await ReconsiderUnattemptedLegacyStreamConflicts(c,t,scope,ct);
+        if (scope.Budget.ProfileBytes > new LocalJournalAdmission().MaximumDatabaseBytes)
+            reconsidered += await ReconsiderUnattemptedStreamRows(c, t, scope, LocalCycleWorkPhase.Failed,
+                "LocalSourceGapException: Profile disk budget/floor prevents bounded inbox admission.", ct);
         await CommitCycle(c,t,before,ct);return rows.Count+reconsidered;
     }
 }
