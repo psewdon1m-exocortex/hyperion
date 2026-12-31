@@ -123,7 +123,8 @@ public sealed partial class HyperionStateStore
                     await using var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_plans SET hardlink_after=CASE WHEN full_membership=0 THEN $after ELSE hardlink_after END,full_membership=1,hardlink_verified=0 WHERE plan_id=$id");q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$after",after);await q.ExecuteNonQueryAsync(ct);
                     await RetainParentRenameTransition(c,t,id,record,ct,fullRootAliasRestart:true);
                 }
-                else await RetainParentRename(c,t,id,record,ct);
+                else if(!await IsCumulativeParentNew(c,t,p,record,ct))
+                    await RetainParentRename(c,t,id,record,ct);
             }
             if(parent is not null)
             {await using var q=SyncCommand(c,t,"INSERT INTO local_parent_reconcile_parents(plan_id,node_id,path,created,claim) VALUES($id,$node,$path,$created,$claim) ON CONFLICT(plan_id,node_id) DO NOTHING");q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$node",parent.Value.Id);q.Parameters.AddWithValue("$path",parent.Value.Path);q.Parameters.AddWithValue("$created",parent.Value.Created);q.Parameters.AddWithValue("$claim",Guid.NewGuid().ToString("N"));added+=await q.ExecuteNonQueryAsync(ct);}
