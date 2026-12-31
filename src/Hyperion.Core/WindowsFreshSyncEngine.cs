@@ -507,7 +507,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             catch(OperationCanceledException)when(journalStop.IsCancellationRequested){}
             catch(Exception e){journalFailure=e;PauseNew("Journal observation requires recovery: "+e.Message);}
         },CancellationToken.None);
-        var workerCount=pipeline?(_smallBatchCapability is {ExecutionJob:true,ParallelJobs:2}?SmallFileBatchScheduler.PipelinedWorkers:SmallFileBatchScheduler.BulkWorkers):_resources.Budget.DataJobs;
+        var workerCount=pipeline?_resources.PipelineWorkerCount(_smallBatchCapability is {ExecutionJob:true,ParallelJobs:2}?2:1):_resources.Budget.DataJobs;
         var workers=Enumerable.Range(0,workerCount).Select(_=>Task.Run(async()=>
         {
             try{await foreach(var work in queue.Reader.ReadAllAsync(ct)){try{_workLane.Value=originalsOnly?SyncWorkLane.Recovery:bulk?SyncWorkLane.Bootstrap:SyncWorkLane.Live;if(work.InputJson is not null||Volatile.Read(ref _pauseNew)==0)await Execute(work,ct);}finally{Interlocked.Decrement(ref inflight);Wake();}}}catch(OperationCanceledException)when(ct.IsCancellationRequested){}
