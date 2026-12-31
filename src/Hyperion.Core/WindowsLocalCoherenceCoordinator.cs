@@ -107,7 +107,10 @@ public sealed partial class WindowsLocalCoherenceCoordinator:IAsyncDisposable
             await session.FinishNamespaceAsync(candidate.CandidateId,LocalNamespaceStatus.EnumerationComplete,cancellationToken:ct);
             if(_observer is not null)await _observer(new(LocalCoherenceStage.BeforeCut,candidate.CandidateId,_source.RootProof.Handle.FileId128),ct);
             var cut=await _journal.QueryAsync(ct);await CaptureThrough(session,cut,ct);
-            await session.SetCoherenceCutAsync(coherence.CoherenceId,cut,ct);
+            if (coherenceAdmission?.SyncScope is string scope)
+                await session.SetSyncCoherenceCutAsync(coherence.CoherenceId, cut, scope, ct);
+            else
+                await session.SetCoherenceCutAsync(coherence.CoherenceId,cut,ct);
             while(true)
             {
                 var state=await session.ReadCoherenceAsync(coherence.CoherenceId,ct);

@@ -101,12 +101,37 @@ public sealed partial class HyperionStateStore
         await using(var q=SyncCommand(c,t,"SELECT p.matched,n.entries FROM local_coherence_parents p JOIN local_namespace_parents n ON n.candidate_id=$candidate AND n.node_id=p.node_id WHERE p.coherence_id=$coherence AND p.node_id=$node AND p.claim=$claim AND p.state=0")){CoherenceId(q,id);q.Parameters.AddWithValue("$candidate",parent.CandidateId);q.Parameters.AddWithValue("$node",parent.FileId128);q.Parameters.AddWithValue("$claim",parent.ClaimToken);await using var r=await q.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct)||r.GetInt64(0)!=r.GetInt64(1))throw new InvalidDataException("Dual native enumeration has missing/extra children.");}
         await using(var q=SyncCommand(c,t,"UPDATE local_coherence_parents SET state=1 WHERE coherence_id=$coherence AND node_id=$node;UPDATE local_coherence_roots SET verified=verified+1 WHERE coherence_id=$coherence")){CoherenceId(q,id);q.Parameters.AddWithValue("$node",parent.FileId128);await q.ExecuteNonQueryAsync(ct);}await CommitCoherence(c,t,before,ct);
     }
-    internal async Task SetCoherenceCutAsync(string root,string owner,string id,LocalJournalBounds bounds,LocalJournalAdmission local,CancellationToken ct)
+    internal async Task SetCoherenceCutAsync(string root,string owner,string id,LocalJournalBounds bounds,LocalJournalAdmission local,CancellationToken ct,string? syncScope=null)
     {
         WindowsUsnJournalReader.ValidateBounds(bounds);await CoherenceAdmission(root,owner,id,local,2,ct);await using var c=await OpenCoherenceAsync(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);var row=await RequireCoherenceAsync(c,t,root,owner,id,false,ct);var state=await ReadLocalStateAsync(c,t,root,owner,ct);var ns=await ReadNamespaceAsync(c,t,row.State.CandidateId,ct);
         if(row.State.Status!=LocalCoherenceStatus.Building||row.State.CutUsn!=0||bounds.JournalIdHex!=row.State.JournalId||bounds.NextUsn<row.State.StartUsn||bounds.NextUsn>state.Cursor.NextReadUsn||Math.Max(bounds.FirstUsn,bounds.LowestValidUsn)>row.State.StartUsn
-            ||ns.State.Status!=LocalNamespaceStatus.EnumerationComplete||ns.State.Exclusions!=0||row.State.MatchedEntries!=ns.State.Entries||row.State.VerifiedParents!=ns.State.ValidatedParents)
+            ||ns.State.Status!=LocalNamespaceStatus.EnumerationComplete||row.State.MatchedEntries!=ns.State.Entries||row.State.VerifiedParents!=ns.State.ValidatedParents)
             throw new InvalidDataException("Complete native namespace and observed retained journal boundary are required.");
+        if (ns.State.Exclusions != 0)
+        {
+            if (syncScope is null || state.ReadMode != LocalJournalReadMode.IdentityOnly)
+                throw new InvalidDataException("Complete native namespace and observed retained journal boundary are required.");
+            var cycle = await RequireCycle(c, t, root, owner, syncScope, false, ct);
+            if (cycle.CoherenceId != id)
+                throw new InvalidDataException("Excluded native entries require the current guarded sync cycle.");
+            // Both native passes must agree even for excluded leaves. The frontier
+            // and the upload ledger already omit them. Never follow a target or
+            // use an absent child as proof that a remote subtree disappeared.
+            await using var check = SyncCommand(c, t, """
+                SELECT count(*) FROM local_namespace_entries e
+                JOIN local_coherence_matches m ON m.coherence_id=$coherence AND m.entry_id=e.entry_id
+                WHERE e.candidate_id=$candidate AND e.excluded=1 AND (e.attributes & 1024)<>0 AND e.tag<>0
+                  AND NOT EXISTS(SELECT 1 FROM local_namespace_parents p
+                    WHERE p.candidate_id=e.candidate_id AND p.node_id=e.node_id)
+                  AND NOT EXISTS(SELECT 1 FROM local_cycle_files f
+                    WHERE f.scope_id=$scope AND f.node_id=e.node_id)
+                """);
+            CoherenceId(check, id);
+            CycleId(check, syncScope);
+            check.Parameters.AddWithValue("$candidate", row.State.CandidateId);
+            if (Convert.ToInt64(await check.ExecuteScalarAsync(ct)) != ns.State.Exclusions)
+                throw new InvalidDataException("Only matched opaque reparse leaves can be excluded from a guarded cycle.");
+        }
         // Zero is a real boundary on a newly created journal. Complete its
         // empty [0,0) interval atomically, leaving a durable replay receipt
         // that distinguishes this observed cut from an unfinished scan.
@@ -134,6 +159,8 @@ public sealed partial class LocalSourceJournalSession
     internal Task<long> StageCoherenceAliasesAsync(string id,LocalNamespaceDirectory parent,IReadOnlyList<LocalDirectoryAlias> aliases,CancellationToken ct)=>SerialAsync(()=>_store.StageCoherenceAliasesAsync(_root,_owner,id,parent,aliases,_admission,ct),ct);
     internal Task CompleteCoherenceParentAsync(string id,LocalNamespaceDirectory parent,CancellationToken ct)=>SerialAsync(async()=>{await _store.CompleteCoherenceParentAsync(_root,_owner,id,parent,_admission,ct);return true;},ct);
     internal Task SetCoherenceCutAsync(string id,LocalJournalBounds bounds,CancellationToken ct)=>SerialAsync(async()=>{await _store.SetCoherenceCutAsync(_root,_owner,id,bounds,_admission,ct);return true;},ct);
+    internal Task SetSyncCoherenceCutAsync(string id, LocalJournalBounds bounds, string scope, CancellationToken ct)
+        => SerialAsync(async () => { await _store.SetCoherenceCutAsync(_root, _owner, id, bounds, _admission, ct, scope); return true; }, ct);
     public Task<LocalCoherenceState> ReadCoherenceAsync(string id,CancellationToken cancellationToken=default)=>SerialAsync(()=>_store.ReadOwnedCoherenceAsync(_root,_owner,id,cancellationToken),cancellationToken);
     public Task MarkCoherenceUncertainAsync(string id,string error,CancellationToken cancellationToken=default)=>SerialAsync(async()=>{await _store.MarkOwnedCoherenceAsync(_root,_owner,id,error,false,cancellationToken);return true;},cancellationToken);
     public Task SupersedeCoherenceAsync(string id,string reason,CancellationToken cancellationToken=default)=>SerialAsync(async()=>{await _store.MarkOwnedCoherenceAsync(_root,_owner,id,reason,true,cancellationToken);return true;},cancellationToken);

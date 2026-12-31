@@ -396,7 +396,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
                 LocalCoherenceState state;var scanFailed=false;
                 try
                 {
-                    state=await _coordinator.BuildAnchorAsync(_session,new(MaximumProfileBytes:_resources.Budget.ProfileBytes,MinimumFreeDiskBytes:_resources.Budget.MinimumFreeDiskBytes),new(MaximumProfileBytes:_resources.Budget.ProfileBytes,MinimumFreeDiskBytes:_resources.Budget.MinimumFreeDiskBytes),ct);
+                    state = await BuildCycleAnchorAsync(ct);
                     _coherence=state.CoherenceId;
                 }
                 catch{scanFailed=true;scanShutdown.Cancel();throw;}

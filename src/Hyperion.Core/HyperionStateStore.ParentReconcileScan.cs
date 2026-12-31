@@ -8,6 +8,36 @@ public sealed partial class HyperionStateStore
     private static void ParentId(SqliteCommand q,ParentReconcileDirectory p){q.Parameters.AddWithValue("$id",p.PlanId);q.Parameters.AddWithValue("$parent",p.NodeId);q.Parameters.AddWithValue("$claim",p.Claim);}
     private static async Task RequireScanningParent(SqliteConnection c,SqliteTransaction t,ParentReconcileDirectory p,CancellationToken ct)
     {await using var q=SyncCommand(c,t,"SELECT 1 FROM local_parent_reconcile_parents WHERE plan_id=$id AND node_id=$parent AND claim=$claim AND state=1");ParentId(q,p);if(await q.ExecuteScalarAsync(ct)is null)throw new InvalidOperationException("Native parent claim is stale.");}
+
+    // A changed/new reparse point is not proof of absence. Only an unchanged
+    // opaque leaf already matched at the guarded cut may be omitted here.
+    internal async Task<string> ReadOpaqueParentAlias(string root, string owner, string scope,
+        ParentReconcileDirectory parent, LocalNamespaceEntry entry, CancellationToken ct)
+    {
+        WindowsDirectoryPageParser.ValidateEntry(entry);
+        await using var c = await OpenCycleConnection(ct);
+        using var t = c.BeginTransaction(deferred: true);
+        var plan = await RequireParentPlan(c, t, root, owner, scope, parent.PlanId, ct);
+        await RequireScanningParent(c, t, parent, ct);
+        await using var q = SyncCommand(c, t, """
+            SELECT n.wire64 FROM local_coherence_roots r
+            JOIN local_namespace_entries e ON e.candidate_id=r.candidate_id
+            JOIN local_coherence_nodes n ON n.coherence_id=r.coherence_id AND n.node_id=e.node_id
+            WHERE r.coherence_id=$coherence AND e.parent_id=$parent AND e.name=$name
+              AND e.node_id=$node AND e.excluded=1 AND (e.attributes & 1024)<>0
+              AND e.created=$created AND e.changed=$changed AND e.tag=$tag AND e.attributes=$attrs
+            """);
+        CoherenceId(q, plan.CoherenceId);
+        q.Parameters.AddWithValue("$parent", parent.NodeId);
+        q.Parameters.AddWithValue("$name", entry.Name);
+        q.Parameters.AddWithValue("$node", entry.FileId128);
+        q.Parameters.AddWithValue("$created", entry.CreationTime);
+        q.Parameters.AddWithValue("$changed", entry.ChangeTime);
+        q.Parameters.AddWithValue("$tag", entry.ReparseTag);
+        q.Parameters.AddWithValue("$attrs", entry.Attributes);
+        return await q.ExecuteScalarAsync(ct) as string
+            ?? throw new InvalidDataException("New or changed reparse child cannot qualify a complete parent.");
+    }
     internal async Task StageParentEntries(string root,string owner,string scope,ParentReconcileDirectory parent,IReadOnlyList<LocalNamespaceEntry> entries,LocalJournalAdmission local,CancellationToken ct)
     {
         if(entries.Count is <1 or >128)throw new ArgumentOutOfRangeException(nameof(entries));long bytes=0;foreach(var e in entries){WindowsDirectoryPageParser.ValidateEntry(e);if(e.Excluded||e.FileId128==parent.NodeId)throw new InvalidDataException("Excluded/reparse/self child cannot qualify a complete parent.");bytes+=512+Encoding.UTF8.GetByteCount(e.Name)*2+Encoding.UTF8.GetByteCount(parent.Path)+1;}
@@ -66,6 +96,9 @@ public sealed partial class HyperionStateStore
 }
 public sealed partial class LocalSourceJournalSession
 {
+    internal Task<string> ReadOpaqueParentAliasAsync(string scope, ParentReconcileDirectory parent,
+        LocalNamespaceEntry entry, CancellationToken ct)
+        => SerialAsync(() => _store.ReadOpaqueParentAlias(_root, _owner, scope, parent, entry, ct), ct);
     internal Task StageParentReconciliationEntriesAsync(string scope,ParentReconcileDirectory p,IReadOnlyList<LocalNamespaceEntry> entries,CancellationToken ct)=>SerialAsync(async()=>{await _store.StageParentEntries(_root,_owner,scope,p,entries,_admission,ct);return true;},ct);
     internal Task StageParentReconciliationAliasesAsync(string scope,ParentReconcileDirectory p,IReadOnlyList<LocalDirectoryAlias> entries,CancellationToken ct)=>SerialAsync(async()=>{await _store.StageParentAliases(_root,_owner,scope,p,entries,_admission,ct);return true;},ct);
     internal Task CompleteParentReconciliationDirectoryAsync(string scope,ParentReconcileDirectory p,LocalNamespaceHandleProof proof,CancellationToken ct)=>SerialAsync(async()=>{await _store.CompleteParentDirectory(_root,_owner,scope,p,proof,_admission,ct);return true;},ct);
