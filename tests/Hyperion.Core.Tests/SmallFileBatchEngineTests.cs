@@ -8,7 +8,7 @@ namespace Hyperion.Core.Tests;
 
 public sealed partial class JournalGapReplacementTests
 {
-    private sealed class BatchRemote(WindowsFreshCycleTests.FakeRemote inner) : IWindowsCycleRemote, ISmallFileBatchRemote, IWindowsCycleExtensions
+    private sealed class BatchRemote(WindowsFreshCycleTests.FakeRemote inner) : IWindowsCycleRemote, ISmallFileBatchRemote, IWindowsCycleExtensions, ICycleDirectoryBatchRemote
     {
         internal bool Available = true, LosePrepare, LoseData, ExecutionJobs, SingleRequest; internal int CutAfter = -1;
         internal bool LegacyAvailable;
@@ -19,7 +19,19 @@ public sealed partial class JournalGapReplacementTests
         internal int ContentLookups;
         public int NamespaceRevision => inner.NamespaceRevision;
         public SyncNamespacePolicy? NamespacePolicy => inner.NamespacePolicy;
-        public bool Supports(string feature) => inner.Supports(feature);
+        internal bool FolderBatches, LoseFolderReply;
+        internal readonly System.Collections.Concurrent.ConcurrentQueue<int> FolderSizes = new();
+        internal int FolderCalls;
+        public bool Supports(string feature) => feature == "folder-batch-v1" ? FolderBatches : inner.Supports(feature);
+        public async Task<IReadOnlyList<CycleFolderOutcome?>> EnsureDirectoriesAsync(
+            IReadOnlyList<CycleFolderInput> originals, CancellationToken ct)
+        {
+            FolderSizes.Enqueue(originals.Count);
+            var outcomes = new List<CycleFolderOutcome?>();
+            foreach (var input in originals) outcomes.Add(await inner.EnsureDirectoryAsync(input, ct));
+            if (LoseFolderReply) throw new IOException("Folder batch response lost");
+            return outcomes;
+        }
         public Task<SyncMutationReceipt> MutateAsync(SyncMutationRequest original,bool inspect,CancellationToken ct) => inner.MutateAsync(original,inspect,ct);
         public Task<SyncContentReference?> LookupContentAsync(long size,string sha256,CancellationToken ct)
         { Interlocked.Increment(ref ContentLookups); return inner.LookupContentAsync(size,sha256,ct); }
@@ -114,7 +126,11 @@ public sealed partial class JournalGapReplacementTests
         public Task<SyncSnapshotReady> ReadySnapshotAsync(string id, CancellationToken ct) => inner.ReadySnapshotAsync(id, ct);
         public Task<SyncSnapshotEntriesPage> ReadEntriesAsync(SyncSnapshotReady ready, string cursor, string? after, CancellationToken ct) => inner.ReadEntriesAsync(ready, cursor, after, ct);
         public Task<SyncFeedPage> ReadChangesAsync(string cursor, long after, CancellationToken ct) => inner.ReadChangesAsync(cursor, after, ct);
-        public Task<CycleFolderOutcome> EnsureDirectoryAsync(CycleFolderInput input, CancellationToken ct) => inner.EnsureDirectoryAsync(input, ct);
+        public Task<CycleFolderOutcome> EnsureDirectoryAsync(CycleFolderInput input, CancellationToken ct)
+        {
+            Interlocked.Increment(ref FolderCalls);
+            return inner.EnsureDirectoryAsync(input, ct);
+        }
         public Task<CycleUploadStatus> UploadAsync(string command, CycleUploadInput input, string? upload, string hash, CancellationToken ct)
         { if (command == "prepare") IndividualPrepares++; return inner.UploadAsync(command, input, upload, hash, ct); }
         public Task<CycleUploadStatus> AppendAsync(CycleUploadInput input, string upload, string hash, long offset, ReadOnlyMemory<byte> bytes, CancellationToken ct) => inner.AppendAsync(input, upload, hash, offset, bytes, ct);

@@ -39,6 +39,9 @@ public sealed partial class HyperionStateStore
         await using(var q=SyncCommand(c,t,"UPDATE local_cycle_work SET dispatch_id=$dispatch WHERE operation_id=$operation")){q.Parameters.AddWithValue("$dispatch",dispatch);q.Parameters.AddWithValue("$operation",operation);await q.ExecuteNonQueryAsync(ct);}
         return await ReadCycleWork(c,t,operation,ct);
     }
+    private string? _mixedDispatch;
+    private int _mixedClaims;
+
     internal async Task<IReadOnlyList<LocalCycleWork>> DispatchOwnedCycleWorkset(string root,string owner,string id,string dispatch,int maximum,LocalJournalAdmission local,CancellationToken ct)
     {
         if(!Guid.TryParseExact(dispatch,"N",out _)||maximum is <1 or >16)throw new ArgumentException("Invalid bounded dispatch workset.");
@@ -46,14 +49,24 @@ public sealed partial class HyperionStateStore
         await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:false);
         var before=await NamespaceChanges(c,t,ct);var scope=await RequireCycle(c,t,root,owner,id,false,ct);
         bool extensions;await using(var module=SyncCommand(c,t,"SELECT 1 FROM sqlite_master WHERE name='client_evolution_format'"))extensions=await module.ExecuteScalarAsync(ct)is not null;
+        // A refill can be smaller than the batch limit. Count claims across refills
+        // so a steady stream of ready directories cannot starve files.
+        if (_mixedDispatch != dispatch)
+        {
+            _mixedDispatch = dispatch;
+            _mixedClaims = 0;
+        }
         var result=new List<LocalCycleWork>(maximum);var existingDrained=false;
         while(result.Count<maximum)
         {
             var work=existingDrained?null:await DispatchCycleWork(c,t,id,dispatch,extensions,false,ct);
             if(work is null)
             {
-                existingDrained=true;work=await ClaimCycleWork(c,t,scope,root,owner,ct);
+                existingDrained = true;
+                var preferFiles = _mixedClaims / SmallFileBatchScheduler.BulkItems % 2 == 1;
+                work = await ClaimCycleWork(c, t, scope, root, owner, ct, preferFiles);
                 if(work is null)break;
+                _mixedClaims++;
                 await using var mark=SyncCommand(c,t,"UPDATE local_cycle_work SET dispatch_id=$dispatch WHERE operation_id=$operation AND active=1");
                 mark.Parameters.AddWithValue("$dispatch",dispatch);mark.Parameters.AddWithValue("$operation",work.OperationId);
                 if(await mark.ExecuteNonQueryAsync(ct)!=1)throw new InvalidOperationException("New work lost dispatch ownership.");

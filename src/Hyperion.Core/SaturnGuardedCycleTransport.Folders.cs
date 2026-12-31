@@ -2,7 +2,14 @@ using System.Threading.Channels;
 
 namespace Hyperion.Core;
 
-public sealed partial class SaturnGuardedCycleTransport
+public interface ICycleDirectoryBatchRemote
+{
+    bool Supports(string feature);
+    Task<IReadOnlyList<CycleFolderOutcome?>> EnsureDirectoriesAsync(
+        IReadOnlyList<CycleFolderInput> originals, CancellationToken ct);
+}
+
+public sealed partial class SaturnGuardedCycleTransport : ICycleDirectoryBatchRemote
 {
     private sealed record FolderCall(CycleFolderInput Input,CancellationToken Cancellation,TaskCompletionSource<CycleFolderOutcome> Completion);
     private readonly Channel<FolderCall> _folders=Channel.CreateBounded<FolderCall>(new BoundedChannelOptions(500){SingleReader=true,FullMode=BoundedChannelFullMode.Wait});

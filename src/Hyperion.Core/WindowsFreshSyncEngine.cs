@@ -484,6 +484,8 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             ?new(_smallBatchCapability.ParallelJobs,()=>PauseNew("Root original is unresolved; recover before new network work.")):null;
         _smallBatchScheduler=!originalsOnly&&_smallBatchCapability is not null?
             new(bulk,Math.Min(pipeline?SmallFileBatchScheduler.BulkItems:4,_smallBatchCapability.MaximumItems),pipeline?(_smallBatchCapability.ExecutionJob?_smallBatchCapability.ParallelJobs:2):1,DispatchSmallBatch,ct,_rootMutationAdmission is not null):null;
+        _directoryBatches = pipeline && _remote is ICycleDirectoryBatchRemote remote && remote.Supports("folder-batch-v1")
+            ? SmallFileBatchScheduler.Directories(DispatchDirectories, ct) : null;
         _resources.DeferCaptureOnSpoolPressure=pipeline;
         using var journalStop=CancellationTokenSource.CreateLinkedTokenSource(ct);
         Exception? journalFailure=null;
@@ -545,8 +547,12 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             try{await Task.WhenAll(workers);}
             finally
             {
-                try{if(_smallBatchScheduler is not null)await _smallBatchScheduler.DisposeAsync();}
-                finally{_smallBatchScheduler=null;_rootMutationAdmission=null;_resources.DeferCaptureOnSpoolPressure=false;await journalStop.CancelAsync();await journal;if(ownedWake is not null){_wake=null;ownedWake.Dispose();}}
+                try
+                {
+                    if (_directoryBatches is not null) await _directoryBatches.DisposeAsync();
+                    if (_smallBatchScheduler is not null) await _smallBatchScheduler.DisposeAsync();
+                }
+                finally{_directoryBatches=null;_smallBatchScheduler=null;_rootMutationAdmission=null;_resources.DeferCaptureOnSpoolPressure=false;await journalStop.CancelAsync();await journal;if(ownedWake is not null){_wake=null;ownedWake.Dispose();}}
             }
         }
         if(journalFailure is not null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(journalFailure).Throw();
@@ -590,13 +596,20 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
                 if(work.InputJson is null&&target.Target is not null&&await _session.HasReplacementDirectoryPublicationAsync(ScopeId,work.Entry,target.Target,ct))
                 {await _session.FinishCycleWorkAsync(ScopeId,work.OperationId,LocalCycleWorkPhase.AdoptedEqual,JsonSerializer.Serialize(target.Target,LocalCycleWire.Json),null,ct);await PostCommit(work,WindowsCycleStage.DirectoryPublished,false,ct);return;}
                 if(work.InputJson is null){await _session.SaveCycleFolderInputAsync(ScopeId,work.OperationId,new(work.OperationId,"neptune-cycle-"+work.OperationId,_configuration.Binding.RootId,_configuration.Binding.ServerEpoch,_configuration.Binding.BindingVersion,target.Parent,work.Entry.RawName,"ensure",target.Topology),ct);work=await _session.ReadCycleWorkAsync(ScopeId,work.OperationId,ct);}
+                if (_directoryBatches is { } directories)
+                {
+                    // Wait for the group without holding a capture slot or the exclusive root lease.
+                    sharedJob.Dispose();
+                    sharedJob = null;
+                    await directories.SubmitAsync(work);
+                    await PostCommit(work, WindowsCycleStage.DirectoryPublished, false, ct);
+                    return;
+                }
                 var originalFolder=JsonSerializer.Deserialize<CycleFolderInput>(work.InputJson!,LocalCycleWire.Json)!;
                 rootAdmission=await AcquireRootMutation(null,ct);rootAdmission?.Attempt();
-                var outcome=await Admission(()=>_remote.EnsureDirectoryAsync(originalFolder,ct),ct);var description=outcome.Description;
-                if(description.Type!="folder"||description.ParentId!=originalFolder.ParentId||description.Name!=originalFolder.Name)throw new InvalidDataException("Folder outcome rebinds original topology/type.");
-                await _session.FinishCycleWorkAsync(ScopeId,work.OperationId,LocalCycleWorkPhase.Published,outcome.RawJson,null,ct);rootAdmission?.Complete();
-                using(var folder=SyncProtocolReader.Parse(System.Text.Encoding.UTF8.GetBytes(outcome.RawJson)))
-                    if(folder.RootElement.GetProperty("result").GetProperty("status").GetString()=="CREATED")Interlocked.Increment(ref _publishedDirectories);
+                var outcome=await Admission(()=>_remote.EnsureDirectoryAsync(originalFolder,ct),ct);
+                await SaveDirectoryOutcome(originalFolder, outcome, ct);
+                rootAdmission?.Complete();
                 await PostCommit(work,WindowsCycleStage.DirectoryPublished,false,ct);return;
             }
             if(work.Phase==LocalCycleWorkPhase.Queued)
