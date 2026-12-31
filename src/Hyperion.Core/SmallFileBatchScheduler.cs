@@ -18,6 +18,11 @@ internal sealed class SmallFileBatchScheduler : IAsyncDisposable
     private readonly Func<IReadOnlyList<LocalCycleWork>, CancellationToken, Task<IReadOnlyDictionary<string, bool>>> _send;
     private readonly TimeSpan _age; private readonly CancellationToken _stop; private readonly Task _runner;
     private readonly int _maximumItems, _parallel;
+    private readonly bool _directories;
+
+    internal static SmallFileBatchScheduler Directories(
+        Func<IReadOnlyList<LocalCycleWork>, CancellationToken, Task<IReadOnlyDictionary<string, bool>>> send,
+        CancellationToken stop) => new(false, BulkItems, 1, send, stop, false, true);
 
     internal SmallFileBatchScheduler(bool bulk,
         Func<IReadOnlyList<LocalCycleWork>, CancellationToken, Task<IReadOnlyDictionary<string, bool>>> send, CancellationToken stop)
@@ -28,10 +33,11 @@ internal sealed class SmallFileBatchScheduler : IAsyncDisposable
         : this(bulk, maximumItems, parallel, send, stop, false) { }
 
     internal SmallFileBatchScheduler(bool bulk, int maximumItems, int parallel,
-        Func<IReadOnlyList<LocalCycleWork>, CancellationToken, Task<IReadOnlyDictionary<string, bool>>> send, CancellationToken stop, bool overlapCleanup)
+        Func<IReadOnlyList<LocalCycleWork>, CancellationToken, Task<IReadOnlyDictionary<string, bool>>> send, CancellationToken stop, bool overlapCleanup, bool directories = false)
     {
         if (maximumItems is < 2 or > BulkItems || parallel is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(maximumItems));
-        (_age, _send, _stop, _maximumItems, _parallel) = (TimeSpan.FromMilliseconds(bulk ? 1000 : 250), send, stop, maximumItems, parallel + (overlapCleanup ? 1 : 0));
+        _directories = directories;
+        (_age, _send, _stop, _maximumItems, _parallel) = (TimeSpan.FromMilliseconds(directories ? 100 : bulk ? 1000 : 250), send, stop, maximumItems, parallel + (overlapCleanup ? 1 : 0));
         _queue = Channel.CreateBounded<Pending>(new BoundedChannelOptions(maximumItems * parallel)
         { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait, AllowSynchronousContinuations = false });
         _runner = Run();
@@ -39,8 +45,9 @@ internal sealed class SmallFileBatchScheduler : IAsyncDisposable
 
     internal async Task<bool> SubmitAsync(LocalCycleWork original)
     {
-        if (original.Entry.Directory || original.Size is null or < 0 or > SmallFileBatchPlan.MaximumFileBytes || original.InputJson is null || original.UploadId is not null)
-            throw new ArgumentException("Only small sealed original file inputs enter the age queue.");
+        if (original.InputJson is null || original.UploadId is not null || original.Entry.Directory != _directories ||
+            (!_directories && original.Size is null or < 0 or > SmallFileBatchPlan.MaximumFileBytes))
+            throw new ArgumentException("Only validated original inputs of the selected kind may enter the batch queue.");
         var pending = new Pending(original, new(TaskCreationOptions.RunContinuationsAsynchronously));
         await _queue.Writer.WriteAsync(pending, _stop);
         // Do not stop awaiting a started transport just because cancellation
@@ -74,7 +81,7 @@ internal sealed class SmallFileBatchScheduler : IAsyncDisposable
                     }
                     _stop.ThrowIfCancellationRequested();
                     if (group.Select(p => p.Work.OperationId).Distinct(StringComparer.Ordinal).Count() != group.Count) throw new InvalidDataException("Duplicate originals cannot enter one batch.");
-                    if (group.Count == 1) { first.Completion.TrySetResult(false); continue; }
+                    if (!_directories && group.Count == 1) { first.Completion.TrySetResult(false); continue; }
                     running.Add(Send(group));
                 }
                 catch (Exception error)

@@ -4,7 +4,7 @@ using Hyperion.Core.Sync.Protocol;
 namespace Hyperion.Windows;
 
 internal sealed class WindowsMappingAnchorRemote(IWindowsCycleRemote remote, string anchorId, string rootId,
-    string mappingName) : IWindowsCycleRemote, ISmallFileBatchRemote,IWindowsCycleExtensions,IWindowsStreamRemote
+    string mappingName) : IWindowsCycleRemote, ISmallFileBatchRemote,IWindowsCycleExtensions,IWindowsStreamRemote,ICycleDirectoryBatchRemote
 {
     public SyncRootBinding Binding => remote.Binding;
     private void Validate(SyncDescriptor value)
@@ -37,7 +37,12 @@ internal sealed class WindowsMappingAnchorRemote(IWindowsCycleRemote remote, str
     public SyncNamespacePolicy? NamespacePolicy=>(remote as IWindowsCycleExtensions)?.NamespacePolicy;
     public int NamespaceRevision=>Extensions.NamespaceRevision;
     public Task<string> ApproveDeletePlanAsync(SyncDeletePlan original,CancellationToken ct)=>Extensions.ApproveDeletePlanAsync(original,ct);
-    public bool Supports(string feature)=>(remote as IWindowsCycleExtensions)?.Supports(feature)==true;
+    public bool Supports(string feature) => feature == "folder-batch-v1"
+        ? remote is ICycleDirectoryBatchRemote folders && folders.Supports(feature)
+        : (remote as IWindowsCycleExtensions)?.Supports(feature) == true;
+    public Task<IReadOnlyList<CycleFolderOutcome?>> EnsureDirectoriesAsync(
+        IReadOnlyList<CycleFolderInput> originals, CancellationToken ct)
+        => ((ICycleDirectoryBatchRemote)remote).EnsureDirectoriesAsync(originals, ct);
     public Task<SyncMutationReceipt> MutateAsync(SyncMutationRequest request,bool inspect,CancellationToken ct)=>Extensions.MutateAsync(request,inspect,ct);
     public Task<SyncContentReference?> LookupContentAsync(long size,string hash,CancellationToken ct)=>Extensions.LookupContentAsync(size,hash,ct);
     public Task<SyncStreamStatus> StreamCommandAsync(string command,SyncStreamInput input,string? hash,CancellationToken ct)=>((IWindowsStreamRemote)remote).StreamCommandAsync(command,input,hash,ct);

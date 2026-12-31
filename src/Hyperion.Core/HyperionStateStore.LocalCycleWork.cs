@@ -51,9 +51,19 @@ public sealed partial class HyperionStateStore
         if(rows.Count>0){await using var q=SyncCommand(c,t,"UPDATE local_cycle_scopes SET local_after_usn=$after,local_after_node=$node WHERE scope_id=$scope");CycleId(q,id);q.Parameters.AddWithValue("$after",rows[^1].Usn);q.Parameters.AddWithValue("$node",rows[^1].Node);await q.ExecuteNonQueryAsync(ct);}await CommitCycle(c,t,before,ct);return rows.Count;
     }
     private static string CycleClaimCandidateSql(bool directoriesOnly,bool hasEvents)
+        => CycleCandidateQuery(directoriesOnly ? " AND f.kind=1" : "", hasEvents);
+
+    private static string CycleCandidateQuery(string kind, bool hasEvents)
     {
-        var quiet=hasEvents?" AND NOT EXISTS(SELECT 1 FROM client_event_inbox e WHERE e.root_key=$eventRoot AND e.path=f.path AND e.due_at>$now)":"";
-        return "SELECT f.node_id FROM local_cycle_files f INDEXED BY local_cycle_files_page WHERE f.scope_id=$scope AND f.phase=0"+(directoriesOnly?" AND f.kind=1":"")+quiet+" AND NOT EXISTS(SELECT 1 FROM json_each($excludes) e WHERE neptune_path_within(f.path,e.value)) AND (f.parent_id=$root OR EXISTS(SELECT 1 FROM local_cycle_files p WHERE p.scope_id=f.scope_id AND p.node_id=f.parent_id AND p.kind=1 AND p.remote_node IS NOT NULL AND p.phase<>2)) AND NOT EXISTS(SELECT 1 FROM local_cycle_refresh_conflicts x JOIN local_cycle_refreshes r ON r.scope_id=x.scope_id JOIN local_cycle_scopes s ON s.active_remote=x.scope_id WHERE s.scope_id=f.scope_id AND x.pass=r.reconcile_pass AND x.node_id IN(f.node_id,f.parent_id)) AND NOT EXISTS(SELECT 1 FROM local_cycle_work w WHERE w.scope_id=f.scope_id AND w.node_id=f.node_id AND w.active=1) ORDER BY f.node_id LIMIT 1";
+        var quiet = hasEvents ? " AND NOT EXISTS(SELECT 1 FROM client_event_inbox e WHERE e.root_key=$eventRoot AND e.path=f.path AND e.due_at>$now)" : "";
+        return $"""
+            SELECT f.node_id FROM local_cycle_files f INDEXED BY local_cycle_files_page WHERE f.scope_id=$scope AND f.phase=0{kind}{quiet}
+              AND NOT EXISTS(SELECT 1 FROM json_each($excludes) e WHERE neptune_path_within(f.path,e.value))
+              AND (f.parent_id=$root OR EXISTS(SELECT 1 FROM local_cycle_files p WHERE p.scope_id=f.scope_id AND p.node_id=f.parent_id AND p.kind=1 AND p.remote_node IS NOT NULL AND p.phase<>2))
+              AND NOT EXISTS(SELECT 1 FROM local_cycle_refresh_conflicts x JOIN local_cycle_refreshes r ON r.scope_id=x.scope_id JOIN local_cycle_scopes s ON s.active_remote=x.scope_id WHERE s.scope_id=f.scope_id AND x.pass=r.reconcile_pass AND x.node_id IN(f.node_id,f.parent_id))
+              AND NOT EXISTS(SELECT 1 FROM local_cycle_work w WHERE w.scope_id=f.scope_id AND w.node_id=f.node_id AND w.active=1)
+            ORDER BY f.node_id LIMIT 1
+            """;
     }
     private string? _directoryPriorityExhaustedScope;
     internal async Task<LocalCycleWork?> ClaimOwnedCycleWork(string root,string owner,string id,LocalJournalAdmission local,CancellationToken ct)
@@ -63,7 +73,7 @@ public sealed partial class HyperionStateStore
         if(result is not null)await CommitCycle(c,t,before,ct);else await t.CommitAsync(ct);
         return result;
     }
-    private async Task<LocalCycleWork?> ClaimCycleWork(SqliteConnection c,SqliteTransaction t,LocalCycleScope scope,string root,string owner,CancellationToken ct)
+    private async Task<LocalCycleWork?> ClaimCycleWork(SqliteConnection c,SqliteTransaction t,LocalCycleScope scope,string root,string owner,CancellationToken ct, bool preferFiles = false)
     {
         var id=scope.ScopeId;
         await using(var pending=SyncCommand(c,t,"SELECT 1 FROM local_cycle_scopes WHERE scope_id=$scope AND pending_remote IS NOT NULL")){CycleId(pending,id);if(await pending.ExecuteScalarAsync(ct)is not null)return null;}
@@ -71,16 +81,16 @@ public sealed partial class HyperionStateStore
         if(coherence.State.Status is not (LocalCoherenceStatus.Building or LocalCoherenceStatus.Anchored))return null;var ns=await ReadNamespaceAsync(c,t,coherence.State.CandidateId,ct);
         var mappingPolicy=await ReadMappingPolicy(c,t,id,ct);string? node;bool hasEvents;
         await using(var exists=SyncCommand(c,t,"SELECT 1 FROM sqlite_master WHERE name='client_event_inbox'"))hasEvents=await exists.ExecuteScalarAsync(ct)is not null;
-        async Task<string?> Candidate(bool directoriesOnly)
+        async Task<string?> Candidate(bool directoriesOnly, bool filesOnly = false)
         {
-        await using(var q=SyncCommand(c,t,CycleClaimCandidateSql(directoriesOnly,hasEvents)))
+        await using(var q=SyncCommand(c,t,filesOnly ? CycleCandidateQuery(" AND f.kind=0", hasEvents) : CycleClaimCandidateSql(directoriesOnly,hasEvents)))
         {CycleId(q,id);q.Parameters.AddWithValue("$root",ns.State.RootFileId128);q.Parameters.AddWithValue("$excludes",JsonSerializer.Serialize(mappingPolicy.ExcludedPrefixes));if(hasEvents){q.Parameters.AddWithValue("$eventRoot",root);q.Parameters.AddWithValue("$now",Clock.GetUtcNow().ToUnixTimeMilliseconds());}return await q.ExecuteScalarAsync(ct)as string;}
         }
-        node=null;
+        node = preferFiles ? await Candidate(false, filesOnly: true) : null;
         // Parent-first admission avoids repeatedly visiting hundreds of thousands
         // of children whose remote parents are not published yet. The negative
         // hint changes ordering only; the ordinary query still considers all work.
-        if(Volatile.Read(ref _directoryPriorityExhaustedScope)!=id)
+        if(node is null && Volatile.Read(ref _directoryPriorityExhaustedScope)!=id)
         {
             node=await Candidate(true);
             if(node is null&&scope.SeedComplete)Volatile.Write(ref _directoryPriorityExhaustedScope,id);

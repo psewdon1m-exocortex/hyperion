@@ -9,10 +9,10 @@ public sealed partial class HyperionStateStore
     private const string InterruptedSeed = "Interrupted namespace seed with duplicate physical identity: ";
     private const string DuplicateIdentity = "SQLite Error 19: 'UNIQUE constraint failed: local_cycle_files.scope_id, local_cycle_files.node_id'.";
 
-    // The previous version stopped between two names of a single NTFS file.
-    // Only a matching incomplete candidate can be retried. An arbitrary gap,
-    // an unsealed transfer or a different binding still needs explicit review.
-    private static async Task<bool> IsInterruptedSeed(SqliteConnection c, SqliteTransaction t, LocalCycleScope scope, CancellationToken ct)
+    // A cancelled enumeration has no complete anchor. Only its exact cancellation
+    // evidence or the known duplicate-identity failure permits a fresh candidate.
+    // Never convert an unknown gap, a different binding or an unsealed upload.
+    private static async Task<bool> IsInterruptedSeed(SqliteConnection c, SqliteTransaction t, LocalCycleScope scope, LocalSourceBinding binding, string journal, CancellationToken ct)
     {
         if (scope.SeedComplete || scope.CoherenceId is null || scope.Status != 0 ||
             scope.Error is not (null or InterruptedSeed)) return false;
@@ -21,24 +21,34 @@ public sealed partial class HyperionStateStore
             JOIN local_coherence_active a ON a.coherence_id=r.coherence_id AND a.root_key=r.root_key
             JOIN local_namespace_active m ON m.candidate_id=n.candidate_id
             WHERE r.coherence_id=$coherence AND r.root_key=$root AND n.root_key=$root
-              AND r.status=2 AND n.status=2 AND r.error=$error AND n.error=$error
+              AND r.status=2 AND n.status=2
               AND r.gap_epoch=$gap AND n.owner_epoch=$epoch AND r.owner_epoch=$epoch
-              AND EXISTS(SELECT 1 FROM local_namespace_entries e JOIN local_namespace_entries b
-                         ON b.candidate_id=e.candidate_id AND b.node_id=e.node_id AND b.entry_id>e.entry_id
-                         WHERE e.candidate_id=n.candidate_id AND e.kind=0 AND e.excluded=0 AND b.excluded=0)
+              AND r.legacy_revision=$revision AND n.legacy_revision=$revision
+              AND n.root_created=$created AND n.mapping_id=$mapping AND n.client_id=$client
+              AND r.journal_id=$journal
+              AND ((r.error='Cancelled native scan; fresh candidate required.' AND n.error='Cancelled coherent scan.')
+                OR (r.error=$error AND n.error=$error
+                    AND EXISTS(SELECT 1 FROM local_namespace_entries e JOIN local_namespace_entries b
+                               ON b.candidate_id=e.candidate_id AND b.node_id=e.node_id AND b.entry_id>e.entry_id
+                               WHERE e.candidate_id=n.candidate_id AND e.kind=0 AND e.excluded=0 AND b.excluded=0)))
             """);
         q.Parameters.AddWithValue("$coherence",scope.CoherenceId);
         q.Parameters.AddWithValue("$root",scope.Root);
         q.Parameters.AddWithValue("$error",DuplicateIdentity);
         q.Parameters.AddWithValue("$gap",scope.Gap);
         q.Parameters.AddWithValue("$epoch",scope.OwnerEpoch);
+        q.Parameters.AddWithValue("$revision", scope.Revision);
+        q.Parameters.AddWithValue("$created", binding.RootIncarnation);
+        q.Parameters.AddWithValue("$mapping", binding.MappingId);
+        q.Parameters.AddWithValue("$client", binding.ClientId);
+        q.Parameters.AddWithValue("$journal", journal);
         if (await q.ExecuteScalarAsync(ct) is null || await HasClientOriginals(c,t,scope.ScopeId,true,ct)) return false;
         await using var check = SyncCommand(c,t,"""
             SELECT 1 FROM local_cycle_work w JOIN local_cycle_files f ON f.scope_id=w.scope_id AND f.node_id=w.node_id
             WHERE w.scope_id=$scope AND w.active=1 AND NOT (
                (w.phase IN (0,8) AND w.input_json IS NULL AND w.upload_id IS NULL AND w.spool_path IS NULL)
                OR (w.phase IN (5,6) AND w.result_json IS NOT NULL)
-               OR (w.phase=4 AND f.kind=1 AND w.input_json IS NOT NULL AND w.upload_id IS NULL))
+               OR (w.phase IN (0,4) AND f.kind=1 AND w.input_json IS NOT NULL AND w.upload_id IS NULL))
             LIMIT 1
             """);
         CycleId(check,scope.ScopeId);
@@ -68,7 +78,7 @@ public sealed partial class HyperionStateStore
                 var w=CycleWork(r,c.DataSource);
                 if(w.Phase is LocalCycleWorkPhase.Queued or LocalCycleWorkPhase.Deferred &&
                    w.InputJson is null && w.UploadId is null && w.SpoolPath is null) continue;
-                if(w.Phase==LocalCycleWorkPhase.OutcomeUnknown && w.Entry.Directory && w.InputJson is not null && !finish)
+                if(w.Phase is LocalCycleWorkPhase.Queued or LocalCycleWorkPhase.OutcomeUnknown && w.Entry.Directory && w.InputJson is not null && !finish)
                 {
                     folders.Add(w.OperationId);
                     continue;
