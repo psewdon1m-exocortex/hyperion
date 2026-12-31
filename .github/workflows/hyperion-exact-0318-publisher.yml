@@ -168,9 +168,9 @@ jobs:
           set -euo pipefail
           accepted=false
           for attempt in $(seq 1 60); do
-            row="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52884761476" --jq '[.head_sha,.status,(.conclusion // "pending"),.event,.path] | @tsv')"
+            row="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52893934413" --jq '[.head_sha,.status,(.conclusion // "pending"),.event,.path] | @tsv')"
             IFS=$'\t' read -r head state conclusion event path <<< "$row"
-            test "$head" = 11041fae7f41e83c00f89f7bf29b32ce6bce56b1
+            test "$head" = 205e0776e026297924e5894c44c97ad2500aa689
             test "$event" = push
             test "${path%%@*}" = .github/workflows/ci.yml
             if test "$state" = completed; then
