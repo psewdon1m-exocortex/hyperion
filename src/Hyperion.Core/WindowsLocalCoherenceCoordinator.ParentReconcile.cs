@@ -36,6 +36,7 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                         throw new LocalSourceGapException("ParentUnscopedAmbiguity","Pending parent proof cannot be expanded.");
                     plan=await session.BeginParentReconciliationAsync(scope,ct);
                 }
+                var deferred=await session.ReadDeferredLinksAsync(scope,plan.PlanId,ct);
                 while(true)
                 {
                     while(await Measured(SyncPhase.Frontier,()=>session.RefillParentReconciliationAsync(scope,plan.PlanId,ct))>0)ct.ThrowIfCancellationRequested();
@@ -44,23 +45,32 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                     var native=new LocalNamespaceDirectory(plan.PlanId,parent.NodeId,parent.Path,parent.Created,parent.Claim);
                     await using var reader=await _source.OpenDirectoryAsync(native,ct);
                     var opaque = new Dictionary<string, LocalDirectoryAlias>(StringComparer.Ordinal);
+                    var expectedLinks=deferred.Expected(parent.NodeId);
                     while(true)
                     {
                         var page = await reader.ReadPageAsync(ct);
                         var ordinary = page.Entries;
-                        if (ordinary.Any(e => e.Excluded))
+                        List<LocalNamespaceEntry>? included=null;
+                        for (var index=0;index<ordinary.Count;index++)
                         {
-                            foreach (var entry in ordinary.Where(e => e.Excluded))
+                            var entry=ordinary[index];
+                            var wire=deferred.Match(parent.NodeId,entry,ref expectedLinks);
+                            if (entry.Excluded)
+                                wire=await session.ReadOpaqueParentAliasAsync(scope,parent,entry,ct);
+                            if (wire is null)
                             {
-                                var wire = await session.ReadOpaqueParentAliasAsync(scope, parent, entry, ct);
-                                opaque.Add(entry.Name, new(entry.Name, wire, entry.CreationTime, entry.Attributes));
+                                included?.Add(entry);
+                                continue;
                             }
-                            ordinary = ordinary.Where(e => !e.Excluded).ToArray();
+                            included ??= ordinary.Take(index).ToList();
+                            opaque.Add(entry.Name,new(entry.Name,wire,entry.CreationTime,entry.Attributes));
                         }
+                        if(included is not null)ordinary=included;
                         for (var i = 0; i < ordinary.Count; i += 128)
                             await session.StageParentReconciliationEntriesAsync(scope, parent, ordinary.Skip(i).Take(128).ToArray(), ct);
                         if (page.End) break;
                     }
+                    if(expectedLinks!=0)throw new LocalSourceGapException("ParentAliasAmbiguity","Missing deferred link in native parent scan.");
                     await using var aliases=await _aliases.OpenAsync(native,reader.Proof,ct);
                     while(true)
                     {

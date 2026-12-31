@@ -65,14 +65,26 @@ public sealed partial class HyperionStateStore
         var priorNodes=await ParentAliasNodes(c,t,plan.CoherenceId,aliases,ct);
         var aliasPage=JsonSerializer.Serialize(aliases.Select(a=>new{wire=a.FileId64,name=a.Name,key=WebDavSyncClient.CanonicalPathKey(a.Name),created=a.CreationTime,kind=a.IsDirectory?1:0}));
         var staged=new Dictionary<string,(string Node,long Created)>(StringComparer.Ordinal);
-        await using(var q=SyncCommand(c,t,"SELECT e.name,e.node_id,e.created FROM json_each($page) j CROSS JOIN local_parent_reconcile_entries e WHERE e.plan_id=$id AND e.parent_id=$parent AND e.name=json_extract(j.value,'$.name')"))
+        await using(var q=SyncCommand(c,t,"SELECT e.name,e.node_id,e.created FROM json_each($page) j CROSS JOIN local_parent_reconcile_entries e WHERE e.plan_id=$id AND e.parent_id=$parent AND e.canonical=json_extract(j.value,'$.key') AND e.name=json_extract(j.value,'$.name')"))
         {ParentId(q,parent);q.Parameters.AddWithValue("$page",aliasPage);await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))if(!staged.TryAdd(r.GetString(0),(r.GetString(1),r.GetInt64(2))))throw new InvalidDataException("Duplicate native alias page.");}
         foreach(var a in aliases){
             var prior=priorNodes.GetValueOrDefault(a.FileId64);
             if(prior is not null)
             {if(!staged.TryGetValue(a.Name,out var e)||e.Node!=prior.Id||e.Created!=prior.Created)throw new LocalSourceGapException("ParentAliasRebound","Native legacy alias cannot silently rebind retained identity/incarnation.");}
         }
-        await using(var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_entries AS e SET wire64=json_extract(j.value,'$.wire') FROM json_each($page) j WHERE e.plan_id=$id AND e.parent_id=$parent AND e.name=json_extract(j.value,'$.name') AND e.canonical=json_extract(j.value,'$.key') AND e.created=json_extract(j.value,'$.created') AND e.kind=json_extract(j.value,'$.kind') AND e.wire64 IS NULL"))
+        // Materialize at most one bounded page of exact indexed name probes.
+        // Iterating a large directory for every alias would be quadratic.
+        await using(var q=SyncCommand(c,t,"""
+            WITH matched AS MATERIALIZED (
+                SELECT e.entry_id,json_extract(j.value,'$.wire') wire
+                FROM json_each($page) j CROSS JOIN local_parent_reconcile_entries e
+                WHERE e.plan_id=$id AND e.parent_id=$parent AND e.canonical=json_extract(j.value,'$.key')
+                  AND e.name=json_extract(j.value,'$.name') AND e.created=json_extract(j.value,'$.created')
+                  AND e.kind=json_extract(j.value,'$.kind') AND e.wire64 IS NULL
+            )
+            UPDATE local_parent_reconcile_entries SET wire64=m.wire FROM matched m
+            WHERE local_parent_reconcile_entries.entry_id=m.entry_id
+            """))
         {ParentId(q,parent);q.Parameters.AddWithValue("$page",aliasPage);if(await q.ExecuteNonQueryAsync(ct)!=aliases.Count)throw new InvalidDataException("Dual native parent passes differ; no fabricated alias.");}
         await using(var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_parents SET matched=matched+$count WHERE plan_id=$id AND node_id=$parent")){ParentId(q,parent);q.Parameters.AddWithValue("$count",aliases.Count);await q.ExecuteNonQueryAsync(ct);}await CommitParent(c,t,before,ct);
     }
@@ -85,7 +97,9 @@ public sealed partial class HyperionStateStore
     internal async Task<int> RefillParentDirectory(string root,string owner,string scope,string id,LocalJournalAdmission local,CancellationToken ct)
     {
         await ParentAdmission(root,owner,scope,local,123,0,ct);await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);_=await RequireParentPlan(c,t,root,owner,scope,id,ct);string? parent;long after;
-        await using(var q=SyncCommand(c,t,"SELECT node_id,child_after FROM local_parent_reconcile_parents WHERE plan_id=$id AND state=2 AND refilled=0 ORDER BY node_id LIMIT 1")){q.Parameters.AddWithValue("$id",id);await using var r=await q.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct)){await t.CommitAsync(ct);return 0;}parent=r.GetString(0);after=r.GetInt64(1);}
+        // This probe also runs on every empty refill. A primary-key walk
+        // rescans every completed directory once per claim on large roots.
+        await using(var q=SyncCommand(c,t,"SELECT node_id,child_after FROM local_parent_reconcile_parents INDEXED BY local_parent_reconcile_frontier WHERE plan_id=$id AND state=2 AND refilled=0 ORDER BY node_id LIMIT 1")){q.Parameters.AddWithValue("$id",id);await using var r=await q.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct)){await t.CommitAsync(ct);return 0;}parent=r.GetString(0);after=r.GetInt64(1);}
         var entries=new List<ParentReconcileEntry>();await using(var q=SyncCommand(c,t,"SELECT entry_id,node_id,parent_id,name,created,kind,size,wire64,path FROM local_parent_reconcile_entries WHERE plan_id=$id AND parent_id=$parent AND kind=1 AND entry_id>$after ORDER BY entry_id LIMIT 120")){q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$parent",parent);q.Parameters.AddWithValue("$after",after);await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))entries.Add(ParentEntry(r));}
         var full=await IsFullParentMembership(c,t,id,ct);int added;
         await using(var q=SyncCommand(c,t,"INSERT INTO local_parent_reconcile_parents(plan_id,node_id,path,created,claim) SELECT $id,json_extract(j.value,'$.Node'),json_extract(j.value,'$.Path'),json_extract(j.value,'$.Created'),json_extract(j.value,'$.claim') FROM json_each($page) j WHERE $full=1 OR NOT EXISTS(SELECT 1 FROM local_cycle_files f WHERE f.scope_id=$scope AND f.node_id=json_extract(j.value,'$.Node') AND f.path=json_extract(j.value,'$.Path')) ON CONFLICT(plan_id,node_id) DO NOTHING"))

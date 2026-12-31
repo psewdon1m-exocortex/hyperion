@@ -33,6 +33,54 @@ public sealed class ParentOrphanCloseTests
         Convert.FromHexString(r.FileIdHex).CopyTo(native[8..]);Convert.FromHexString(r.ParentIdHex).CopyTo(native[(8+n)..]);BinaryPrimitives.WriteInt64LittleEndian(native[(24+shift)..],r.Usn);BinaryPrimitives.WriteUInt32LittleEndian(native[(40+shift)..],r.Reason);BinaryPrimitives.WriteUInt32LittleEndian(native[(52+shift)..],r.FileAttributes);BinaryPrimitives.WriteUInt16LittleEndian(native[(58+shift)..],(ushort)(60+shift));
         await using var q=c.CreateCommand();q.Transaction=t;q.CommandText="INSERT INTO local_coherence_unresolved VALUES('coherence',$usn,$raw,$hash,'PriorMembershipUncertainty')";q.Parameters.AddWithValue("$usn",r.Usn);q.Parameters.AddWithValue("$raw",raw);q.Parameters.AddWithValue("$hash",Convert.ToHexStringLower(SHA256.HashData(raw)));await q.ExecuteNonQueryAsync(Ct);
     }
+    [Theory]
+    [InlineData("overwrite",3,true)]
+    [InlineData("attributes",3,true)]
+    [InlineData("overwrite",2,true)]
+    [InlineData("no-old",3,false)]
+    [InlineData("bare-new",3,false)]
+    [InlineData("other-parent",3,false)]
+    [InlineData("post-close",3,false)]
+    [InlineData("other-identity",3,true)]
+    [InlineData("inbox-gap",3,false)]
+    [InlineData("missing-history",3,false)]
+    [InlineData("link",3,false)]
+    [InlineData("cut",3,false)]
+    public async Task CumulativeNewNeedsAnExactCompletedPairAndAdjacentNativeHistory(string kind,int major,bool expected)
+    {
+        await using var c=await Database();
+        var first=Record(10,(ushort)major,0x2000);
+        var next=Record(kind=="cut"?1000:30,(ushort)major,kind switch
+        {
+            "attributes"=>0xa000,"bare-new"=>0x2000,"link"=>0x12001,_=>0x2001
+        });
+        if(kind=="other-parent")next=next with{ParentIdHex=new('4',first.ParentIdHex.Length)};
+        using(var t=c.BeginTransaction())
+        {
+            await Execute(c,t,"CREATE TABLE local_source_inbox(root_key TEXT,journal_id TEXT,usn INTEGER,payload BLOB)");
+            await History(c,t,first);
+            if(kind!="no-old")
+            {
+                var old=first with{Usn=5,Reason=0x1000,ParentIdHex=new('3',first.ParentIdHex.Length)};
+                foreach(var r in new[]{old,first})
+                    await (Task)Method("RetainParentRename").Invoke(null,[c,t,Plan.PlanId,r,Ct])!;
+            }
+            if(kind is "post-close" or "other-identity")
+            {
+                var close=Record(20,(ushort)major);
+                if(kind=="other-identity")close=close with{FileIdHex=new('5',first.FileIdHex.Length)};
+                await History(c,t,close);
+            }
+            await History(c,t,next);
+            await Execute(c,t,"INSERT INTO local_source_inbox SELECT 'root','0123456789abcdef',usn,payload FROM local_coherence_unresolved");
+            if(kind=="inbox-gap")await Execute(c,t,"DELETE FROM local_source_inbox WHERE usn=10");
+            if(kind=="missing-history")await Execute(c,t,"DELETE FROM local_coherence_unresolved WHERE usn=10");
+            t.Commit();
+        }
+        using var replay=c.BeginTransaction();
+        Assert.Equal(expected,await (Task<bool>)Method("IsCumulativeParentNew").Invoke(null,[c,replay,Plan,next,Ct])!);
+        Assert.Equal(kind=="no-old"?0:1,await Count(c,replay,"SELECT count(*) FROM local_parent_reconcile_rename WHERE last_usn=10 AND state=2"));
+    }
     [Theory][InlineData(2)][InlineData(3)]
     public async Task UnknownLateCloseRequiresDurableAbsenceWithoutInventingOld(int major)
     {

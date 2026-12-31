@@ -2,6 +2,57 @@ using Microsoft.Data.Sqlite;
 namespace Hyperion.Core;
 public sealed partial class HyperionStateStore
 {
+    // NTFS may repeat NEW with a data or basic-info change before CLOSE.
+    // Only avoid replaying the rename. The original record still participates
+    // in dirty tracking, parent inspection and closure verification.
+    private static async Task<bool> IsCumulativeParentNew(SqliteConnection c,SqliteTransaction t,
+        LocalParentReconciliation plan,LocalUsnRecord record,CancellationToken ct)
+    {
+        const uint addedReasons = 0x0007 | 0x8000; // overwrite, extend, truncate, basic info
+        if (record.ReadMode != LocalJournalReadMode.IdentityOnly || record.MajorVersion is not (2 or 3)
+            || record.Usn >= plan.StartUsn || (record.Reason & ~addedReasons) != 0x2000
+            || (record.Reason & addedReasons) == 0) return false;
+        long last;
+        await using (var q = SyncCommand(c,t,"""
+            SELECT last_usn FROM local_parent_reconcile_rename
+            WHERE plan_id=$id AND major=$major AND wire=$wire AND state=2 AND new_parent=$parent
+            """))
+        {
+            q.Parameters.AddWithValue("$id",plan.PlanId);
+            q.Parameters.AddWithValue("$major",record.MajorVersion);
+            q.Parameters.AddWithValue("$wire",record.FileIdHex);
+            q.Parameters.AddWithValue("$parent",record.ParentIdHex);
+            if (await q.ExecuteScalarAsync(ct) is not long usn) return false;
+            last=usn;
+        }
+        if (last >= record.Usn || record.Usn-last > 1024*1024) return false;
+        var prior=await ReadAliasRenameHistory(c,t,plan,last,ct);
+        if (prior is null || prior.FileIdHex != record.FileIdHex || prior.MajorVersion != record.MajorVersion
+            || prior.ParentIdHex != record.ParentIdHex || prior.ReadMode != record.ReadMode || prior.Reason != 0x2000
+            || await ReadAliasRenameHistory(c,t,plan,record.Usn,ct) != record) return false;
+        // Do not bridge a CLOSE, a new OLD or any intervening event on the
+        // same file. Query the retained volume stream, including outside events.
+        await using var gap=SyncCommand(c,t,"""
+            SELECT i.usn,i.payload,p.journal FROM local_parent_reconcile_plans p JOIN local_source_inbox i
+              ON i.root_key=p.root_key AND i.journal_id=p.journal
+            WHERE p.plan_id=$id AND i.usn BETWEEN $last AND $usn
+              AND substr(i.payload,17,$length)=$wire ORDER BY i.usn LIMIT 3
+            """);
+        gap.Parameters.AddWithValue("$id",plan.PlanId);
+        gap.Parameters.AddWithValue("$last",last);
+        gap.Parameters.AddWithValue("$usn",record.Usn);
+        gap.Parameters.AddWithValue("$length",record.MajorVersion==3?16:8);
+        gap.Parameters.AddWithValue("$wire",Convert.FromHexString(record.FileIdHex));
+        await using var reader=await gap.ExecuteReaderAsync(ct);
+        foreach (var expected in new[]{prior,record})
+        {
+            if (!await reader.ReadAsync(ct) || reader.GetInt64(0)!=expected.Usn
+                || ProjectionRecord(reader.GetString(2),expected.Usn,plan.StartUsn,(byte[])reader.GetValue(1))!=expected)
+                return false;
+        }
+        return !await reader.ReadAsync(ct);
+    }
+
     private static async Task RestoreParentRenameOld(SqliteConnection c,SqliteTransaction t,string id,LocalUsnRecord record,CancellationToken ct)
     {
         if((record.Reason&0x3000)!=0x2000)return;

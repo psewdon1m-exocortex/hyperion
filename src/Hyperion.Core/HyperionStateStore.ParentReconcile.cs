@@ -123,7 +123,8 @@ public sealed partial class HyperionStateStore
                     await using var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_plans SET hardlink_after=CASE WHEN full_membership=0 THEN $after ELSE hardlink_after END,full_membership=1,hardlink_verified=0 WHERE plan_id=$id");q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$after",after);await q.ExecuteNonQueryAsync(ct);
                     await RetainParentRenameTransition(c,t,id,record,ct,fullRootAliasRestart:true);
                 }
-                else await RetainParentRename(c,t,id,record,ct);
+                else if(!await IsCumulativeParentNew(c,t,p,record,ct))
+                    await RetainParentRename(c,t,id,record,ct);
             }
             if(parent is not null)
             {await using var q=SyncCommand(c,t,"INSERT INTO local_parent_reconcile_parents(plan_id,node_id,path,created,claim) VALUES($id,$node,$path,$created,$claim) ON CONFLICT(plan_id,node_id) DO NOTHING");q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$node",parent.Value.Id);q.Parameters.AddWithValue("$path",parent.Value.Path);q.Parameters.AddWithValue("$created",parent.Value.Created);q.Parameters.AddWithValue("$claim",Guid.NewGuid().ToString("N"));added+=await q.ExecuteNonQueryAsync(ct);}
@@ -133,7 +134,7 @@ public sealed partial class HyperionStateStore
     internal async Task<ParentReconcileDirectory?> ClaimParentDirectory(string root,string owner,string scope,string id,LocalJournalAdmission local,CancellationToken ct)
     {
         await ParentAdmission(root,owner,scope,local,2,0,ct);await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);var p=await RequireParentPlan(c,t,root,owner,scope,id,ct);if(p.Status!=LocalParentReconciliationStatus.Scanning)return null;
-        ParentReconcileDirectory? row;await using(var q=SyncCommand(c,t,"SELECT node_id,path,created,claim,state FROM local_parent_reconcile_parents WHERE plan_id=$id AND state=0 ORDER BY node_id LIMIT 1")){q.Parameters.AddWithValue("$id",id);await using var r=await q.ExecuteReaderAsync(ct);row=await r.ReadAsync(ct)?new(id,r.GetString(0),r.GetString(1),r.GetInt64(2),r.GetString(3),r.GetInt32(4)):null;}if(row is null){await t.CommitAsync(ct);return null;}
+        ParentReconcileDirectory? row;await using(var q=SyncCommand(c,t,"SELECT node_id,path,created,claim,state FROM local_parent_reconcile_parents INDEXED BY local_parent_reconcile_frontier WHERE plan_id=$id AND state=0 ORDER BY refilled,node_id LIMIT 1")){q.Parameters.AddWithValue("$id",id);await using var r=await q.ExecuteReaderAsync(ct);row=await r.ReadAsync(ct)?new(id,r.GetString(0),r.GetString(1),r.GetInt64(2),r.GetString(3),r.GetInt32(4)):null;}if(row is null){await t.CommitAsync(ct);return null;}
         await using(var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_parents SET state=1 WHERE plan_id=$id AND node_id=$node AND state=0")){q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$node",row.NodeId);if(await q.ExecuteNonQueryAsync(ct)!=1)throw new InvalidOperationException("Parent claim raced.");}await CommitParent(c,t,before,ct);return row with{State=1};
     }
 }
