@@ -480,12 +480,15 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
         // Retained bootstrap backlogs continue through FreshSyncAsync too.
         // Both paths need overlap; fresh edits retain their 250 ms age bound.
         var pipeline=!originalsOnly&&_smallBatchCapability is not null;
+        var backlog = bulk || pipeline && await _session.HasCycleBacklogAsync(ScopeId,ct);
         _rootMutationAdmission=pipeline&&_smallBatchCapability!.ExecutionJob
             ?new(_smallBatchCapability.ParallelJobs,()=>PauseNew("Root original is unresolved; recover before new network work.")):null;
         _smallBatchScheduler=!originalsOnly&&_smallBatchCapability is not null?
-            new(bulk,Math.Min(pipeline?SmallFileBatchScheduler.BulkItems:4,_smallBatchCapability.MaximumItems),pipeline?(_smallBatchCapability.ExecutionJob?_smallBatchCapability.ParallelJobs:2):1,DispatchSmallBatch,ct,_rootMutationAdmission is not null):null;
+            new(backlog,Math.Min(pipeline?SmallFileBatchScheduler.BulkItems:4,_smallBatchCapability.MaximumItems),pipeline?(_smallBatchCapability.ExecutionJob?_smallBatchCapability.ParallelJobs:2):1,DispatchSmallBatch,ct,_rootMutationAdmission is not null):null;
         _directoryBatches = pipeline && _remote is ICycleDirectoryBatchRemote remote && remote.Supports("folder-batch-v1")
-            ? SmallFileBatchScheduler.Directories(DispatchDirectories, ct) : null;
+            ? SmallFileBatchScheduler.Directories(DispatchDirectories, ct, backlog) : null;
+        _emptyBatches = pipeline && _remote is IWindowsCycleExtensions extensions && extensions.Supports("namespace-mutations-v1")
+            ? SmallFileBatchScheduler.EmptyFiles(DispatchEmptyFiles,ct,backlog) : null;
         _resources.DeferCaptureOnSpoolPressure=pipeline;
         using var journalStop=CancellationTokenSource.CreateLinkedTokenSource(ct);
         Exception? journalFailure=null;
@@ -520,7 +523,9 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
                     {
                         if(!await queue.Writer.WaitToWriteAsync(ct))break;
                         if(Volatile.Read(ref _pauseNew)!=0)continue;
-                        var workset=await _session.DispatchCycleWorksetAsync(ScopeId,_dispatch,Math.Min(16,Math.Max(1,32-queue.Reader.Count)),ct);
+                        IReadOnlyList<LocalCycleWork> workset;
+                        using (_coordinator.Diagnostics.Measure(SyncPhase.QueueSelection))
+                            workset=await _session.DispatchCycleWorksetAsync(ScopeId,_dispatch,Math.Min(16,Math.Max(1,32-queue.Reader.Count)),ct);
                         if(workset.Count>0)
                         {
                             Interlocked.Add(ref inflight,workset.Count);
@@ -549,10 +554,11 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             {
                 try
                 {
+                    if (_emptyBatches is not null) await _emptyBatches.DisposeAsync();
                     if (_directoryBatches is not null) await _directoryBatches.DisposeAsync();
                     if (_smallBatchScheduler is not null) await _smallBatchScheduler.DisposeAsync();
                 }
-                finally{_directoryBatches=null;_smallBatchScheduler=null;_rootMutationAdmission=null;_resources.DeferCaptureOnSpoolPressure=false;await journalStop.CancelAsync();await journal;if(ownedWake is not null){_wake=null;ownedWake.Dispose();}}
+                finally{_emptyBatches=null;_directoryBatches=null;_smallBatchScheduler=null;_rootMutationAdmission=null;_resources.DeferCaptureOnSpoolPressure=false;await journalStop.CancelAsync();await journal;if(ownedWake is not null){_wake=null;ownedWake.Dispose();}}
             }
         }
         if(journalFailure is not null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(journalFailure).Throw();
@@ -630,7 +636,17 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             }
             else{if(work.Size>=_resources.Budget.LargeFileThreshold){await _resources.Large.WaitAsync(ct);largeTaken=true;_resources.StartLarge();}await _resources.ReserveAsync(work.OperationId,work.Size??throw new InvalidDataException("Original sealed size absent."),ct);reserved=true;WindowsNativeCycleCapture.ValidatePersisted(work,work.Size!.Value,work.Sha256!,work.CaptureProof!,_capture.RootProof);}
             await using var spool=await _resources.OpenAsync(work,!capturedHere,ct);
-            if(work.InputJson is null&&await TryContentMutation(work,target.Parent,target.Target,ct))
+            async Task<bool> SubmitEmpty()
+            {
+                await spool.DisposeAsync();
+                sharedJob!.Dispose();
+                sharedJob = null;
+                if (await _emptyBatches!.SubmitAsync(work)) return true;
+                sharedJob = await DataSlot(0,ct);
+                return false;
+            }
+            if(work.InputJson is null&&await TryContentMutation(work,target.Parent,target.Target,ct,
+                _emptyBatches is not null && capturedHere ? SubmitEmpty : null))
             {await spool.DisposeAsync();await PostCommit(work,WindowsCycleStage.FilePublished,true,ct);return;}
             if(work.InputJson is null)
             {

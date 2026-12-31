@@ -53,16 +53,16 @@ public sealed partial class HyperionStateStore
     private static string CycleClaimCandidateSql(bool directoriesOnly,bool hasEvents)
         => CycleCandidateQuery(directoriesOnly ? " AND f.kind=1" : "", hasEvents);
 
-    private static string CycleCandidateQuery(string kind, bool hasEvents)
+    private static string CycleCandidateQuery(string kind, bool hasEvents, bool window = false)
     {
         var quiet = hasEvents ? " AND NOT EXISTS(SELECT 1 FROM client_event_inbox e WHERE e.root_key=$eventRoot AND e.path=f.path AND e.due_at>$now)" : "";
         return $"""
-            SELECT f.node_id FROM local_cycle_files f INDEXED BY local_cycle_files_page WHERE f.scope_id=$scope AND f.phase=0{kind}{quiet}
+            SELECT f.node_id{(window ? ",f.parent_id,f.kind,f.size" : "")} FROM local_cycle_files f INDEXED BY local_cycle_files_page WHERE f.scope_id=$scope AND f.phase=0{kind}{quiet}
               AND NOT EXISTS(SELECT 1 FROM json_each($excludes) e WHERE neptune_path_within(f.path,e.value))
               AND (f.parent_id=$root OR EXISTS(SELECT 1 FROM local_cycle_files p WHERE p.scope_id=f.scope_id AND p.node_id=f.parent_id AND p.kind=1 AND p.remote_node IS NOT NULL AND p.phase<>2))
               AND NOT EXISTS(SELECT 1 FROM local_cycle_refresh_conflicts x JOIN local_cycle_refreshes r ON r.scope_id=x.scope_id JOIN local_cycle_scopes s ON s.active_remote=x.scope_id WHERE s.scope_id=f.scope_id AND x.pass=r.reconcile_pass AND x.node_id IN(f.node_id,f.parent_id))
               AND NOT EXISTS(SELECT 1 FROM local_cycle_work w WHERE w.scope_id=f.scope_id AND w.node_id=f.node_id AND w.active=1)
-            ORDER BY f.node_id LIMIT 1
+            ORDER BY f.node_id LIMIT {(window ? "$limit" : "1")}
             """;
     }
     private string? _directoryPriorityExhaustedScope;
@@ -73,7 +73,7 @@ public sealed partial class HyperionStateStore
         if(result is not null)await CommitCycle(c,t,before,ct);else await t.CommitAsync(ct);
         return result;
     }
-    private async Task<LocalCycleWork?> ClaimCycleWork(SqliteConnection c,SqliteTransaction t,LocalCycleScope scope,string root,string owner,CancellationToken ct, bool preferFiles = false)
+    private async Task<LocalCycleWork?> ClaimCycleWork(SqliteConnection c,SqliteTransaction t,LocalCycleScope scope,string root,string owner,CancellationToken ct, bool preferFiles = false, CycleCandidateWindow? window = null)
     {
         var id=scope.ScopeId;
         await using(var pending=SyncCommand(c,t,"SELECT 1 FROM local_cycle_scopes WHERE scope_id=$scope AND pending_remote IS NOT NULL")){CycleId(pending,id);if(await pending.ExecuteScalarAsync(ct)is not null)return null;}
@@ -81,21 +81,58 @@ public sealed partial class HyperionStateStore
         if(coherence.State.Status is not (LocalCoherenceStatus.Building or LocalCoherenceStatus.Anchored))return null;var ns=await ReadNamespaceAsync(c,t,coherence.State.CandidateId,ct);
         var mappingPolicy=await ReadMappingPolicy(c,t,id,ct);string? node;bool hasEvents;
         await using(var exists=SyncCommand(c,t,"SELECT 1 FROM sqlite_master WHERE name='client_event_inbox'"))hasEvents=await exists.ExecuteScalarAsync(ct)is not null;
-        async Task<string?> Candidate(bool directoriesOnly, bool filesOnly = false)
+        void Bind(SqliteCommand q)
         {
-        await using(var q=SyncCommand(c,t,filesOnly ? CycleCandidateQuery(" AND f.kind=0", hasEvents) : CycleClaimCandidateSql(directoriesOnly,hasEvents)))
-        {CycleId(q,id);q.Parameters.AddWithValue("$root",ns.State.RootFileId128);q.Parameters.AddWithValue("$excludes",JsonSerializer.Serialize(mappingPolicy.ExcludedPrefixes));if(hasEvents){q.Parameters.AddWithValue("$eventRoot",root);q.Parameters.AddWithValue("$now",Clock.GetUtcNow().ToUnixTimeMilliseconds());}return await q.ExecuteScalarAsync(ct)as string;}
+            CycleId(q,id);
+            q.Parameters.AddWithValue("$root",ns.State.RootFileId128);
+            q.Parameters.AddWithValue("$excludes",JsonSerializer.Serialize(mappingPolicy.ExcludedPrefixes));
+            if(hasEvents)
+            {
+                q.Parameters.AddWithValue("$eventRoot",root);
+                q.Parameters.AddWithValue("$now",Clock.GetUtcNow().ToUnixTimeMilliseconds());
+            }
         }
-        node = preferFiles ? await Candidate(false, filesOnly: true) : null;
-        // Parent-first admission avoids repeatedly visiting hundreds of thousands
-        // of children whose remote parents are not published yet. The negative
-        // hint changes ordering only; the ordinary query still considers all work.
-        if(node is null && Volatile.Read(ref _directoryPriorityExhaustedScope)!=id)
+        if (window is not null)
         {
-            node=await Candidate(true);
-            if(node is null&&scope.SeedComplete)Volatile.Write(ref _directoryPriorityExhaustedScope,id);
+            node = null;
+            while (node is null)
+            {
+                if (window.Count == 0)
+                {
+                    await using var page = SyncCommand(c,t,CycleCandidateQuery("",hasEvents,true));
+                    Bind(page);
+                    page.Parameters.AddWithValue("$limit",scope.SeedComplete ? CycleCandidateWindow.Limit : 512);
+                    await using var rows = await page.ExecuteReaderAsync(ct);
+                    var candidates = new List<CycleCandidateWindow.Hint>();
+                    while (await rows.ReadAsync(ct))
+                        candidates.Add(new(rows.GetString(0),rows.GetString(1),rows.GetInt32(2)==1,rows.GetInt64(3)));
+                    if (candidates.Count == 0) return null;
+                    window.Fill(candidates);
+                }
+                // Hints carry no authority. Re-evaluate policy, current parent, generation
+                // ownership, conflict and quiet deadline inside this claim transaction.
+                await using var check = SyncCommand(c,t,CycleCandidateQuery(" AND f.node_id=$hint",hasEvents));
+                Bind(check);
+                check.Parameters.AddWithValue("$hint",window.Take(preferFiles));
+                node = await check.ExecuteScalarAsync(ct) as string;
+            }
         }
-        node??=await Candidate(false);
+        else
+        {
+            async Task<string?> Candidate(bool directoriesOnly)
+            {
+                await using var q=SyncCommand(c,t,CycleClaimCandidateSql(directoriesOnly,hasEvents));
+                Bind(q);
+                return await q.ExecuteScalarAsync(ct) as string;
+            }
+            node = null;
+            if (Volatile.Read(ref _directoryPriorityExhaustedScope)!=id)
+            {
+                node=await Candidate(true);
+                if(node is null && scope.SeedComplete) Volatile.Write(ref _directoryPriorityExhaustedScope,id);
+            }
+            node??=await Candidate(false);
+        }
         if(node is null)return null;var entry=await CurrentCycleEntry(c,t,scope,node,ct);var operation=Guid.NewGuid().ToString("D");var json=JsonSerializer.Serialize(entry,LocalCycleWire.Json);var bytes=checked(512+Encoding.UTF8.GetByteCount(json));
         await using(var q=SyncCommand(c,t,"INSERT INTO local_cycle_work(operation_id,scope_id,node_id,journal_generation,watcher_generation,entry_json,phase,active,bytes) VALUES($operation,$scope,$node,$journal,$watcher,$entry,0,1,$bytes);UPDATE local_cycle_files SET phase=1 WHERE scope_id=$scope AND node_id=$node AND phase=0")){CycleId(q,id);q.Parameters.AddWithValue("$operation",operation);q.Parameters.AddWithValue("$node",node);q.Parameters.AddWithValue("$journal",entry.Generation.Journal);q.Parameters.AddWithValue("$watcher",entry.Generation.Watcher);q.Parameters.AddWithValue("$entry",json);q.Parameters.AddWithValue("$bytes",bytes);if(await q.ExecuteNonQueryAsync(ct)!=2)throw new InvalidOperationException("Cycle work raced its file generation.");}
         await AddCycleBytes(c,t,id,bytes,ct);return await ReadCycleWork(c,t,operation,ct);
@@ -170,7 +207,29 @@ public sealed partial class HyperionStateStore
     }
     internal async Task FinishOwnedCycleWork(string root,string owner,string id,string operation,LocalCycleWorkPhase phase,string? result,string? error,LocalJournalAdmission local,CancellationToken ct)
     {
-        if(phase is not(LocalCycleWorkPhase.Published or LocalCycleWorkPhase.AdoptedEqual or LocalCycleWorkPhase.Conflict or LocalCycleWorkPhase.Deferred or LocalCycleWorkPhase.Failed or LocalCycleWorkPhase.OutcomeUnknown)||error?.Length>1024||result?.Length>40*1024)throw new ArgumentException("Invalid cycle outcome.");await CycleAdmission(root,owner,id,local,4,ct);await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);_=await RequireCycle(c,t,root,owner,id,true,ct);var w=await ReadCycleWork(c,t,operation,ct);
+        if(phase is not(LocalCycleWorkPhase.Published or LocalCycleWorkPhase.AdoptedEqual or LocalCycleWorkPhase.Conflict or LocalCycleWorkPhase.Deferred or LocalCycleWorkPhase.Failed or LocalCycleWorkPhase.OutcomeUnknown)||error?.Length>1024||result?.Length>40*1024)throw new ArgumentException("Invalid cycle outcome.");await CycleAdmission(root,owner,id,local,4,ct);await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);_=await RequireCycle(c,t,root,owner,id,true,ct);
+        await FinishInTransaction(c,t,root,owner,id,operation,phase,result,error,ct);
+        await CommitCycle(c,t,before,ct);
+    }
+
+    internal async Task FinishDirectoryGroup(string root,string owner,string id,IReadOnlyDictionary<string,string> receipts,LocalJournalAdmission local,CancellationToken ct)
+    {
+        if(receipts.Count is <1 or >SmallFileBatchScheduler.BulkItems || receipts.Values.Any(r=>r.Length>40*1024))
+            throw new ArgumentException("Invalid directory receipts.");
+        await CycleAdmission(root,owner,id,local,4*receipts.Count,ct);
+        await using var c=await OpenCycleConnection(ct);
+        using var t=c.BeginTransaction(deferred:false);
+        var before=await NamespaceChanges(c,t,ct);
+        _=await RequireCycle(c,t,root,owner,id,true,ct);
+        foreach(var pair in receipts)
+            await FinishInTransaction(c,t,root,owner,id,pair.Key,LocalCycleWorkPhase.Published,pair.Value,null,ct);
+        await CommitCycle(c,t,before,ct);
+    }
+
+    private async Task FinishInTransaction(SqliteConnection c,SqliteTransaction t,string root,string owner,string id,string operation,
+        LocalCycleWorkPhase phase,string? result,string? error,CancellationToken ct)
+    {
+        var w=await ReadCycleWork(c,t,operation,ct);
         if(w.ScopeId!=id||w.Phase is LocalCycleWorkPhase.Published or LocalCycleWorkPhase.AdoptedEqual)throw new InvalidOperationException("A committed publication/equality outcome cannot be downgraded.");
         if(phase==LocalCycleWorkPhase.Published&&!w.Entry.Directory||phase==LocalCycleWorkPhase.AdoptedEqual&&!w.Entry.Directory&&(w.CaptureProof is null||w.Size is null||w.Sha256 is null))throw new InvalidOperationException("Unqualified outcome kind.");
         if(phase==LocalCycleWorkPhase.AdoptedEqual&&w.Entry.Directory)
@@ -183,7 +242,7 @@ public sealed partial class HyperionStateStore
         string? remote=null;if(phase is LocalCycleWorkPhase.Published or LocalCycleWorkPhase.AdoptedEqual)
         {var d=w.Entry.Directory&&phase!=LocalCycleWorkPhase.AdoptedEqual ? LocalCycleWire.Folder(Encoding.UTF8.GetBytes(result??throw new InvalidDataException("Historical folder result missing.")),JsonSerializer.Deserialize<CycleFolderInput>(w.InputJson!,LocalCycleWire.Json)!).Description : JsonSerializer.Deserialize<SyncDescriptor>(result??throw new InvalidDataException("Historical descriptor missing."),LocalCycleWire.Json)??throw new InvalidDataException("Historical descriptor missing.");if(d.Type!=(w.Entry.Directory?"folder":"file")||d.Name!=w.Entry.RawName||!w.Entry.Directory&&(d.ContentSha256!=w.Sha256||d.SizeBytes!=w.Size?.ToString(System.Globalization.CultureInfo.InvariantCulture)||d.Availability!="AVAILABLE"))throw new InvalidDataException("Equality/directory evidence cannot rebind bytes/type.");remote=d.NodeId;}
         await using(var q=SyncCommand(c,t,"UPDATE local_cycle_work SET phase=$phase,result_json=$result,error=$error,active=CASE WHEN $terminal=1 THEN NULL ELSE active END WHERE operation_id=$operation AND active=1")){q.Parameters.AddWithValue("$operation",operation);q.Parameters.AddWithValue("$phase",(int)phase);q.Parameters.AddWithValue("$result",(object?)result??DBNull.Value);q.Parameters.AddWithValue("$error",(object?)error??DBNull.Value);q.Parameters.AddWithValue("$terminal",phase is LocalCycleWorkPhase.Conflict or LocalCycleWorkPhase.Failed?1:0);if(await q.ExecuteNonQueryAsync(ct)!=1)throw new InvalidOperationException("Work is no longer active.");}
-        await using(var q=SyncCommand(c,t,"UPDATE local_cycle_files SET phase=$phase,remote_node=COALESCE($remote,remote_node) WHERE scope_id=$scope AND node_id=$node")){CycleId(q,id);q.Parameters.AddWithValue("$node",w.Entry.NodeId);q.Parameters.AddWithValue("$phase",phase is LocalCycleWorkPhase.Conflict or LocalCycleWorkPhase.Failed?2:phase==LocalCycleWorkPhase.Deferred?3:1);q.Parameters.AddWithValue("$remote",(object?)remote??DBNull.Value);await q.ExecuteNonQueryAsync(ct);}await CommitCycle(c,t,before,ct);
+        await using(var q=SyncCommand(c,t,"UPDATE local_cycle_files SET phase=$phase,remote_node=COALESCE($remote,remote_node) WHERE scope_id=$scope AND node_id=$node")){CycleId(q,id);q.Parameters.AddWithValue("$node",w.Entry.NodeId);q.Parameters.AddWithValue("$phase",phase is LocalCycleWorkPhase.Conflict or LocalCycleWorkPhase.Failed?2:phase==LocalCycleWorkPhase.Deferred?3:1);q.Parameters.AddWithValue("$remote",(object?)remote??DBNull.Value);await q.ExecuteNonQueryAsync(ct);}
     }
     internal async Task<IReadOnlyList<LocalCycleWork>> ReadOwnedCycleActiveWork(string root,string owner,string id,bool acknowledgements,CancellationToken ct)
     {
@@ -240,6 +299,8 @@ public sealed partial class LocalSourceJournalSession
     internal Task SaveCycleInputAsync(string id,string operation,CycleUploadInput input,CancellationToken ct)=>SerialAsync(async()=>{await _store.SaveOwnedCycleInput(_root,_owner,id,operation,input,_admission,ct);return true;},ct);
     internal Task MarkCycleSendingAsync(string id,string operation,CancellationToken ct)=>SerialAsync(async()=>{await _store.MarkOwnedCycleSending(_root,_owner,id,operation,_admission,ct);return true;},ct);
     internal Task SaveCycleStatusAsync(string id,string operation,CycleUploadStatus status,CancellationToken ct)=>SerialAsync(async()=>{await _store.SaveOwnedCycleStatus(_root,_owner,id,operation,status,_admission,ct);return true;},ct);
+    internal Task FinishDirectoryGroupAsync(string id,IReadOnlyDictionary<string,string> receipts,CancellationToken ct)
+        =>SerialAsync(async()=>{await _store.FinishDirectoryGroup(_root,_owner,id,receipts,_admission,ct);return true;},ct);
     internal Task FinishCycleWorkAsync(string id,string operation,LocalCycleWorkPhase phase,string? result,string? error,CancellationToken ct)=>SerialAsync(async()=>{await _store.FinishOwnedCycleWork(_root,_owner,id,operation,phase,result,error,_admission,ct);return true;},ct);
     internal Task<IReadOnlyList<LocalCycleWork>> ReadCycleActiveWorkAsync(string id,bool acknowledgements,CancellationToken ct)=>SerialAsync(()=>_store.ReadOwnedCycleActiveWork(_root,_owner,id,acknowledgements,ct),ct);
     internal Task<bool> AcknowledgeCycleAsync(string id,string operation,LocalNamespaceRootProof proof,CancellationToken ct)=>SerialAsync(()=>_store.AcknowledgeOwnedCycle(_root,_owner,id,operation,proof,_admission,ct),ct);

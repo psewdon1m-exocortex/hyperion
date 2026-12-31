@@ -5,7 +5,37 @@ using Hyperion.Core.Sync.Protocol;
 namespace Hyperion.Core;
 public sealed partial class WindowsFreshSyncEngine
 {
-    private async Task<bool> TryContentMutation(LocalCycleWork work,string parent,SyncDescriptor? target,CancellationToken ct)
+    private SmallFileBatchScheduler? _emptyBatches;
+
+    private async Task<IReadOnlyDictionary<string,bool>> DispatchEmptyFiles(
+        IReadOnlyList<LocalCycleWork> group,CancellationToken ct)
+    {
+        // Only newly journalled, absent-only originals enter this queue. Recover
+        // interrupted operations via the normal single-operation status path.
+        var pending = new List<(LocalCycleWork Work,NamespaceOperation Mutation)>();
+        foreach (var item in group)
+        {
+            var record = await _session.ReadContentMutationAsync(ScopeId,item.OperationId,ct);
+            if (record is not { State:"QUEUED", Receipt:null, Request.Kind:"create-empty" } ||
+                record.Request.OperationId != item.OperationId || record.Entry.NodeId != item.Entry.NodeId)
+                throw new InvalidDataException("Empty file lost its original mutation.");
+            pending.Add((item,record));
+        }
+        using var data = await DataSlot(0,ct);
+        using var lease = await AcquireRootMutation(null,ct);
+        lease?.Attempt();
+        // Start all calls together so the transport's metadata batcher can
+        // carry them under one lease. Join all in-flight receipts even on error.
+        var remote = (IWindowsCycleExtensions)_remote;
+        var results = await Task.WhenAll(pending.Select(pair =>
+            SendContentMutation(pair.Work,pair.Mutation,remote,null,ct)));
+        lease?.Complete();
+        return pending.Select((pair,i) => (pair.Work.OperationId, Sent:results[i]))
+            .ToDictionary(x=>x.OperationId,x=>x.Sent,StringComparer.Ordinal);
+    }
+
+    private async Task<bool> TryContentMutation(LocalCycleWork work,string parent,SyncDescriptor? target,CancellationToken ct,
+        Func<Task<bool>>? submitEmpty = null)
     {
         var retained=await _session.ReadContentMutationAsync(ScopeId,work.OperationId,ct);
         if(retained?.State is "NOT_PUBLISHED" or "CANCELLED")return false;
@@ -37,8 +67,16 @@ public sealed partial class WindowsFreshSyncEngine
             }
             else return false;
             await _session.SaveContentMutationAsync(ScopeId,work,request,ct);retained=new(request,work.Entry,"QUEUED",true,null);
+            if(submitEmpty is not null && request.Kind=="create-empty") return await submitEmpty();
         }
         admission??=await AcquireRootMutation(null,ct);
+        return await SendContentMutation(work,retained,remote,admission,ct);
+        }
+        finally{admission?.Dispose();}
+    }
+    private async Task<bool> SendContentMutation(LocalCycleWork work,NamespaceOperation retained,
+        IWindowsCycleExtensions remote, RootMutationAdmission.Lease? admission,CancellationToken ct)
+    {
         SyncMutationReceipt? receipt=retained.Receipt is null?null:SyncMutationWire.Read(Encoding.UTF8.GetBytes(retained.Receipt),retained.Request);
         try
         {
@@ -58,7 +96,12 @@ public sealed partial class WindowsFreshSyncEngine
             if(receipt?.State!="PUBLISHED")
             {
                 await _session.RecordNamespaceAsync(ScopeId,work.OperationId,"UNKNOWN",receipt,ct);
-                try{receipt=await Admission(()=>remote.MutateAsync(retained.Request,false,ct),ct);}
+                try
+                {
+                    using var response = retained.Request.Kind == "create-empty"
+                        ? _coordinator.Diagnostics.Measure(SyncPhase.EmptyResponse) : null;
+                    receipt=await Admission(()=>remote.MutateAsync(retained.Request,false,ct),ct);
+                }
                 catch(GuardedCycleRemoteException e)when(retained.State=="QUEUED"&&receipt is null&&e.StructuredWireCode&&e.Status==System.Net.HttpStatusCode.PreconditionFailed)
                 {await _session.RecordNamespaceAsync(ScopeId,work.OperationId,"NOT_PUBLISHED",null,ct);admission?.Complete();return false;}
                 await _session.RecordNamespaceAsync(ScopeId,work.OperationId,"RECEIPT_PENDING",receipt,ct);
@@ -68,7 +111,6 @@ public sealed partial class WindowsFreshSyncEngine
         }
         catch(Exception e)when(e is not OperationCanceledException&&e is not BootstrapCaptureDeferredException&&NetworkFailure.State(e) is null)
         {throw new BootstrapCaptureDeferredException("Original content mutation retained: "+e.GetType().Name);}
-        }
-        finally{admission?.Dispose();}
+
     }
 }
