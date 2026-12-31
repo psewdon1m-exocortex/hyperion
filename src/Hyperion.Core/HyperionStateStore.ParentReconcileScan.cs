@@ -65,14 +65,26 @@ public sealed partial class HyperionStateStore
         var priorNodes=await ParentAliasNodes(c,t,plan.CoherenceId,aliases,ct);
         var aliasPage=JsonSerializer.Serialize(aliases.Select(a=>new{wire=a.FileId64,name=a.Name,key=WebDavSyncClient.CanonicalPathKey(a.Name),created=a.CreationTime,kind=a.IsDirectory?1:0}));
         var staged=new Dictionary<string,(string Node,long Created)>(StringComparer.Ordinal);
-        await using(var q=SyncCommand(c,t,"SELECT e.name,e.node_id,e.created FROM json_each($page) j CROSS JOIN local_parent_reconcile_entries e WHERE e.plan_id=$id AND e.parent_id=$parent AND e.name=json_extract(j.value,'$.name')"))
+        await using(var q=SyncCommand(c,t,"SELECT e.name,e.node_id,e.created FROM json_each($page) j CROSS JOIN local_parent_reconcile_entries e WHERE e.plan_id=$id AND e.parent_id=$parent AND e.canonical=json_extract(j.value,'$.key') AND e.name=json_extract(j.value,'$.name')"))
         {ParentId(q,parent);q.Parameters.AddWithValue("$page",aliasPage);await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))if(!staged.TryAdd(r.GetString(0),(r.GetString(1),r.GetInt64(2))))throw new InvalidDataException("Duplicate native alias page.");}
         foreach(var a in aliases){
             var prior=priorNodes.GetValueOrDefault(a.FileId64);
             if(prior is not null)
             {if(!staged.TryGetValue(a.Name,out var e)||e.Node!=prior.Id||e.Created!=prior.Created)throw new LocalSourceGapException("ParentAliasRebound","Native legacy alias cannot silently rebind retained identity/incarnation.");}
         }
-        await using(var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_entries AS e SET wire64=json_extract(j.value,'$.wire') FROM json_each($page) j WHERE e.plan_id=$id AND e.parent_id=$parent AND e.name=json_extract(j.value,'$.name') AND e.canonical=json_extract(j.value,'$.key') AND e.created=json_extract(j.value,'$.created') AND e.kind=json_extract(j.value,'$.kind') AND e.wire64 IS NULL"))
+        // Materialize at most one bounded page of exact indexed name probes.
+        // Iterating a large directory for every alias would be quadratic.
+        await using(var q=SyncCommand(c,t,"""
+            WITH matched AS MATERIALIZED (
+                SELECT e.entry_id,json_extract(j.value,'$.wire') wire
+                FROM json_each($page) j CROSS JOIN local_parent_reconcile_entries e
+                WHERE e.plan_id=$id AND e.parent_id=$parent AND e.canonical=json_extract(j.value,'$.key')
+                  AND e.name=json_extract(j.value,'$.name') AND e.created=json_extract(j.value,'$.created')
+                  AND e.kind=json_extract(j.value,'$.kind') AND e.wire64 IS NULL
+            )
+            UPDATE local_parent_reconcile_entries SET wire64=m.wire FROM matched m
+            WHERE local_parent_reconcile_entries.entry_id=m.entry_id
+            """))
         {ParentId(q,parent);q.Parameters.AddWithValue("$page",aliasPage);if(await q.ExecuteNonQueryAsync(ct)!=aliases.Count)throw new InvalidDataException("Dual native parent passes differ; no fabricated alias.");}
         await using(var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_parents SET matched=matched+$count WHERE plan_id=$id AND node_id=$parent")){ParentId(q,parent);q.Parameters.AddWithValue("$count",aliases.Count);await q.ExecuteNonQueryAsync(ct);}await CommitParent(c,t,before,ct);
     }
