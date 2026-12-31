@@ -9,10 +9,10 @@ public sealed partial class HyperionStateStore
     private const string InterruptedSeed = "Interrupted namespace seed with duplicate physical identity: ";
     private const string DuplicateIdentity = "SQLite Error 19: 'UNIQUE constraint failed: local_cycle_files.scope_id, local_cycle_files.node_id'.";
 
-    // A cancelled enumeration has no complete anchor. Only its exact cancellation
-    // evidence or the known duplicate-identity failure permits a fresh candidate.
-    // Never convert an unknown gap, a different binding or an unsealed upload.
-    private static async Task<bool> IsInterruptedSeed(SqliteConnection c, SqliteTransaction t, LocalCycleScope scope, LocalSourceBinding binding, string journal, CancellationToken ct)
+    // An interrupted enumeration has no complete anchor. Reopening the exclusive
+    // owner file fences a former writer even if it left before recording cancellation.
+    // The old candidate can only provide immutable receipts, never a baseline.
+    private static async Task<bool> IsInterruptedSeed(SqliteConnection c, SqliteTransaction t, LocalCycleScope scope, LocalSourceBinding binding, LocalJournalCursor cursor, CancellationToken ct)
     {
         if (scope.SeedComplete || scope.CoherenceId is null || scope.Status != 0 ||
             scope.Error is not (null or InterruptedSeed)) return false;
@@ -21,16 +21,18 @@ public sealed partial class HyperionStateStore
             JOIN local_coherence_active a ON a.coherence_id=r.coherence_id AND a.root_key=r.root_key
             JOIN local_namespace_active m ON m.candidate_id=n.candidate_id
             WHERE r.coherence_id=$coherence AND r.root_key=$root AND n.root_key=$root
-              AND r.status=2 AND n.status=2
               AND r.gap_epoch=$gap AND n.owner_epoch=$epoch AND r.owner_epoch=$epoch
               AND r.legacy_revision=$revision AND n.legacy_revision=$revision
               AND n.root_created=$created AND n.mapping_id=$mapping AND n.client_id=$client
               AND r.journal_id=$journal
-              AND ((r.error='Cancelled native scan; fresh candidate required.' AND n.error='Cancelled coherent scan.')
+              AND ((r.status=0 AND n.status=0 AND r.error IS NULL AND n.error IS NULL
+                    AND r.owner_epoch<$owner AND r.cut_usn=0 AND r.applied_usn=r.start_usn
+                    AND r.start_usn<=$cursor AND r.unresolved_count=0 AND r.dirty_count=0)
+                OR (r.status=2 AND n.status=2 AND ((r.error='Cancelled native scan; fresh candidate required.' AND n.error='Cancelled coherent scan.')
                 OR (r.error=$error AND n.error=$error
                     AND EXISTS(SELECT 1 FROM local_namespace_entries e JOIN local_namespace_entries b
                                ON b.candidate_id=e.candidate_id AND b.node_id=e.node_id AND b.entry_id>e.entry_id
-                               WHERE e.candidate_id=n.candidate_id AND e.kind=0 AND e.excluded=0 AND b.excluded=0)))
+                               WHERE e.candidate_id=n.candidate_id AND e.kind=0 AND e.excluded=0 AND b.excluded=0)))))
             """);
         q.Parameters.AddWithValue("$coherence",scope.CoherenceId);
         q.Parameters.AddWithValue("$root",scope.Root);
@@ -41,7 +43,9 @@ public sealed partial class HyperionStateStore
         q.Parameters.AddWithValue("$created", binding.RootIncarnation);
         q.Parameters.AddWithValue("$mapping", binding.MappingId);
         q.Parameters.AddWithValue("$client", binding.ClientId);
-        q.Parameters.AddWithValue("$journal", journal);
+        q.Parameters.AddWithValue("$journal", cursor.JournalIdHex);
+        q.Parameters.AddWithValue("$owner", cursor.OwnerEpoch);
+        q.Parameters.AddWithValue("$cursor", cursor.NextReadUsn);
         if (await q.ExecuteScalarAsync(ct) is null || await HasClientOriginals(c,t,scope.ScopeId,true,ct)) return false;
         await using var check = SyncCommand(c,t,"""
             SELECT 1 FROM local_cycle_work w JOIN local_cycle_files f ON f.scope_id=w.scope_id AND f.node_id=w.node_id

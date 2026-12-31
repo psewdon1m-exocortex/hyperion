@@ -61,7 +61,7 @@ public sealed partial class HyperionStateStore
                     scope=await RequireCycle(c,t,root,owner,id,false,ct);await CommitCycle(c,t,before,ct);return scope;
                 }
             }
-            if(parentReconciliation && await IsInterruptedSeed(c,t,scope,state.Binding,state.Cursor.JournalIdHex,ct))
+            if(parentReconciliation && await IsInterruptedSeed(c,t,scope,state.Binding,state.Cursor,ct))
             {
                 await using var retry=SyncCommand(c,t,"UPDATE local_cycle_scopes SET error=$retry WHERE scope_id=$scope AND status=0 AND seed_complete=0");
                 CycleId(retry,id);retry.Parameters.AddWithValue("$retry",InterruptedSeed);
