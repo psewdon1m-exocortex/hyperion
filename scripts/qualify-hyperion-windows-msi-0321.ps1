@@ -18,8 +18,8 @@ $baseline = @{
 }
 $candidate = @{
     Name = 'hyperion-windows-0.3.21-win-x64.msi'
-    MSI = 'c356b773205aae10ba6bae4315abaa153d6b196ede1bb78af662b3cd44d27ed0'
-    Exe = '3a9a0114ed2d2afce29290cf1ded01839a459da67150f09fb15fb5c0a28477a1'
+    MSI = '248476f720754d7da4a8b5ccaad3c7b1b0731c5a13cfa545452ee82cfcb84da5'
+    Exe = '56597ad3506129d5d73ccdc2f3af73eecb9a1e5f4e7ef4133275ef47fd751a17'
     Version = '0.3.21'
 }
 
@@ -34,7 +34,7 @@ if ($Scenario -eq 'Legacy') { $packages += $legacy }
 
 $portable = [ordered]@{
     'hyperion-windows-0.3.20-win-x64.zip' = 'abb332c24c10d8c488f194baf806cadc9b6c262160bde7982cc457f2c5680d3b'
-    'hyperion-windows-0.3.21-win-x64.zip' = 'c1be4de61fb21ba3ee9668a6aea71132134f2b02ae6f5eb3975320e9d56d1ba4'
+    'hyperion-windows-0.3.21-win-x64.zip' = '861488ae1f6712017d16c7a83eb8f363033b41dfd71b77268a239f48761be1b0'
 }
 
 function Assert-Hash([string]$File, [string]$Sha256) {

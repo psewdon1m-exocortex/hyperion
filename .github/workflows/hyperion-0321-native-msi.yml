@@ -47,7 +47,7 @@ jobs:
             throw 'Qualification draft identity mismatch'
           }
           $asset = @($draft[0].assets | Where-Object name -eq $candidate)
-          if ($asset.Count -ne 1 -or $asset[0].digest -ne 'sha256:c356b773205aae10ba6bae4315abaa153d6b196ede1bb78af662b3cd44d27ed0') {
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne 'sha256:248476f720754d7da4a8b5ccaad3c7b1b0731c5a13cfa545452ee82cfcb84da5') {
             throw 'Qualification MSI is absent or has a different SHA-256'
           }
           if ($PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Binary download requires native byte redirection' }
@@ -59,7 +59,7 @@ jobs:
           if ($env:QUALIFICATION_SCENARIO -eq 'Portable') {
             $variant = 'hyperion-windows-0.3.21-win-x64.zip'
             $zipAsset = @($draft[0].assets | Where-Object name -eq $variant)
-            if ($zipAsset.Count -ne 1 -or $zipAsset[0].digest -ne 'sha256:c1be4de61fb21ba3ee9668a6aea71132134f2b02ae6f5eb3975320e9d56d1ba4') {
+            if ($zipAsset.Count -ne 1 -or $zipAsset[0].digest -ne 'sha256:861488ae1f6712017d16c7a83eb8f363033b41dfd71b77268a239f48761be1b0') {
               throw 'Portable variant is absent or has a different SHA-256'
             }
             $output = Join-Path $folder $variant

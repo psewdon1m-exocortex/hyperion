@@ -9,7 +9,7 @@ $legacy=Join-Path $local 'Neptune';$canon=Join-Path $local 'Hyperion'
 if((Test-Path -LiteralPath $legacy) -or (Test-Path -LiteralPath $canon)){throw 'Fixture profile root is already populated'}
 $oldMsi=Join-Path $Case 'neptune-windows-0.2.5-win-x64.msi';$newMsi=Join-Path $Case 'hyperion-windows-0.3.21-win-x64.msi'
 $oldSha='0a476ff66bccc2d0dcdc422d4893be1931eaeb4cf35ef899a71f5bd3977a69b2'
-$newSha='3a9a0114ed2d2afce29290cf1ded01839a459da67150f09fb15fb5c0a28477a1'
+$newSha='56597ad3506129d5d73ccdc2f3af73eecb9a1e5f4e7ef4133275ef47fd751a17'
 function Hash([string]$file){(Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()}
 function Run([string]$exe,[string]$options){
  $s=New-Object Diagnostics.ProcessStartInfo($exe)
@@ -19,7 +19,7 @@ function Run([string]$exe,[string]$options){
 function Msi([string]$label,[string]$arg){Run 'C:\Windows\System32\msiexec.exe' ($arg+' /qn /norestart /l*v "'+(Join-Path $out "$label.log")+'"')}
 function Check([int]$code,[string]$step){if($code -ne 0){throw "$step exited $code"}}
 function Profile([string]$exe,[string]$name,[string]$command,[string]$result){Run $exe ('--profile '+$name+' --profile-command '+$command+' --output "'+$result+'"')}
-if((Hash $oldMsi) -cne '6496789374f09080840e79eba75ff4cbc33c4608184b9f919eddd02793a1b5c9' -or (Hash $newMsi) -cne 'c356b773205aae10ba6bae4315abaa153d6b196ede1bb78af662b3cd44d27ed0'){throw 'Exact MSI inputs changed'}
+if((Hash $oldMsi) -cne '6496789374f09080840e79eba75ff4cbc33c4608184b9f919eddd02793a1b5c9' -or (Hash $newMsi) -cne '248476f720754d7da4a8b5ccaad3c7b1b0731c5a13cfa545452ee82cfcb84da5'){throw 'Exact MSI inputs changed'}
 Add-Type -AssemblyName System.Security
 Add-Type -TypeDefinition @"
 using System;
