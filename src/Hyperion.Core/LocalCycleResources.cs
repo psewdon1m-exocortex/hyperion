@@ -7,7 +7,24 @@ internal sealed class LocalCycleResources : IDisposable
 {
     internal readonly SharedCycleGate Reader=new(1,SyncResourceScheduler.SourceReader),Large;
     internal readonly SemaphoreSlim Data;
+    private const int MaximumSpools = 64;
     internal bool DeferCaptureOnSpoolPressure;
+
+    // Run only at the start of a pass. Previously retained originals count even
+    // if their receipts are terminal. Leave room for one aggregate per sender.
+    // One worker must still be able to resolve a retained original at capacity.
+    internal int PipelineWorkerCount(int senders)
+    {
+        lock (_gate) return PipelineWorkerCount(senders, _occupied.Count);
+    }
+
+    internal static int PipelineWorkerCount(int senders, int retained)
+    {
+        if (senders is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(senders));
+        if (retained is < 0 or > MaximumSpools) throw new ArgumentOutOfRangeException(nameof(retained));
+        int requested = senders == 2 ? SmallFileBatchScheduler.PipelinedWorkers : SmallFileBatchScheduler.BulkWorkers;
+        return Math.Clamp(MaximumSpools - retained - senders, 1, requested);
+    }
     internal readonly string Root;internal readonly WindowsCycleBudget Budget;
     private readonly Dictionary<string,long> _occupied=new(StringComparer.Ordinal);
     private readonly HashSet<string> _active=new(StringComparer.Ordinal);private readonly object _gate=new();
@@ -30,7 +47,7 @@ internal sealed class LocalCycleResources : IDisposable
         foreach(var f in new DirectoryInfo(Root).EnumerateFiles())
         {
             if(f.Name==".cycle-spool-owner.lock")continue;
-            if(_occupied.Count>=64||f.Name.Length!=42||!f.Name.EndsWith(".spool",StringComparison.Ordinal)||!LocalCycleWire.Uuid(f.Name[..36])||(f.Attributes&FileAttributes.ReparsePoint)!=0)
+            if(_occupied.Count>=MaximumSpools||f.Name.Length!=42||!f.Name.EndsWith(".spool",StringComparison.Ordinal)||!LocalCycleWire.Uuid(f.Name[..36])||(f.Attributes&FileAttributes.ReparsePoint)!=0)
                 throw new BootstrapCaptureDeferredException("Cycle spool has unknown files or exceeds its fixed inventory.");
             _occupied.Add(f.Name[..36],f.Length);_bytes=checked(_bytes+f.Length);
         }
@@ -49,7 +66,7 @@ internal sealed class LocalCycleResources : IDisposable
         lock(_gate)
         {
             var free=Free;
-            if(_occupied.ContainsKey(operation)||_occupied.Count>=64||bytes>Budget.SpoolBytes-_bytes||free<Budget.MinimumFreeDiskBytes||bytes>free-Budget.MinimumFreeDiskBytes)return false;
+            if(_occupied.ContainsKey(operation)||_occupied.Count>=MaximumSpools||bytes>Budget.SpoolBytes-_bytes||free<Budget.MinimumFreeDiskBytes||bytes>free-Budget.MinimumFreeDiskBytes)return false;
             if(!WindowsCycleSharedBudget.Reserve(PathFor(operation),bytes))return false;
             _occupied.Add(operation,bytes);_active.Add(operation);_bytes+=bytes;_maximum=Math.Max(_maximum,_bytes);return true;
         }
@@ -73,7 +90,7 @@ internal sealed class LocalCycleResources : IDisposable
                 if(bytes<0||bytes>Budget.SpoolBytes)throw new BootstrapCaptureDeferredException("File exceeds explicit 1GiB capture quota.");
                 if(_occupied.TryGetValue(operation,out var old)){if(old!=bytes)throw new InvalidDataException("Original spool size changed.");if(!WindowsCycleSharedBudget.Reserve(PathFor(operation),bytes))throw new CycleSpoolAdmissionException("Shared retained spool reservation is unavailable.");_active.Add(operation);return;}
                 var free=Free;if(free<Budget.MinimumFreeDiskBytes)throw new CycleSpoolAdmissionException("Spool free floor unavailable.");
-                if(bytes<=Budget.SpoolBytes-_bytes&&_occupied.Count<64&&bytes<=free-Budget.MinimumFreeDiskBytes)
+                if(bytes<=Budget.SpoolBytes-_bytes&&_occupied.Count<MaximumSpools&&bytes<=free-Budget.MinimumFreeDiskBytes)
                 {if(!WindowsCycleSharedBudget.Reserve(PathFor(operation),bytes))throw new CycleSpoolAdmissionException("Shared retained spool quota prevents new capture.");_occupied.Add(operation,bytes);_active.Add(operation);_bytes+=bytes;_maximum=Math.Max(_maximum,_bytes);return;}
                 // A pipeline may already hold sealed originals awaiting a
                 // transport slot. Never occupy every capture slot waiting for

@@ -5,6 +5,44 @@ namespace Hyperion.Core.Tests;
 
 public sealed partial class JournalGapReplacementTests
 {
+    [Theory]
+    [InlineData(2, 0, 48)]
+    [InlineData(2, 20, 42)]
+    [InlineData(1, 20, 32)]
+    [InlineData(1, 47, 16)]
+    [InlineData(2, 61, 1)]
+    [InlineData(2, 64, 1)]
+    public void PipelineAccountsForRetainedSpools(int parallel, int retained, int expected)
+        => Assert.Equal(expected, LocalCycleResources.PipelineWorkerCount(parallel, retained));
+
+    [Fact]
+    public async Task TwoJobPipelinePreservesTwentyRetainedOriginalsWithoutStoppingCapture()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = await WindowsFreshCycleTests.Fixture.Create();
+        BatchFiles(f, 96);
+        await Medium(async () =>
+        {
+            var spool = Directory.CreateDirectory(Path.Combine(f.Directory, "spool"));
+            var retained = Enumerable.Range(0, 20).ToDictionary(
+                _ => Path.Combine(spool.FullName, Guid.NewGuid().ToString("D") + ".spool"),
+                n => new byte[] { (byte)n });
+            foreach (var pair in retained) File.WriteAllBytes(pair.Key, pair.Value);
+            var remote = new BatchRemote(f.Remote) { ExecutionJobs = true, ParallelJobs = 2 };
+            remote.BeforeSend = (_, ct) => Task.Delay(300, ct);
+            await using var engine = await OpenBatchEngine(f, remote);
+            Assert.True(await engine.EnableSmallFileBatchQualificationAsync(Ct));
+            var result = await engine.InitialSyncAsync(Ct);
+            Assert.Null(result.Error);
+            Assert.Equal(96, result.PublishedFiles);
+            Assert.True(remote.BatchSends >= 6);
+            Assert.Equal(0, remote.IndividualPrepares);
+            Assert.Equal(20, spool.GetFiles("*.spool").Length);
+            foreach (var pair in retained) Assert.Equal(pair.Value, File.ReadAllBytes(pair.Key));
+            return true;
+        });
+    }
+
     [Fact]
     public async Task QualifiedTwoJobPipelineOverlapsWhileOldCapabilityRemainsSerial()
     {

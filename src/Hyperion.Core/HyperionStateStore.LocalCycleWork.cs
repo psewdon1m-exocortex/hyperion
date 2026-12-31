@@ -46,8 +46,11 @@ public sealed partial class HyperionStateStore
         var rows=new List<(string Node,long Usn,long Generation)>();
         await using(var q=SyncCommand(c,t,"SELECT node_id,last_usn,generation FROM local_coherence_dirty WHERE coherence_id=$coherence AND (last_usn>$after OR last_usn=$after AND node_id>$node) AND last_usn<$cut ORDER BY last_usn,node_id LIMIT 250")){q.Parameters.AddWithValue("$coherence",scope.CoherenceId);q.Parameters.AddWithValue("$after",after);q.Parameters.AddWithValue("$node",node);q.Parameters.AddWithValue("$cut",coherence.State.AppliedUsn);await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))rows.Add((r.GetString(0),r.GetInt64(1),r.GetInt64(2)));}
         var incarnations=await HasIncarnations(c,t,ct);
+        // Use both indexed native identities even when a retained logical key was remapped.
+        // Matching the native key via a correlated COALESCE scans every file for each dirty row.
+        var identity=incarnations ? "node_id IN ("+ParentNativeIdentitySql("f.node_id")+")" : "node_id=$node";
         foreach(var row in rows)
-        {await using var q=SyncCommand(c,t,"UPDATE local_cycle_files SET phase=CASE WHEN phase=1 THEN 1 ELSE 0 END WHERE scope_id=$scope AND "+(incarnations?"COALESCE((SELECT i.native_id FROM local_parent_reconcile_incarnations i WHERE i.scope_id=local_cycle_files.scope_id AND i.node_id=local_cycle_files.node_id),node_id)":"node_id")+"=$node AND ack_journal<$generation");CycleId(q,id);q.Parameters.AddWithValue("$node",row.Node);q.Parameters.AddWithValue("$generation",row.Generation);await q.ExecuteNonQueryAsync(ct);}
+        {await using var q=SyncCommand(c,t,"UPDATE local_cycle_files SET phase=CASE WHEN phase=1 THEN 1 ELSE 0 END WHERE scope_id=$scope AND "+identity+" AND ack_journal<$generation");CycleId(q,id);q.Parameters.AddWithValue("$node",row.Node);q.Parameters.AddWithValue("$generation",row.Generation);await q.ExecuteNonQueryAsync(ct);}
         if(rows.Count>0){await using var q=SyncCommand(c,t,"UPDATE local_cycle_scopes SET local_after_usn=$after,local_after_node=$node WHERE scope_id=$scope");CycleId(q,id);q.Parameters.AddWithValue("$after",rows[^1].Usn);q.Parameters.AddWithValue("$node",rows[^1].Node);await q.ExecuteNonQueryAsync(ct);}await CommitCycle(c,t,before,ct);return rows.Count;
     }
     private static string CycleClaimCandidateSql(bool directoriesOnly,bool hasEvents)
