@@ -196,7 +196,9 @@ public sealed partial class WindowsFreshSyncEngine
         catch (LocalSourceGapException error) when (error.Code == "BatchCapacity") { return fallback; }
         var batch = row.Plan.BatchId;
         if (!capability.Admits(row.Plan)) { await CleanupSmallBatchArtifact(ScopeId, batch, ct); return fallback; }
-        var hash = await LocalSmallBatchSpool.TryBuildAsync(_resources, row,
+        string? hash;
+        using (_coordinator.Diagnostics.Measure(SyncPhase.BatchPreparation))
+            hash = await LocalSmallBatchSpool.TryBuildAsync(_resources, row,
             (op, token) => _session.ReadCycleWorkAsync(ScopeId, op, token),
             (identity, token) => _session.BindSmallBatchSpoolAsync(ScopeId, batch, identity, token), ct);
         if (hash is null) { await CleanupSmallBatchArtifact(ScopeId, batch, ct); return fallback; }
@@ -215,7 +217,10 @@ public sealed partial class WindowsFreshSyncEngine
             await using (var bytes = await LocalSmallBatchSpool.OpenAsync(_resources, row, ct))
             {
                 using var slot = await TransferSlot(bytes.Length, ct);
-                var result = await remote.ExecuteSmallJobAsync(row.Plan, bytes, ct);
+                SmallFileBatchOutcome result;
+                using (_coordinator.Diagnostics.Measure(SyncPhase.BatchResponse))
+                    result = await remote.ExecuteSmallJobAsync(row.Plan, bytes, ct);
+                _coordinator.Diagnostics.Items(SyncPhase.BatchResponse, originals.Count);
                 await SaveBatchOutcomes(row, result, ct);
                 if(BatchIsTerminal(result))admission?.Complete();
             }

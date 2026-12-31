@@ -4,7 +4,10 @@ public sealed partial class WindowsFreshSyncEngine
 {
     private RootMutationAdmission? _rootMutationAdmission;
     private async Task<RootMutationAdmission.Lease?> AcquireRootMutation(string? parent,CancellationToken ct)
-        => _rootMutationAdmission is { } gate ? await gate.AcquireAsync(parent,ct) : null;
+    {
+        using var timer = _coordinator.Diagnostics.Measure(SyncPhase.RootAdmission);
+        return _rootMutationAdmission is { } gate ? await gate.AcquireAsync(parent,ct) : null;
+    }
     private readonly AsyncLocal<string?> _scheduledOperation=new();
     private readonly AsyncLocal<SyncWorkLane> _workLane=new();
     private SyncOperationSchedule _schedule=new(0,0,null,null);

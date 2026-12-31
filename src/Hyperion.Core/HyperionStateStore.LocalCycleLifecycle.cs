@@ -39,8 +39,19 @@ public sealed partial class HyperionStateStore
         await using(var q=SyncCommand(c,t,"UPDATE local_cycle_work SET dispatch_id=$dispatch WHERE operation_id=$operation")){q.Parameters.AddWithValue("$dispatch",dispatch);q.Parameters.AddWithValue("$operation",operation);await q.ExecuteNonQueryAsync(ct);}
         return await ReadCycleWork(c,t,operation,ct);
     }
+    internal async Task<bool> HasCycleBacklog(string root, string owner, string id, CancellationToken ct)
+    {
+        await using var c = await OpenCycleConnection(ct);
+        using var t = c.BeginTransaction(deferred:true);
+        _ = await RequireCycle(c,t,root,owner,id,false,ct);
+        await using var q = SyncCommand(c,t,"SELECT 1 FROM local_cycle_files INDEXED BY local_cycle_files_page WHERE scope_id=$scope AND phase=0 LIMIT 1 OFFSET 255");
+        CycleId(q,id);
+        return await q.ExecuteScalarAsync(ct) is not null;
+    }
+
     private string? _mixedDispatch;
     private int _mixedClaims;
+    private CycleCandidateWindow _cycleWindow = new();
 
     internal async Task<IReadOnlyList<LocalCycleWork>> DispatchOwnedCycleWorkset(string root,string owner,string id,string dispatch,int maximum,LocalJournalAdmission local,CancellationToken ct)
     {
@@ -55,6 +66,7 @@ public sealed partial class HyperionStateStore
         {
             _mixedDispatch = dispatch;
             _mixedClaims = 0;
+            _cycleWindow = new();
         }
         var result=new List<LocalCycleWork>(maximum);var existingDrained=false;
         while(result.Count<maximum)
@@ -63,10 +75,13 @@ public sealed partial class HyperionStateStore
             if(work is null)
             {
                 existingDrained = true;
-                var preferFiles = _mixedClaims / SmallFileBatchScheduler.BulkItems % 2 == 1;
-                work = await ClaimCycleWork(c, t, scope, root, owner, ct, preferFiles);
+                // Admit two consecutive jobs per lane in an established tree.
+                // Otherwise an exclusive directory request can split every pair.
+                var burst = scope.SeedComplete ? SmallFileBatchScheduler.BulkWorkers : SmallFileBatchScheduler.BulkItems;
+                var preferFiles = _mixedClaims / burst % 2 == 1;
+                work = await ClaimCycleWork(c, t, scope, root, owner, ct, preferFiles, _cycleWindow);
                 if(work is null)break;
-                _mixedClaims++;
+                _mixedClaims = (_mixedClaims + 1) % (2 * burst);
                 await using var mark=SyncCommand(c,t,"UPDATE local_cycle_work SET dispatch_id=$dispatch WHERE operation_id=$operation AND active=1");
                 mark.Parameters.AddWithValue("$dispatch",dispatch);mark.Parameters.AddWithValue("$operation",work.OperationId);
                 if(await mark.ExecuteNonQueryAsync(ct)!=1)throw new InvalidOperationException("New work lost dispatch ownership.");
@@ -131,6 +146,8 @@ public sealed partial class HyperionStateStore
 }
 public sealed partial class LocalSourceJournalSession
 {
+    internal Task<bool> HasCycleBacklogAsync(string id,CancellationToken ct)
+        => SerialAsync(()=>_store.HasCycleBacklog(_root,_owner,id,ct),ct);
     internal Task<IReadOnlyList<LocalCycleWork>> DispatchCycleWorksetAsync(string id,string dispatch,int maximum,CancellationToken ct)
         =>SerialAsync(()=>_store.DispatchOwnedCycleWorkset(_root,_owner,id,dispatch,maximum,_admission,ct),ct);
     internal Task<LocalCycleWork?> DispatchCycleWorkAsync(string id,string dispatch,CancellationToken ct)=>SerialAsync(()=>_store.DispatchOwnedCycleWork(_root,_owner,id,dispatch,_admission,ct),ct);

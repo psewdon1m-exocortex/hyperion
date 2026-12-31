@@ -44,6 +44,7 @@ public sealed class CycleClaimCandidateTests
             case "remote-parent-conflict":await Execute("INSERT INTO local_cycle_refresh_conflicts VALUES('remote','z-parent',1)");break;
             case "other-scope":await Execute("UPDATE local_cycle_files SET scope_id='other' WHERE node_id='z-target'");break;
         }
+        await Execute("ALTER TABLE local_cycle_files ADD COLUMN size INTEGER DEFAULT 1");
         var sql=(string)typeof(HyperionStateStore).GetMethod("CycleClaimCandidateSql",BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null,[mode=="directory-only",true])!;
         long steps=0;Progress progress=_=>{steps++;return 0;};
         sqlite3_progress_handler(c.Handle!.DangerousGetHandle(),1,progress,IntPtr.Zero);
@@ -60,5 +61,20 @@ public sealed class CycleClaimCandidateTests
         }
         finally{sqlite3_progress_handler(c.Handle!.DangerousGetHandle(),0,null,IntPtr.Zero);GC.KeepAlive(progress);}
         Assert.InRange(steps,1,2000);
+
+        // The second predicate is the mandatory recheck for an ID retained
+        // while an earlier batch was in flight.
+        var query=typeof(HyperionStateStore).GetMethod("CycleCandidateQuery",BindingFlags.NonPublic|BindingFlags.Static)!;
+        foreach(var window in new[]{true,false})
+        {
+            await using var q=c.CreateCommand();
+            q.CommandText=(string)query.Invoke(null,[window ? "" : " AND f.node_id=$hint",true,window])!;
+            q.Parameters.AddWithValue("$scope","scope");q.Parameters.AddWithValue("$root","root");
+            q.Parameters.AddWithValue("$eventRoot","event-root");q.Parameters.AddWithValue("$now",1000);
+            q.Parameters.AddWithValue("$excludes",mode=="excluded"?"[\"folder\"]":"[]");
+            if(window)q.Parameters.AddWithValue("$limit",CycleCandidateWindow.Limit);
+            else q.Parameters.AddWithValue("$hint","z-target");
+            Assert.Equal(mode is "ready" or "directory-only"?"z-target":null,await q.ExecuteScalarAsync(ct));
+        }
     }
 }

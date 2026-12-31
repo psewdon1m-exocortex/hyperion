@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Hyperion.Core;
 
-public enum SyncPhase { Idle, JournalIngest, Replay, Frontier, NativeScan, HardlinkVerification, Import, Retirement, RemoteFeed, Capture, Transfer, Recovery }
+public enum SyncPhase { Idle, JournalIngest, Replay, Frontier, NativeScan, HardlinkVerification, Import, Retirement, RemoteFeed, Capture, Transfer, Recovery, QueueSelection, BatchPreparation, RootAdmission, BatchResponse, DirectoryResponse, EmptyResponse }
 public sealed record SyncPhaseMeasurement(SyncPhase Phase, long Calls, long ElapsedMilliseconds, long MaximumMilliseconds, long SqlCommands, long Items)
 {public long Active { get; init; }public long RunningMilliseconds { get; init; }
  public long LocalSqlStatements { get; init; }public long LocalSqlMilliseconds { get; init; }}

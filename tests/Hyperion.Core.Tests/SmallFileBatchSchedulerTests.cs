@@ -10,6 +10,26 @@ public sealed class SmallFileBatchSchedulerTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static LocalCycleWork Work() => new(Guid.NewGuid().ToString("D"), "scope", new("node", "parent", "file", "file", 1, false, 1,
         new(2, 3), null, null), LocalCycleWorkPhase.Sealed, "owned.spool", 1, new string('a', 64), "native proof", "full original", new string('b', 64), null, 0, null, null);
+    [Fact]
+    public async Task SmallBatchSchedulerJoinsEmptyFilesBeforeAdmissionAndRetainsPerItemResults()
+    {
+        var inputs = Enumerable.Range(0,16).Select(_ => Work() with { Size=0, InputJson=null }).ToArray();
+        var calls = 0;
+        Task<IReadOnlyDictionary<string,bool>> Send(IReadOnlyList<LocalCycleWork> group,CancellationToken ct)
+        {
+            Interlocked.Increment(ref calls);
+            Assert.Equal(inputs.Length,group.Count);
+            return Task.FromResult<IReadOnlyDictionary<string,bool>>(
+                group.ToDictionary(x=>x.OperationId,x=>x.OperationId!=inputs[2].OperationId));
+        }
+        await using var scheduler=SmallFileBatchScheduler.EmptyFiles(Send,Ct,true);
+        await Assert.ThrowsAsync<ArgumentException>(()=>scheduler.SubmitAsync(Work()));
+        var answers=await Task.WhenAll(inputs.Select(scheduler.SubmitAsync));
+        Assert.Equal(1,calls);
+        Assert.False(answers[2]);
+        Assert.Equal(15,answers.Count(x=>x));
+    }
+
     private static readonly Type SchedulerType = typeof(HyperionStateStore).Assembly.GetType("Hyperion.Core.SmallFileBatchScheduler")!;
     private static IAsyncDisposable Create(bool bulk, Func<IReadOnlyList<LocalCycleWork>, CancellationToken, Task<IReadOnlyDictionary<string, bool>>> send, CancellationToken stop)
         => (IAsyncDisposable)Activator.CreateInstance(SchedulerType, BindingFlags.Instance | BindingFlags.NonPublic, null, [bulk, send, stop], null)!;

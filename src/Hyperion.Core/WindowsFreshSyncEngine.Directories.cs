@@ -20,6 +20,8 @@ public sealed partial class WindowsFreshSyncEngine
         IReadOnlyList<CycleFolderOutcome?> outcomes;
         try
         {
+            using var response = _coordinator.Diagnostics.Measure(SyncPhase.DirectoryResponse);
+            _coordinator.Diagnostics.Items(SyncPhase.DirectoryResponse, originals.Length);
             outcomes = await Admission(() => remote.EnsureDirectoriesAsync(originals, ct), ct);
         }
         catch (GuardedCycleRemoteException e) when (e.StructuredWireCode &&
@@ -31,11 +33,23 @@ public sealed partial class WindowsFreshSyncEngine
 
         // Persist known outcomes first. A lost response retains all unresolved original IDs.
         var committed = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var receipts = new Dictionary<string,string>(StringComparer.Ordinal);
+        var created = 0;
         for (var n = 0; n < originals.Length; n++)
         {
             if (outcomes[n] is not { } outcome) continue;
-            await SaveDirectoryOutcome(originals[n], outcome, ct);
+            var description = outcome.Description;
+            if (description.Type != "folder" || description.ParentId != originals[n].ParentId || description.Name != originals[n].Name)
+                throw new InvalidDataException("Folder outcome rebinds original topology/type.");
+            receipts.Add(originals[n].OperationId, outcome.RawJson);
+            using var folder = SyncProtocolReader.Parse(Encoding.UTF8.GetBytes(outcome.RawJson));
+            if (folder.RootElement.GetProperty("result").GetProperty("status").GetString() == "CREATED") created++;
             committed.Add(originals[n].OperationId, true);
+        }
+        if (receipts.Count > 0)
+        {
+            await _session.FinishDirectoryGroupAsync(ScopeId,receipts,ct);
+            Interlocked.Add(ref _publishedDirectories, created);
         }
         for (var n = 0; n < originals.Length; n++)
         {
