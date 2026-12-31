@@ -16,8 +16,8 @@ public sealed partial class HyperionStateStore
     internal async Task SaveOwnedStream(string root,string owner,string scope,SyncStreamInput input,SyncStreamStatus? status,StoredStreamSeal? seal,CancellationToken ct)
     {
         var parallel=input.Input.GetProperty("schema").GetString()=="saturn.stream-upload.v2";
-        await ClientAdmission(root,owner,scope,64+(parallel?status?.Chunks.Count??0:0),ct);
-        if(parallel)await EnsureStreamParts(ct);
+        var admission = await ClientAdmission(root,owner,scope,64+(parallel?status?.Chunks.Count??0:0),ct);
+        if(parallel)await EnsureStreamParts(admission, ct);
         await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:false);_=await RequireCycle(c,t,root,owner,scope,true,ct);var work=await ReadCycleWork(c,t,input.OperationId,ct);
         if(work.ScopeId!=scope||work.Entry.Directory)throw new InvalidDataException("Stream scope changed.");var raw=JsonSerializer.Serialize(input,LocalCycleWire.Json);
         StoredStreamSeal? previousSeal=null;string? effectiveStatus=status?.RawJson;
