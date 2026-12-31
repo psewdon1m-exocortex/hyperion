@@ -29,6 +29,72 @@ public sealed partial class JournalGapReplacementTests
         return JsonSerializer.Serialize(result);
     }
     [Fact]
+    public async Task GuardedReplacementKeepsOpaqueLinksOutsideTheFrontierAndUploadLedger()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = await WindowsFreshCycleTests.Fixture.Create();
+        var outside = Directory.CreateDirectory(Path.Combine(f.Directory, "outside"));
+        var sentinel = Path.Combine(outside.FullName, "sentinel");
+        File.WriteAllText(sentinel, "outside");
+        File.WriteAllText(Path.Combine(f.Source, "original"), "baseline");
+        var original = await Medium(async () =>
+        {
+            await using var engine = await Open(f);
+            Assert.Null((await engine.InitialSyncAsync(Ct)).Error);
+            await Session(engine).MarkGapAsync("JournalGap", Ct);
+            return engine.ScopeId;
+        });
+        Directory.CreateSymbolicLink(Path.Combine(f.Source, "linked"), outside.FullName);
+        File.CreateSymbolicLink(Path.Combine(f.Source, "alias"), sentinel);
+        File.WriteAllText(Path.Combine(f.Source, "payload"), "send this file");
+        await Medium(async () =>
+        {
+            var before = await Snapshot(f, original);
+            var request = new JournalGapReplacementRequest(Guid.NewGuid().ToString("N"), original);
+            await using var replacement = await Replace(f, request);
+            await replacement.QualifyJournalReplacementAsync(Ct);
+            Assert.Equal(LocalJournalReplacementStatus.Installed, replacement.JournalReplacement!.Status);
+            Assert.Equal(2L, await f.Scalar("SELECT exclusions FROM local_namespace_candidates ORDER BY rowid DESC LIMIT 1"));
+            Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM local_cycle_files WHERE path IN ('linked','alias','linked/sentinel')"));
+            Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM local_namespace_parents p JOIN local_namespace_entries e ON e.candidate_id=p.candidate_id AND e.node_id=p.node_id WHERE e.excluded=1"));
+            Assert.True(await Session(replacement).RequestFullParentProofAsync(replacement.ScopeId, Ct));
+            var result = await replacement.FreshSyncAsync(Ct);
+            Assert.Null(result.Error);
+            Assert.Equal(1L, await f.Scalar("SELECT count(*) FROM local_cycle_files WHERE path='payload' AND baseline IS NOT NULL"));
+            Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM local_cycle_work WHERE entry_json LIKE '%sentinel%' OR entry_json LIKE '%linked%' OR entry_json LIKE '%alias%'"));
+            Assert.Equal("outside", File.ReadAllText(sentinel));
+            Assert.Equal(before, await Snapshot(f, original));
+            return true;
+        });
+    }
+    [Fact]
+    public async Task GuardedReconciliationRefusesAnUnprovenNewLink()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = await WindowsFreshCycleTests.Fixture.Create();
+        var outside = Directory.CreateDirectory(Path.Combine(f.Directory, "outside"));
+        File.WriteAllText(Path.Combine(outside.FullName, "sentinel"), "outside");
+        var initial = await Medium(async () =>
+        {
+            await using var engine = await Open(f);
+            Assert.Null((await engine.InitialSyncAsync(Ct)).Error);
+            return engine.ScopeId;
+        });
+        Directory.CreateSymbolicLink(Path.Combine(f.Source, "linked"), outside.FullName);
+        await Medium(async () =>
+        {
+            await using var engine = await WindowsFreshSyncEngine.ResumeOrOpenAsync(Options, f.Store, f.Source,
+                Path.Combine(f.Directory, "spool"), Config(f), f.Remote, new(MinimumFreeDiskBytes: 10L << 30),
+                cancellationToken: Ct);
+            Assert.Equal(initial, engine.ScopeId);
+            Assert.True(await Session(engine).RequestFullParentProofAsync(engine.ScopeId, Ct));
+            var result = await engine.FreshSyncAsync(Ct);
+            Assert.Contains("reparse", result.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM local_cycle_work WHERE entry_json LIKE '%sentinel%' OR entry_json LIKE '%linked%'"));
+            return true;
+        });
+    }
+    [Fact]
     public async Task NativeExplicitGapReplacementKeepsOldEvidenceAndSameRequestScopeOnReopen()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }await using var f=await WindowsFreshCycleTests.Fixture.Create();File.WriteAllText(Path.Combine(f.Source,"original"),"historical baseline");Directory.CreateDirectory(Path.Combine(f.Source,"empty"));await Medium(async()=>

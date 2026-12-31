@@ -43,15 +43,46 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                     using var scan=Diagnostics.Measure(SyncPhase.NativeScan);
                     var native=new LocalNamespaceDirectory(plan.PlanId,parent.NodeId,parent.Path,parent.Created,parent.Claim);
                     await using var reader=await _source.OpenDirectoryAsync(native,ct);
+                    var opaque = new Dictionary<string, LocalDirectoryAlias>(StringComparer.Ordinal);
                     while(true)
                     {
-                        var page=await reader.ReadPageAsync(ct);for(var i=0;i<page.Entries.Count;i+=128)await session.StageParentReconciliationEntriesAsync(scope,parent,page.Entries.Skip(i).Take(128).ToArray(),ct);if(page.End)break;
+                        var page = await reader.ReadPageAsync(ct);
+                        var ordinary = page.Entries;
+                        if (ordinary.Any(e => e.Excluded))
+                        {
+                            foreach (var entry in ordinary.Where(e => e.Excluded))
+                            {
+                                var wire = await session.ReadOpaqueParentAliasAsync(scope, parent, entry, ct);
+                                opaque.Add(entry.Name, new(entry.Name, wire, entry.CreationTime, entry.Attributes));
+                            }
+                            ordinary = ordinary.Where(e => !e.Excluded).ToArray();
+                        }
+                        for (var i = 0; i < ordinary.Count; i += 128)
+                            await session.StageParentReconciliationEntriesAsync(scope, parent, ordinary.Skip(i).Take(128).ToArray(), ct);
+                        if (page.End) break;
                     }
                     await using var aliases=await _aliases.OpenAsync(native,reader.Proof,ct);
                     while(true)
                     {
-                        var page=await aliases.ReadPageAsync(ct);for(var i=0;i<page.Entries.Count;i+=128)await session.StageParentReconciliationAliasesAsync(scope,parent,page.Entries.Skip(i).Take(128).ToArray(),ct);if(page.End)break;
+                        var page = await aliases.ReadPageAsync(ct);
+                        var ordinary = page.Entries;
+                        if (opaque.Count != 0)
+                        {
+                            var remaining = new List<LocalDirectoryAlias>(ordinary.Count);
+                            foreach (var alias in ordinary)
+                            {
+                                if (!opaque.Remove(alias.Name, out var expected))
+                                    remaining.Add(alias);
+                                else if (alias != expected)
+                                    throw new InvalidDataException("Opaque leaf changed between native passes.");
+                            }
+                            ordinary = remaining;
+                        }
+                        for (var i = 0; i < ordinary.Count; i += 128)
+                            await session.StageParentReconciliationAliasesAsync(scope, parent, ordinary.Skip(i).Take(128).ToArray(), ct);
+                        if (page.End) break;
                     }
+                    if (opaque.Count != 0) throw new InvalidDataException("Missing opaque leaf in the alias pass.");
                     if(observer is not null)await observer(new(LocalCoherenceStage.ParentAliasesEnumerated,plan.PlanId,parent.NodeId),ct);
                     await aliases.ValidateUnchangedAsync(ct);await reader.ValidateUnchangedAsync(ct);await session.CompleteParentReconciliationDirectoryAsync(scope,parent,reader.Proof,ct);
                 }

@@ -24,7 +24,11 @@ public sealed record LocalCoherenceUnresolved(long Usn,string Code,LocalUsnRecor
 public sealed record LocalCoherenceRetirement(int Rows,long Bytes,bool Removed,long ChangedRows);
 public sealed record LocalCoherenceMetrics(long Transactions,long MaximumChangedRows,long MaximumCommitTicks);
 public sealed record LocalCoherenceAdmission(long MaximumEvidenceBytes=1024L*1024*1024,
-    long MaximumProfileBytes=1024L*1024*1024,long MinimumFreeDiskBytes=1024L*1024*1024);
+    long MaximumProfileBytes=1024L*1024*1024,long MinimumFreeDiskBytes=1024L*1024*1024)
+{
+    // Only a guarded sync cycle can qualify the ordinary tree with opaque leaves.
+    internal string? SyncScope { get; init; }
+}
 
 public enum LocalCoherenceStage { Parent128Enumerated, ParentAliasesEnumerated, BeforeCut }
 public sealed record LocalCoherenceObservation(LocalCoherenceStage Stage,string CandidateId,string ParentId128);

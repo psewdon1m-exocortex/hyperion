@@ -56,7 +56,7 @@ public sealed partial class WindowsFreshSyncEngine
                     _coordinator.SetReplacementAnchorStarted(async(candidate,coherence,t)=>await _session.RecordReplacementCandidateAsync(ScopeId,plan.ReplacementId,attempt,candidate,coherence,t));
                     try
                     {
-                        state=await _coordinator.BuildAnchorAsync(_session,new(MaximumProfileBytes:_resources.Budget.ProfileBytes,MinimumFreeDiskBytes:_resources.Budget.MinimumFreeDiskBytes),new(MaximumProfileBytes:_resources.Budget.ProfileBytes,MinimumFreeDiskBytes:_resources.Budget.MinimumFreeDiskBytes),ct);
+                        state = await BuildCycleAnchorAsync(ct);
                         if(state.Status!=LocalCoherenceStatus.Anchored)throw new LocalSourceGapException("ReplacementLocalUnknown",state.Error??"Current native candidate is not complete.");
                     }
                     catch(Exception e)
@@ -86,6 +86,19 @@ public sealed partial class WindowsFreshSyncEngine
         }
         finally{_replacementSerial.Release();}
     }
+    private Task<LocalCoherenceState> BuildCycleAnchorAsync(CancellationToken ct)
+    {
+        var budget = _resources.Budget;
+        var admission = new LocalCoherenceAdmission(MaximumProfileBytes: budget.ProfileBytes,
+            MinimumFreeDiskBytes: budget.MinimumFreeDiskBytes)
+        {
+            SyncScope = _reconcileParents ? ScopeId : null
+        };
+        return _coordinator.BuildAnchorAsync(_session,
+            new(MaximumProfileBytes: budget.ProfileBytes, MinimumFreeDiskBytes: budget.MinimumFreeDiskBytes),
+            admission, ct);
+    }
+
     private async Task RequireReplacementNativeIdentity(CancellationToken ct)
     {
         await using var current=await WindowsNativeCycleCapture.OpenAsync(_capture.RootProof.RootPath,ct);
