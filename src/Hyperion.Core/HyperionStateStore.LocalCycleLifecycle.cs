@@ -75,13 +75,10 @@ public sealed partial class HyperionStateStore
             if(work is null)
             {
                 existingDrained = true;
-                // Admit two consecutive jobs per lane in an established tree.
-                // Otherwise an exclusive directory request can split every pair.
-                var burst = scope.SeedComplete ? SmallFileBatchScheduler.BulkWorkers : SmallFileBatchScheduler.BulkItems;
-                var preferFiles = _mixedClaims / burst % 2 == 1;
-                work = await ClaimCycleWork(c, t, scope, root, owner, ct, preferFiles, _cycleWindow);
+                var lane = CycleCandidateWindow.Lane(_mixedClaims, scope.SeedComplete);
+                work = await ClaimCycleWork(c, t, scope, root, owner, ct, lane.Files, _cycleWindow);
                 if(work is null)break;
-                _mixedClaims = (_mixedClaims + 1) % (2 * burst);
+                _mixedClaims = lane.Next;
                 await using var mark=SyncCommand(c,t,"UPDATE local_cycle_work SET dispatch_id=$dispatch WHERE operation_id=$operation AND active=1");
                 mark.Parameters.AddWithValue("$dispatch",dispatch);mark.Parameters.AddWithValue("$operation",work.OperationId);
                 if(await mark.ExecuteNonQueryAsync(ct)!=1)throw new InvalidOperationException("New work lost dispatch ownership.");
