@@ -58,6 +58,20 @@ public sealed partial class WindowsLocalCoherenceCoordinator:IAsyncDisposable
         if(state.Cursor.JournalIdHex!=boundary.JournalIdHex||state.Cursor.NextReadUsn<Math.Max(boundary.FirstUsn,boundary.LowestValidUsn))
         {await session.MarkGapAsync("JournalGap",ct);throw new LocalSourceGapException("JournalGap","Native observed boundary no longer retains the subscription cursor.");}
     }
+    private async ValueTask<ILocalNamespaceDirectoryReader> OpenAnchorDirectoryAsync(
+        LocalNamespaceDirectory directory, CancellationToken ct)
+    {
+        try { return await _source.OpenDirectoryAsync(directory, ct); }
+        catch (Exception error) when (_replacementAnchorStarted is not null &&
+            directory.RelativePath.Length > 0 && error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // A child moved after its parent was listed. The old path proves
+            // neither deletion nor exclusion. Only a new complete cut can qualify.
+            throw new LocalSourceGapException("ReplacementDirectoryGone",
+                "A queued directory disappeared during native enumeration.", error);
+        }
+    }
+
     public async Task<LocalCoherenceState> BuildAnchorAsync(LocalSourceJournalSession session,LocalNamespaceAdmission? namespaceAdmission=null,
         LocalCoherenceAdmission? coherenceAdmission=null,CancellationToken cancellationToken=default)
     {
@@ -78,7 +92,7 @@ public sealed partial class WindowsLocalCoherenceCoordinator:IAsyncDisposable
             {
                 ct.ThrowIfCancellationRequested();while(await session.RefillNamespaceFrontierAsync(candidate.CandidateId,ct)is not null)ct.ThrowIfCancellationRequested();
                 var parent=await session.ClaimNamespaceDirectoryAsync(candidate.CandidateId,ct);if(parent is null)break;
-                await using var reader=await _source.OpenDirectoryAsync(parent,ct);
+                await using var reader = await OpenAnchorDirectoryAsync(parent, ct);
                 await session.RecordNamespaceHandleAsync(parent,reader.Proof,ct);
                 await session.RecordCoherenceParentAsync(coherence.CoherenceId,parent,reader.Proof,ct);
                 while(true)

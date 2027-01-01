@@ -29,7 +29,14 @@ public sealed record LocalSourceContinuityState(LocalSourceBinding Binding, Loca
     public string SourceCycle => "Unknown";
 }
 public sealed record LocalJournalAdmission(long MaximumInboxBytes = 256L * 1024 * 1024,
-    long MinimumFreeDiskBytes = 1024L * 1024 * 1024, long MaximumDatabaseBytes = 1024L * 1024 * 1024);
+    long MinimumFreeDiskBytes = 1024L * 1024 * 1024, long MaximumDatabaseBytes = 1024L * 1024 * 1024)
+{
+    // A guarded scan also retains pages from earlier native generations.
+    // Ordinary opens and replacements must agree on the same bounded budget.
+    internal static LocalJournalAdmission Guarded(WindowsCycleBudget budget) =>
+        new(Math.Clamp(budget.ProfileBytes / 16, 256L << 20, 1L << 30),
+            budget.MinimumFreeDiskBytes, budget.ProfileBytes);
+}
 public sealed record LocalJournalWriteResult(bool Duplicate, int Records, long NextReadUsn, long ChangedRows);
 public sealed record LocalJournalRetirement(int Records, long Bytes, long ChangedRows);
 public sealed record LocalJournalHistoryRetirement(int Records,long Bytes,bool SubscriptionRemoved,long ChangedRows);

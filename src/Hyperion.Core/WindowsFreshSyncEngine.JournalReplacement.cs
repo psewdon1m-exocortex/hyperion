@@ -49,7 +49,7 @@ public sealed partial class WindowsFreshSyncEngine
                     var completed=await _session.ReadReplacementCompletedAnchorAsync(ScopeId,plan.ReplacementId,ct);
                     var attempt=completed?.Attempt??0;
                     var state=completed?.State;
-                    if(state is null)
+                    while(state is null)
                     {
                     while(await _session.ClearIncompleteReplacementSeedAsync(ScopeId,plan.ReplacementId,ct)==128)ct.ThrowIfCancellationRequested();
                     attempt=await _session.BeginReplacementAttemptAsync(ScopeId,plan.ReplacementId,ct);
@@ -64,7 +64,12 @@ public sealed partial class WindowsFreshSyncEngine
                         // Cancellation leaves an explicitly incomplete candidate
                         // and immutable attempt IDs. Recovery may allocate at
                         // most one further candidate; it never certifies this one.
-                        try{await _session.FailReplacementAttemptAsync(ScopeId,plan.ReplacementId,attempt,e.GetType().Name+": "+e.Message,CancellationToken.None);}catch(Exception diagnostic){e.Data["ReplacementFailurePersistence"]=diagnostic.ToString();}throw;
+                        try { await _session.FailReplacementAttemptAsync(ScopeId,plan.ReplacementId,attempt,e.GetType().Name+": "+e.Message,CancellationToken.None); }
+                        catch(Exception diagnostic) { e.Data["ReplacementFailurePersistence"]=diagnostic.ToString(); }
+                        if (attempt != 1 || e is not LocalSourceGapException { Code: "ReplacementDirectoryGone" or "ParentChangedDuringClosure" }
+                            || ct.IsCancellationRequested || e.Data.Contains("ReplacementFailurePersistence"))
+                            throw;
+                        await RequireReplacementNativeIdentity(ct);
                     }
                     finally{_coordinator.SetReplacementAnchorStarted(null);}
                     }
@@ -143,10 +148,19 @@ public sealed partial class WindowsFreshSyncEngine
         WindowsLocalCoherenceCoordinator? coordinator=null;WindowsNativeCycleCapture? capture=null;LocalSourceJournalSession? session=null;WindowsLocalChangeWatcher? watcher=null;LocalCycleResources? resources=null;WindowsFreshSyncEngine? replacementEngine=null;
         try
         {
+            var branchesSinceSeed = 0;
             coordinator=await WindowsLocalCoherenceCoordinator.OpenWithModeAsync(source,options.ReadMode,ct,async(o,t)=>
             {
                 if(replacementEngine is null||o.Stage!=LocalCoherenceStage.ParentAliasesEnumerated)return;
-                await replacementEngine._session.BindCycleCoherenceAsync(replacementEngine.ScopeId,null,t);while(await replacementEngine._session.SeedCycleEntriesAsync(replacementEngine.ScopeId,t)>0)t.ThrowIfCancellationRequested();
+                // RecordReplacementCandidate already binds the real candidate.
+                // No dispatch is possible until qualification. Amortize empty
+                // seed transactions and drain all remaining entries after the cut.
+                if (++branchesSinceSeed >= 64)
+                {
+                    branchesSinceSeed = 0;
+                    while (await replacementEngine._session.SeedCycleEntriesAsync(replacementEngine.ScopeId, t) > 0)
+                        t.ThrowIfCancellationRequested();
+                }
                 if(observer is not null)await observer(new(WindowsCycleStage.BranchEnumerated,replacementEngine.ScopeId,RelativePath:o.ParentId128),t);
             });capture=await WindowsNativeCycleCapture.OpenAsync(source,ct);
             if(capture.RootProof!=coordinator.RootProof)throw new InvalidDataException("Native replacement root changed between owned handles.");
