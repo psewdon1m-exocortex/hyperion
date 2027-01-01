@@ -89,13 +89,15 @@ public sealed partial class WindowsFreshSyncEngine
     private Task<LocalCoherenceState> BuildCycleAnchorAsync(CancellationToken ct)
     {
         var budget = _resources.Budget;
-        var admission = new LocalCoherenceAdmission(MaximumProfileBytes: budget.ProfileBytes,
+        var retained = LocalNamespaceAdmission.RetainedIndexLimit(budget.ProfileBytes);
+        var admission = new LocalCoherenceAdmission(MaximumEvidenceBytes: retained, MaximumProfileBytes: budget.ProfileBytes,
             MinimumFreeDiskBytes: budget.MinimumFreeDiskBytes)
         {
             SyncScope = _reconcileParents ? ScopeId : null
         };
         return _coordinator.BuildAnchorAsync(_session,
-            new(MaximumProfileBytes: budget.ProfileBytes, MinimumFreeDiskBytes: budget.MinimumFreeDiskBytes),
+            new(MaximumCandidateBytes: retained, MaximumProfileBytes: budget.ProfileBytes,
+                MinimumFreeDiskBytes: budget.MinimumFreeDiskBytes),
             admission, ct);
     }
 

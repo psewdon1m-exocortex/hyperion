@@ -26,7 +26,14 @@ public sealed record LocalNamespaceCandidate(string CandidateId, LocalNamespaceS
     public string SourceCycle => "Unknown";
 }
 public sealed record LocalNamespaceAdmission(long MaximumCandidateBytes = 1024L * 1024 * 1024,
-    long MaximumProfileBytes = 1024L * 1024 * 1024, long MinimumFreeDiskBytes = 1024L * 1024 * 1024);
+    long MaximumProfileBytes = 1024L * 1024 * 1024, long MinimumFreeDiskBytes = 1024L * 1024 * 1024)
+{
+    // Each ledger charges all retained generations, including failed attempts.
+    // Share at most half of a large guarded profile between the two ledgers.
+    // The physical database budget and the free-space floor still apply.
+    internal static long RetainedIndexLimit(long profileBytes) =>
+        Math.Clamp(profileBytes / 4, 1L << 30, 4L << 30);
+}
 public sealed record LocalNamespaceWrite(int Entries, long ChangedRows);
 public sealed record LocalNamespaceEligibleEntry(long EntryId, string ParentId128, LocalNamespaceEntry Metadata);
 public sealed record LocalNamespaceRefill(int Added, bool Complete, long ChangedRows);
