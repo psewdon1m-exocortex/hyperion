@@ -57,12 +57,34 @@ public sealed partial class HyperionStateStore
         => CycleCandidateQuery(directoriesOnly ? " AND f.kind=1" : "", hasEvents);
 
     private static string CycleCandidateQuery(string kind, bool hasEvents, bool window = false)
+        => CycleSelection(kind,hasEvents,window,"");
+
+    // Order only. Both codecs fold ordinary ASCII this way. A different
+    // Unicode key can miss a hint, never a real lookup or a conflict.
+    internal static string CycleWindowQuery(bool hasEvents, string remote)
+    {
+        var index = remote switch
+        {
+            "local_cycle_remote" => "local_cycle_remote_name",
+            "local_cycle_refresh_remote" => "local_cycle_refresh_name",
+            _ => throw new InvalidDataException("Unknown remote catalog generation.")
+        };
+        return CycleSelection("",hasEvents,true,$"""
+            , EXISTS(SELECT 1 FROM {remote} AS h INDEXED BY {index}
+                  WHERE h.scope_id=$view AND h.deleted=0 AND h.name_key=lower(f.name)
+                    AND h.parent_id=CASE WHEN f.parent_id=$root THEN $anchor ELSE
+                      (SELECT p.remote_node FROM local_cycle_files p
+                        WHERE p.scope_id=f.scope_id AND p.node_id=f.parent_id) END)
+            """);
+    }
+
+    private static string CycleSelection(string kind, bool hasEvents, bool window, string hint)
     {
         // The parent index rejects blocked subtrees before invoking the managed
         // path policy once per prefix. The claim still repeats every gate.
         var quiet = hasEvents ? " AND NOT EXISTS(SELECT 1 FROM client_event_inbox e WHERE e.root_key=$eventRoot AND e.path=f.path AND e.due_at>$now)" : "";
         return $"""
-            SELECT f.node_id{(window ? ",f.parent_id,f.kind,f.size" : "")} FROM local_cycle_files f INDEXED BY local_cycle_files_page WHERE f.scope_id=$scope AND f.phase=0{kind}
+            SELECT f.node_id{(window ? ",f.parent_id,f.kind,f.size" : "")}{hint} FROM local_cycle_files f INDEXED BY local_cycle_files_page WHERE f.scope_id=$scope AND f.phase=0{kind}
               AND (f.parent_id=$root OR EXISTS(SELECT 1 FROM local_cycle_files p WHERE p.scope_id=f.scope_id AND p.node_id=f.parent_id AND p.kind=1 AND p.remote_node IS NOT NULL AND p.phase<>2)){quiet}
               AND NOT EXISTS(SELECT 1 FROM json_each($excludes) e WHERE neptune_path_within(f.path,e.value))
               AND NOT EXISTS(SELECT 1 FROM local_cycle_refresh_conflicts x JOIN local_cycle_refreshes r ON r.scope_id=x.scope_id JOIN local_cycle_scopes s ON s.active_remote=x.scope_id WHERE s.scope_id=f.scope_id AND x.pass=r.reconcile_pass AND x.node_id IN(f.node_id,f.parent_id))
@@ -104,13 +126,16 @@ public sealed partial class HyperionStateStore
             {
                 if (window.Count == 0)
                 {
-                    await using var page = SyncCommand(c,t,CycleCandidateQuery("",hasEvents,true));
+                    var location = await CycleRemoteLocation(c,t,id,false,ct);
+                    await using var page = SyncCommand(c,t,CycleWindowQuery(hasEvents,location.Remote));
                     Bind(page);
+                    page.Parameters.AddWithValue("$view",location.Id);
+                    page.Parameters.AddWithValue("$anchor",scope.Configuration.RemoteAnchorId??scope.Configuration.Binding.RootId);
                     page.Parameters.AddWithValue("$limit",scope.SeedComplete ? CycleCandidateWindow.Limit : 512);
                     await using var rows = await page.ExecuteReaderAsync(ct);
                     var candidates = new List<CycleCandidateWindow.Hint>();
                     while (await rows.ReadAsync(ct))
-                        candidates.Add(new(rows.GetString(0),rows.GetString(1),rows.GetInt32(2)==1,rows.GetInt64(3)));
+                        candidates.Add(new(rows.GetString(0),rows.GetString(1),rows.GetInt32(2)==1,rows.GetInt64(3),rows.GetInt32(4)!=0));
                     if (candidates.Count == 0) return null;
                     window.Fill(candidates);
                 }

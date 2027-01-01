@@ -5,19 +5,30 @@ namespace Hyperion.Core;
 internal sealed class CycleCandidateWindow
 {
     internal const int Limit = 8192;
-    internal readonly record struct Hint(string Node, string Parent, bool Directory, long Size);
+    internal readonly record struct Hint(string Node, string Parent, bool Directory, long Size, bool RemoteName = false);
     private readonly Queue<string> _files = new(), _directories = new();
     public int Count => _files.Count + _directories.Count;
+
+    // With 48 workers, reserving 32 for directories leaves only one 16-file
+    // job. Keep a single directory job and room for two upload jobs. A second
+    // pair can fill the senders while local adoptions or cleanup finish.
+    internal static (bool Files, int Next) Lane(int offset, bool seeded)
+    {
+        const int width = SmallFileBatchScheduler.BulkItems;
+        int period = (seeded ? 5 : 2) * width;
+        offset %= period;
+        return (offset >= width, (offset + 1) % period);
+    }
 
     internal void Fill(IReadOnlyList<Hint> page)
     {
         if (Count != 0 || page.Count > Limit) throw new InvalidOperationException("Invalid candidate window.");
-        foreach (var item in page)
-            if (item.Directory) _directories.Enqueue(item.Node);
+        foreach (var item in page.Where(i => i.Directory).OrderByDescending(i => i.RemoteName))
+            _directories.Enqueue(item.Node);
 
         // Keep consecutive full batches in one parent so both network slots
         // can run together. Do not mix in empty-file or large-file transports.
-        var files = page.Where(i => !i.Directory);
+        var files = page.Where(i => !i.Directory && !i.RemoteName);
         var groups = files.Where(i => i.Size is > 0 and <= SmallFileBatchPlan.MaximumFileBytes)
             .GroupBy(i => i.Parent, StringComparer.Ordinal).OrderByDescending(g => g.Count());
         // A short remainder at the end of one parent would offset every
@@ -53,6 +64,9 @@ internal sealed class CycleCandidateWindow
         }
         foreach (var item in files.Where(i => i.Size == 0)) _files.Enqueue(item.Node);
         foreach (var item in files.Where(i => i.Size is < 0 or > SmallFileBatchPlan.MaximumFileBytes)) _files.Enqueue(item.Node);
+        // Presence does not imply equality. All such entries still pass the
+        // same claim, content, conflict and generation checks within this page.
+        foreach (var item in page.Where(i => !i.Directory && i.RemoteName)) _files.Enqueue(item.Node);
     }
 
     internal string Take(bool preferFiles) =>

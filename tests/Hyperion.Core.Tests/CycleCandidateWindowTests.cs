@@ -6,6 +6,36 @@ namespace Hyperion.Core.Tests;
 public sealed class CycleCandidateWindowTests
 {
     [Fact]
+    public void KnownRemoteNamesDoNotSplitPairsButStillDrainInThisWindow()
+    {
+        var hints=Enumerable.Range(0,80)
+            .Select(i=>new CycleCandidateWindow.Hint($"file{i}","p",false,8192,i%5==0)).ToArray();
+        var w=new CycleCandidateWindow();
+        w.Fill([new("new-dir","root",true,0),.. hints,new("old-dir","root",true,0,true)]);
+        Assert.Equal("old-dir",w.Take(false));
+        var ordered=Enumerable.Range(0,80).Select(_=>w.Take(true)).ToArray();
+        Assert.Equal(hints.Where(h=>!h.RemoteName).Select(h=>h.Node),ordered.Take(64));
+        Assert.Equal(hints.Where(h=>h.RemoteName).Select(h=>h.Node),ordered.Skip(64));
+        Assert.Equal("new-dir",w.Take(false));
+        Assert.Equal(0,w.Count);
+    }
+
+    [Theory]
+    [InlineData(false,16)]
+    [InlineData(true,64)]
+    public void BoundedTurnsAllowFilesAndParentsToProgress(bool seeded,int files)
+    {
+        int offset=0;
+        for(int i=0;i<(files+16)*3;i++)
+        {
+            var lane=CycleCandidateWindow.Lane(offset,seeded);
+            Assert.Equal(i%(files+16)>=16,lane.Files);
+            offset=lane.Next;
+        }
+        Assert.Equal(0,offset);
+    }
+
+    [Fact]
     public void InterleavedParentsProduceAdjacentFullPairsWithoutStarvingOtherWork()
     {
         var hints = Enumerable.Range(0, 8192)

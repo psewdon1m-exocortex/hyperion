@@ -8,6 +8,52 @@ namespace Hyperion.Core.Tests;
 
 public sealed class CycleClaimCandidateTests
 {
+    [Theory]
+    [InlineData("local_cycle_remote","local_cycle_remote_name")]
+    [InlineData("local_cycle_refresh_remote","local_cycle_refresh_name")]
+    public async Task WindowHintUsesCurrentViewParentAndNameIndexOnly(string table,string index)
+    {
+        var ct=TestContext.Current.CancellationToken;
+        await using var c=new SqliteConnection("Data Source=:memory:");
+        await c.OpenAsync(ct);
+        c.CreateFunction<string,string,bool>("neptune_path_within",MappingSyncPolicy.IsWithin,isDeterministic:true);
+        await using var setup=c.CreateCommand();
+        setup.CommandText=$"""
+            CREATE TABLE local_cycle_files(scope_id TEXT,node_id TEXT,parent_id TEXT,path TEXT,name TEXT,phase INTEGER,kind INTEGER,remote_node TEXT,size INTEGER,PRIMARY KEY(scope_id,node_id)) WITHOUT ROWID;
+            CREATE INDEX local_cycle_files_page ON local_cycle_files(scope_id,phase,node_id);
+            CREATE TABLE local_cycle_work(scope_id TEXT,node_id TEXT,active INTEGER);
+            CREATE TABLE client_event_inbox(root_key TEXT,path TEXT,due_at INTEGER);
+            CREATE TABLE local_cycle_scopes(scope_id TEXT PRIMARY KEY,active_remote TEXT);
+            CREATE TABLE local_cycle_refreshes(scope_id TEXT PRIMARY KEY,reconcile_pass INTEGER);
+            CREATE TABLE local_cycle_refresh_conflicts(scope_id TEXT,node_id TEXT,pass INTEGER);
+            CREATE TABLE {table}(scope_id TEXT,parent_id TEXT,name_key TEXT,deleted INTEGER,node_id TEXT);
+            CREATE INDEX {index} ON {table}(scope_id,parent_id,name_key,deleted,node_id);
+            INSERT INTO local_cycle_files VALUES
+              ('s','p','root','p','p',1,1,'remote-p',0),
+              ('s','a','root','A','A',0,0,NULL,1),('s','b','p','p/B','B',0,0,NULL,1),
+              ('s','c','p','p/C','C',0,0,NULL,1),('s','d','root','D','D',0,0,NULL,1),
+              ('s','e','root','E','E',0,0,NULL,1),('s','f','root','F','F',0,0,NULL,1);
+            INSERT INTO {table} VALUES ('v','anchor','a',0,'1'),('v','remote-p','b',0,'2'),
+              ('v','anchor','c',0,'3'),('stale','anchor','d',0,'4'),('v','anchor','e',1,'5');
+            INSERT INTO client_event_inbox VALUES ('r','F',999);
+            """;
+        await setup.ExecuteNonQueryAsync(ct);
+        await using var q=c.CreateCommand();
+        q.CommandText=HyperionStateStore.CycleWindowQuery(true,table);
+        foreach(var (k,v) in new Dictionary<string,object>{{"scope","s"},{"root","root"},{"view","v"},{"anchor","anchor"},
+            {"eventRoot","r"},{"now",123},{"excludes","[]"},{"limit",32}})q.Parameters.AddWithValue("$"+k,v);
+        var found=new List<(string,bool)>();
+        await using(var r=await q.ExecuteReaderAsync(ct))
+            while(await r.ReadAsync(ct))found.Add((r.GetString(0),r.GetBoolean(4)));
+        Assert.Equal(new[]{("a",true),("b",true),("c",false),("d",false),("e",false)},found);
+        q.CommandText="EXPLAIN QUERY PLAN "+q.CommandText;
+        await using var plan=await q.ExecuteReaderAsync(ct);
+        var lines=new List<string>();
+        while(await plan.ReadAsync(ct))lines.Add(plan.GetString(3));
+        Assert.Contains(lines,line=>line.Contains("SEARCH h")&&line.Contains(index)&&line.Contains("name_key=?"));
+        Assert.Throws<InvalidDataException>(()=>HyperionStateStore.CycleWindowQuery(false,"unknown"));
+    }
+
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Progress(IntPtr state);
     [DllImport("e_sqlite3",CallingConvention=CallingConvention.Cdecl)]
     private static extern void sqlite3_progress_handler(IntPtr db,int instructions,Progress? callback,IntPtr state);
