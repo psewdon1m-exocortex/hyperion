@@ -66,7 +66,8 @@ public sealed partial class HyperionStateStore
     internal async Task<LocalNamespaceCandidate> BeginOwnedNamespaceAsync(string root,string owner,LocalJournalAdmission local,LocalNamespaceRootProof proof,LocalNamespaceAdmission admission,CancellationToken ct)
     {
         ValidateNamespaceProof(proof.Handle);
-        if(admission.MaximumCandidateBytes is <1024 or >1024L*1024*1024 || admission.MaximumProfileBytes is <1024*1024 or >16L*1024*1024*1024 || admission.MinimumFreeDiskBytes<0)
+        if(admission.MaximumCandidateBytes < 1024 ||
+            admission.MaximumCandidateBytes > LocalNamespaceAdmission.RetainedIndexLimit(admission.MaximumProfileBytes) || admission.MaximumProfileBytes is <1024*1024 or >16L*1024*1024*1024 || admission.MinimumFreeDiskBytes<0)
             throw new ArgumentOutOfRangeException(nameof(admission));
         var state=await ReadOwnedLocalStateAsync(root,owner,ct);
         if(!state.Cursor.Valid)throw new LocalSourceGapException("NamespaceIngestGap","Namespace candidates require a valid observed ingest subscription.");

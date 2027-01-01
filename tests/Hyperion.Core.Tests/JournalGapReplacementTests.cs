@@ -29,6 +29,50 @@ public sealed partial class JournalGapReplacementTests
         return JsonSerializer.Serialize(result);
     }
     [Fact]
+    public void GuardedRetainedIndicesShareTheLargeProfileBudget()
+    {
+        Assert.Equal(1L << 30, new LocalNamespaceAdmission().MaximumCandidateBytes);
+        Assert.Equal(1L << 30, new LocalCoherenceAdmission().MaximumEvidenceBytes);
+        Assert.Equal(1L << 30, LocalNamespaceAdmission.RetainedIndexLimit(1L << 30));
+        Assert.Equal(1L << 30, LocalNamespaceAdmission.RetainedIndexLimit(4L << 30));
+        Assert.Equal(2L << 30, LocalNamespaceAdmission.RetainedIndexLimit(8L << 30));
+        Assert.Equal(4L << 30, LocalNamespaceAdmission.RetainedIndexLimit(16L << 30));
+        Assert.Equal(4L << 30, LocalNamespaceAdmission.RetainedIndexLimit(long.MaxValue));
+    }
+
+    [Fact]
+    public async Task GuardedReplacementAdmitsBothLedgersPastOneGiBWithoutRetiringOriginals()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = await WindowsFreshCycleTests.Fixture.Create();
+        File.WriteAllText(Path.Combine(f.Source, "payload"), "baseline");
+        await Medium(async () =>
+        {
+            string original;
+            await using (var engine = await Open(f))
+            {
+                Assert.Null((await engine.InitialSyncAsync(Ct)).Error);
+                original = engine.ScopeId;
+                await Session(engine).MarkGapAsync("JournalGap", Ct);
+            }
+            var before = await Snapshot(f, original);
+            // Model the charged history of several earlier generations in this fixture only.
+            await f.Scalar("UPDATE local_coherence_format SET bytes=1073741824 WHERE singleton=1; " +
+                "UPDATE local_namespace_format SET bytes=1073741824 WHERE singleton=1; SELECT 1;");
+            var request = new JournalGapReplacementRequest(Guid.NewGuid().ToString("N"), original);
+            await using var replacement = await Replace(f, request);
+            await replacement.QualifyJournalReplacementAsync(Ct);
+            Assert.Equal(LocalJournalReplacementStatus.Installed, replacement.JournalReplacement!.Status);
+            Assert.Equal(4L << 30, await f.Scalar("SELECT max_bytes FROM local_coherence_roots ORDER BY rowid DESC LIMIT 1"));
+            Assert.Equal(4L << 30, await f.Scalar("SELECT max_candidate FROM local_namespace_candidates ORDER BY rowid DESC LIMIT 1"));
+            Assert.Equal(1L, await f.Scalar("SELECT bytes>1073741824 FROM local_coherence_format"));
+            Assert.Equal(1L, await f.Scalar("SELECT bytes>1073741824 FROM local_namespace_format"));
+            Assert.Equal(before, await Snapshot(f, original));
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task GuardedReplacementKeepsOpaqueLinksOutsideTheFrontierAndUploadLedger()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }

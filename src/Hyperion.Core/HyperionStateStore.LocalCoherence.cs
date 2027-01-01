@@ -38,7 +38,8 @@ public sealed partial class HyperionStateStore
     {await using var c=await OpenCoherenceAsync(ct);using var t=c.BeginTransaction(deferred:true);var row=await RequireCoherenceAsync(c,t,root,owner,id,false,ct);await t.CommitAsync(ct);await CheckLocalAdmissionAsync(CoherenceBudget(local,row.Admission),0,NamespaceReserve(rows),ct);return row;}
     internal async Task<LocalCoherenceState> BeginOwnedCoherenceAsync(string root,string owner,string candidate,LocalJournalAdmission local,LocalCoherenceAdmission admission,CancellationToken ct)
     {
-        if(admission.MaximumEvidenceBytes is <1024 or >1024L*1024*1024||admission.MaximumProfileBytes is <1024*1024 or >16L*1024*1024*1024||admission.MinimumFreeDiskBytes<0)throw new ArgumentOutOfRangeException(nameof(admission));
+        if(admission.MaximumEvidenceBytes < 1024 ||
+            admission.MaximumEvidenceBytes > LocalNamespaceAdmission.RetainedIndexLimit(admission.MaximumProfileBytes)||admission.MaximumProfileBytes is <1024*1024 or >16L*1024*1024*1024||admission.MinimumFreeDiskBytes<0)throw new ArgumentOutOfRangeException(nameof(admission));
         await EnsureCoherenceAsync(CoherenceBudget(local,admission),ct);await CheckLocalAdmissionAsync(CoherenceBudget(local,admission),1024,NamespaceReserve(12),ct);
         await using var c=await OpenCoherenceAsync(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);var source=await ReadLocalStateAsync(c,t,root,owner,ct);
         var ns=await RequireNamespaceAsync(c,t,root,owner,candidate,false,ct);
