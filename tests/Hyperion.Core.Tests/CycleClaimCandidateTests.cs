@@ -13,6 +13,96 @@ public sealed class CycleClaimCandidateTests
     private static extern void sqlite3_progress_handler(IntPtr db,int instructions,Progress? callback,IntPtr state);
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeFrontierSeeksOnlyTheCurrentCandidate(bool busy)
+    {
+        await using var db = new SqliteConnection("Data Source=:memory:");
+        await db.OpenAsync(TestContext.Current.CancellationToken);
+        await using var q = db.CreateCommand();
+        q.CommandText = """
+            CREATE TABLE local_namespace_parents(candidate_id TEXT,node_id TEXT,entry_id INTEGER,created INTEGER,state INTEGER,refilled INTEGER,PRIMARY KEY(candidate_id,node_id)) WITHOUT ROWID;
+            CREATE INDEX local_namespace_frontier ON local_namespace_parents(candidate_id,state,refilled,entry_id);
+            INSERT INTO local_namespace_parents VALUES ('old','other',0,1,1,0),
+                ('new','z',2,1,0,0),('new','a',3,1,0,0),('new','done',1,1,2,1);
+            """;
+        q.ExecuteNonQuery();
+        var sql = busy ? HyperionStateStore.NamespaceBusySql : HyperionStateStore.NamespaceNextSql;
+        q.Parameters.AddWithValue("$id","new");
+        q.CommandText = "EXPLAIN QUERY PLAN " + sql;
+        using (var r = q.ExecuteReader())
+        {
+            int seeks = 0;
+            while (r.Read())
+            {
+                var line = r.GetString(3);
+                Assert.DoesNotContain("TEMP B-TREE",line);
+                Assert.DoesNotContain("SCAN local_namespace_parents",line);
+                if (line.Contains("local_namespace_frontier",StringComparison.Ordinal))
+                {
+                    Assert.Contains("candidate_id=? AND state=?",line);
+                    seeks++;
+                }
+            }
+            Assert.Equal(busy ? 3 : 1,seeks);
+        }
+        q.CommandText = sql;
+        if (busy) Assert.Null(q.ExecuteScalar()); else Assert.Equal("z",q.ExecuteScalar());
+        foreach (var (state,refilled) in new[] { (1,0), (2,0), (0,1) })
+        {
+            q.CommandText = $"UPDATE local_namespace_parents SET state={state},refilled={refilled} WHERE node_id='z'";
+            q.ExecuteNonQuery();
+            q.CommandText = sql;
+            if (busy) Assert.Equal(1L,q.ExecuteScalar()); else Assert.Equal("a",q.ExecuteScalar());
+        }
+    }
+
+    [Fact]
+    public async Task WindowRejectsWaitingChildrenBeforeManagedPathChecks()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var c = new SqliteConnection("Data Source=:memory:");
+        await c.OpenAsync(ct);
+        var checks = 0;
+        c.CreateFunction<string,string,bool>("neptune_path_within", (path,prefix) =>
+        {
+            checks++;
+            return MappingSyncPolicy.IsWithin(path,prefix);
+        }, isDeterministic:true);
+        await using var setup = c.CreateCommand();
+        setup.CommandText = """
+            CREATE TABLE local_cycle_files(scope_id TEXT,node_id TEXT,parent_id TEXT,path TEXT,phase INTEGER,kind INTEGER,remote_node TEXT,size INTEGER,PRIMARY KEY(scope_id,node_id)) WITHOUT ROWID;
+            CREATE INDEX local_cycle_files_page ON local_cycle_files(scope_id,phase,node_id);
+            CREATE TABLE local_cycle_work(scope_id TEXT,node_id TEXT,active INTEGER,UNIQUE(scope_id,node_id,active));
+            CREATE TABLE client_event_inbox(root_key TEXT,path TEXT,due_at INTEGER,PRIMARY KEY(root_key,path)) WITHOUT ROWID;
+            CREATE TABLE local_cycle_scopes(scope_id TEXT PRIMARY KEY,active_remote TEXT);
+            CREATE TABLE local_cycle_refreshes(scope_id TEXT PRIMARY KEY,reconcile_pass INTEGER);
+            CREATE TABLE local_cycle_refresh_conflicts(scope_id TEXT,node_id TEXT,pass INTEGER,PRIMARY KEY(scope_id,node_id)) WITHOUT ROWID;
+            INSERT INTO local_cycle_files VALUES ('scope','dir','root','folder',1,1,NULL,0),
+              ('scope','x','root','excluded/item',0,0,NULL,1), ('scope','z','root','ready',0,0,NULL,1);
+            WITH RECURSIVE n(x) AS(SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<10000)
+              INSERT INTO local_cycle_files SELECT 'scope',printf('a%05d',x),'dir',printf('folder/file-%05d',x),0,0,NULL,42 FROM n;
+            """;
+        await setup.ExecuteNonQueryAsync(ct);
+        await using var q = c.CreateCommand();
+        var query = typeof(HyperionStateStore).GetMethod("CycleCandidateQuery",BindingFlags.NonPublic|BindingFlags.Static)!;
+        q.CommandText = (string)query.Invoke(null,["",true,true])!;
+        q.Parameters.AddWithValue("$scope","scope");
+        q.Parameters.AddWithValue("$root","root");
+        q.Parameters.AddWithValue("$eventRoot","event");
+        q.Parameters.AddWithValue("$now",10);
+        q.Parameters.AddWithValue("$limit",CycleCandidateWindow.Limit);
+        q.Parameters.AddWithValue("$excludes","[\"excluded\",\"second\",\"third\"]");
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal("z",await q.ExecuteScalarAsync(ct));
+        TestContext.Current.SendDiagnosticMessage($"Waiting children: {checks} prefix checks in {timer.Elapsed.TotalMilliseconds:F2} ms");
+        Assert.InRange(checks, 3, 6);
+        setup.CommandText = "UPDATE local_cycle_files SET remote_node='published' WHERE node_id='dir'";
+        await setup.ExecuteNonQueryAsync(ct);
+        Assert.Equal("a00001",await q.ExecuteScalarAsync(ct));
+    }
+
+    [Theory]
     [InlineData("ready")][InlineData("delayed")][InlineData("excluded")]
     [InlineData("parent-conflict")][InlineData("active-original")][InlineData("remote-conflict")]
     [InlineData("remote-parent-conflict")][InlineData("other-scope")][InlineData("directory-only")]

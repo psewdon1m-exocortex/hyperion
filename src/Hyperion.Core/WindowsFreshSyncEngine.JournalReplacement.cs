@@ -51,7 +51,9 @@ public sealed partial class WindowsFreshSyncEngine
                     var state=completed?.State;
                     while(state is null)
                     {
-                    while(await _session.ClearIncompleteReplacementSeedAsync(ScopeId,plan.ReplacementId,ct)==128)ct.ThrowIfCancellationRequested();
+                    var previous = await _session.ReadCycleScopeAsync(ScopeId,ct);
+                    _coordinator.BufferReplacementScan = _reconcileParents && previous.Files >= 4096;
+                    await _session.ClearIncompleteReplacementSeedAsync(ScopeId,plan.ReplacementId,ct);
                     attempt=await _session.BeginReplacementAttemptAsync(ScopeId,plan.ReplacementId,ct);
                     _coordinator.SetReplacementAnchorStarted(async(candidate,coherence,t)=>await _session.RecordReplacementCandidateAsync(ScopeId,plan.ReplacementId,attempt,candidate,coherence,t));
                     try
@@ -71,7 +73,7 @@ public sealed partial class WindowsFreshSyncEngine
                             throw;
                         await RequireReplacementNativeIdentity(ct);
                     }
-                    finally{_coordinator.SetReplacementAnchorStarted(null);}
+                    finally{_coordinator.SetReplacementAnchorStarted(null);_coordinator.BufferReplacementScan=false;}
                     }
                     // Once the native cut is committed, cancellation during
                     // seeding must retain that cut and its continuation cursor.

@@ -58,11 +58,13 @@ public sealed partial class HyperionStateStore
 
     private static string CycleCandidateQuery(string kind, bool hasEvents, bool window = false)
     {
+        // The parent index rejects blocked subtrees before invoking the managed
+        // path policy once per prefix. The claim still repeats every gate.
         var quiet = hasEvents ? " AND NOT EXISTS(SELECT 1 FROM client_event_inbox e WHERE e.root_key=$eventRoot AND e.path=f.path AND e.due_at>$now)" : "";
         return $"""
-            SELECT f.node_id{(window ? ",f.parent_id,f.kind,f.size" : "")} FROM local_cycle_files f INDEXED BY local_cycle_files_page WHERE f.scope_id=$scope AND f.phase=0{kind}{quiet}
+            SELECT f.node_id{(window ? ",f.parent_id,f.kind,f.size" : "")} FROM local_cycle_files f INDEXED BY local_cycle_files_page WHERE f.scope_id=$scope AND f.phase=0{kind}
+              AND (f.parent_id=$root OR EXISTS(SELECT 1 FROM local_cycle_files p WHERE p.scope_id=f.scope_id AND p.node_id=f.parent_id AND p.kind=1 AND p.remote_node IS NOT NULL AND p.phase<>2)){quiet}
               AND NOT EXISTS(SELECT 1 FROM json_each($excludes) e WHERE neptune_path_within(f.path,e.value))
-              AND (f.parent_id=$root OR EXISTS(SELECT 1 FROM local_cycle_files p WHERE p.scope_id=f.scope_id AND p.node_id=f.parent_id AND p.kind=1 AND p.remote_node IS NOT NULL AND p.phase<>2))
               AND NOT EXISTS(SELECT 1 FROM local_cycle_refresh_conflicts x JOIN local_cycle_refreshes r ON r.scope_id=x.scope_id JOIN local_cycle_scopes s ON s.active_remote=x.scope_id WHERE s.scope_id=f.scope_id AND x.pass=r.reconcile_pass AND x.node_id IN(f.node_id,f.parent_id))
               AND NOT EXISTS(SELECT 1 FROM local_cycle_work w WHERE w.scope_id=f.scope_id AND w.node_id=f.node_id AND w.active=1)
             ORDER BY f.node_id LIMIT {(window ? "$limit" : "1")}

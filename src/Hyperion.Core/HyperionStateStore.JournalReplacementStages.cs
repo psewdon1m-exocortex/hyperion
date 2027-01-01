@@ -53,12 +53,26 @@ public sealed partial class HyperionStateStore
     }
     internal async Task<int> ClearIncompleteReplacementSeed(string root,string owner,string scope,string id,LocalJournalAdmission local,CancellationToken ct)
     {
-        await CycleAdmission(root,owner,scope,local,130,ct);await using var c=await OpenCycleConnection(ct);using var t=c.BeginTransaction(deferred:false);var p=await RequireReplacementStage(c,t,root,owner,scope,id,ct);var current=await CycleScope(c,t,scope,ct);if(p.Status!=LocalJournalReplacementStatus.SourceOpened)throw new InvalidOperationException("Only unqualified pending seed may be retired.");
+        // One serial owner and connection for the loop. Keep the global pin
+        // check across bounded commits only if SQLite proves that no other
+        // connection committed. Cancellation/reopen always starts with a full check.
+        await using var c=await OpenCycleConnection(ct);
+        long? checkedVersion=null;
+        while(true)
+        {
+        ct.ThrowIfCancellationRequested();
+        await CycleAdmission(root,owner,scope,local,130,ct);using var t=c.BeginTransaction(deferred:false);var p=await RequireReplacementStage(c,t,root,owner,scope,id,ct);var current=await CycleScope(c,t,scope,ct);if(p.Status!=LocalJournalReplacementStatus.SourceOpened)throw new InvalidOperationException("Only unqualified pending seed may be retired.");
         if(current.CoherenceId is not null){var cohere=await ReadCoherenceAsync(c,t,current.CoherenceId,ct);if((await ReadNamespaceAsync(c,t,cohere.State.CandidateId,ct)).State.Status!=LocalNamespaceStatus.Incomplete)throw new LocalSourceGapException("ReplacementBuildingRestart","Only explicitly incomplete candidate cleanup is allowed.");}
+        await using var version = SyncCommand(c,t,"PRAGMA main.data_version");
+        if(await version.ExecuteScalarAsync(ct) is not long currentVersion)throw new InvalidDataException("Cannot verify the replacement seed generation.");
+        if(checkedVersion!=currentVersion)
         await using(var guard=SyncCommand(c,t,"SELECT 1 FROM local_cycle_work WHERE scope_id=$scope UNION ALL SELECT 1 FROM local_cycle_files WHERE scope_id=$scope AND baseline IS NOT NULL LIMIT 1")){guard.Parameters.AddWithValue("$scope",scope);if(await guard.ExecuteScalarAsync(ct)is not null)throw new InvalidDataException("Current B/work pins replacement seed.");}
+        checkedVersion=currentVersion;
         var nodes=new List<string>();await using(var q=SyncCommand(c,t,"SELECT node_id FROM local_cycle_files WHERE scope_id=$scope ORDER BY node_id LIMIT 128")){q.Parameters.AddWithValue("$scope",scope);await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))nodes.Add(r.GetString(0));}
-        foreach(var node in nodes){await using var q=SyncCommand(c,t,"DELETE FROM local_cycle_files WHERE scope_id=$scope AND node_id=$node AND baseline IS NULL");q.Parameters.AddWithValue("$scope",scope);q.Parameters.AddWithValue("$node",node);await q.ExecuteNonQueryAsync(ct);}
-        if(nodes.Count<128){await using var q=SyncCommand(c,t,"UPDATE local_cycle_scopes SET coherence_id=NULL,seed_after=0,seed_complete=0,files=0,local_after_usn=-1,local_after_node='' WHERE scope_id=$scope");q.Parameters.AddWithValue("$scope",scope);await q.ExecuteNonQueryAsync(ct);}await t.CommitAsync(ct);return nodes.Count;
+        foreach(var node in nodes){await using var q=SyncCommand(c,t,"DELETE FROM local_cycle_files WHERE scope_id=$scope AND node_id=$node AND baseline IS NULL");q.Parameters.AddWithValue("$scope",scope);q.Parameters.AddWithValue("$node",node);if(await q.ExecuteNonQueryAsync(ct)!=1)throw new InvalidDataException("Pinned replacement seed changed.");}
+        if(nodes.Count<128){await using var q=SyncCommand(c,t,"UPDATE local_cycle_scopes SET coherence_id=NULL,seed_after=0,seed_complete=0,files=0,local_after_usn=-1,local_after_node='' WHERE scope_id=$scope");q.Parameters.AddWithValue("$scope",scope);await q.ExecuteNonQueryAsync(ct);}await t.CommitAsync(ct);
+        if(nodes.Count<128)return nodes.Count;
+        }
     }
     internal async Task<int> BeginReplacementAttempt(string root,string owner,string scope,string id,LocalJournalAdmission local,CancellationToken ct)
     {

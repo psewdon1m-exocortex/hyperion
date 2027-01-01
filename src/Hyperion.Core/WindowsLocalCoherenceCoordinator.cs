@@ -88,7 +88,21 @@ public sealed partial class WindowsLocalCoherenceCoordinator:IAsyncDisposable
             // Replacement-only lifecycle hook persists REAL allocated IDs
             // before enumeration; normal observer scheduling is unchanged.
             if(_replacementAnchorStarted is not null)await _replacementAnchorStarted(candidate.CandidateId,coherence.CoherenceId,ct);
-            while(true)
+            LocalJournalBounds? bufferedCut = null;
+            if (BufferReplacementScan && _replacementAnchorStarted is not null && coherenceAdmission?.SyncScope is not null
+                && await ReadReplacementTree(candidate, ct) is { } observed)
+            {
+                // Bracket the native observations, not the time spent persisting
+                // them. Subsequent events stay in the inbox for mandatory
+                // reconciliation before activation; this grants no work lease.
+                if (_observer is not null) await _observer(new(LocalCoherenceStage.BeforeCut,candidate.CandidateId,RootProof.Handle.FileId128),ct);
+                bufferedCut = await _journal.QueryAsync(ct);
+                await CaptureThrough(session, bufferedCut, ct);
+                await PersistReplacementTree(session,candidate,coherence,observed,ct);
+                await RequireNativeRootBinding(session,ct);
+                await CaptureThrough(session,await _journal.QueryAsync(ct),ct);
+            }
+            else while(true)
             {
                 ct.ThrowIfCancellationRequested();while(await session.RefillNamespaceFrontierAsync(candidate.CandidateId,ct)is not null)ct.ThrowIfCancellationRequested();
                 var parent=await session.ClaimNamespaceDirectoryAsync(candidate.CandidateId,ct);if(parent is null)break;
@@ -119,8 +133,8 @@ public sealed partial class WindowsLocalCoherenceCoordinator:IAsyncDisposable
                 await session.CompleteNamespaceDirectoryAsync(parent,ct);
             }
             await session.FinishNamespaceAsync(candidate.CandidateId,LocalNamespaceStatus.EnumerationComplete,cancellationToken:ct);
-            if(_observer is not null)await _observer(new(LocalCoherenceStage.BeforeCut,candidate.CandidateId,_source.RootProof.Handle.FileId128),ct);
-            var cut=await _journal.QueryAsync(ct);await CaptureThrough(session,cut,ct);
+            if(bufferedCut is null && _observer is not null)await _observer(new(LocalCoherenceStage.BeforeCut,candidate.CandidateId,_source.RootProof.Handle.FileId128),ct);
+            var cut=bufferedCut ?? await _journal.QueryAsync(ct);await CaptureThrough(session,cut,ct);
             if (coherenceAdmission?.SyncScope is string scope)
                 await session.SetSyncCoherenceCutAsync(coherence.CoherenceId, cut, scope, ct);
             else
