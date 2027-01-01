@@ -1,0 +1,36 @@
+name: Hyperion 0.3.24 focused native and writer regression
+on:
+  push:
+    branches: ["codex/hyperion0324-regressions-a7faa7f"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: global.json
+      - name: Prepare only the owned private NTFS volume
+        shell: pwsh
+        run: ./scripts/hyperion0324-regression-volume.ps1 Start
+      - name: Prove retained queue and unchanged writer limit on the actual journal
+        shell: pwsh
+        run: |
+          dotnet test tests/Hyperion.Core.Tests/Hyperion.Core.Tests.csproj -c Release --filter 'FullyQualifiedName~TwoJobPipeline|FullyQualifiedName~PipelineAccountsForRetainedSpools|FullyQualifiedName~GuardedReplacementAdmits|FullyQualifiedName~GuardedRetainedIndices|FullyQualifiedName~ParentOrphanCloseTests|FullyQualifiedName~ParentRenameStateTests|FullyQualifiedName~ParentAliasRename|FullyQualifiedName~DeferredLinks|FullyQualifiedName~ActualMediumInterruptedParent|FullyQualifiedName~CycleClaimCandidate|FullyQualifiedName~CycleCandidateWindow|FullyQualifiedName~SmallFileBatchScheduler|FullyQualifiedName~TwoNetworkJobs|FullyQualifiedName~RootMutationAdmission|FullyQualifiedName~BoundedAcknowledgement|FullyQualifiedName~ParallelStreamMigrationReserves|FullyQualifiedName~RetryOnlyUnattemptedLargeStreamAdmissionFailures|FullyQualifiedName~ParallelStreamPinsSource|FullyQualifiedName~GuardedReplacementKeepsOpaqueLinks|FullyQualifiedName~GuardedReconciliationRefuses|FullyQualifiedName~NativeReparseBranchDoesNotProduceCompleteMembership|FullyQualifiedName~MixedBatches|FullyQualifiedName~LostDirectoryBatch|FullyQualifiedName~CancelledEnumerationKeeps|FullyQualifiedName~TwoNamesForOneNtfsFile|FullyQualifiedName~SelectedBatchesReuseDiscovery|FullyQualifiedName~KernelThrottleBlocks|FullyQualifiedName~ExhaustedReadOnlyEvidence|FullyQualifiedName~DelayedSmallBatches|FullyQualifiedName~DelayedProtectedRequest|FullyQualifiedName~RetainedLegacyUpload|FullyQualifiedName~OriginalOwnership|FullyQualifiedName~WindowsGuardedPendingOriginal|FullyQualifiedName~SmallBatchNativeAggregateRetainsOriginals|FullyQualifiedName~SmallBatchHistoricalArtifactRequiresOriginalTerminalOutcome|Qualification=ReadOnlyExternalHardlinks|FullyQualifiedName~UnknownOutsideHardlinkRequiresWholeCurrentMembershipAndRetainsHistory|FullyQualifiedName~ChangingSyncDelay|FullyQualifiedName~ChangingExclusions|FullyQualifiedName~ExactMirrorExclusion|FullyQualifiedName~ChangedSyncDelay|FullyQualifiedName~SyncDelayManualInventory|FullyQualifiedName~PolicyChangesInvalidate|FullyQualifiedName~SyncDelayAutomatically' --logger 'trx;LogFileName=focused0324.trx' --results-directory artifacts/focused0324
+          if ($LASTEXITCODE -ne 0) { throw 'Focused native/writer regression failed.' }
+      - name: Detach only the owned native volume
+        if: always()
+        shell: pwsh
+        run: ./scripts/hyperion0324-regression-volume.ps1 Stop
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hyperion-0324-focused-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/focused0324/*.trx
+            ${{ runner.temp }}/package3-native-volume/*.json
+          if-no-files-found: error
+          retention-days: 14
