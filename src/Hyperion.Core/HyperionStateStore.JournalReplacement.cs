@@ -47,7 +47,7 @@ public sealed partial class HyperionStateStore
     {
         ReplacementId(request.ReplacementId);ReplacementId(request.OriginalScopeId);UsnRecordParser.ValidateMode(mode);WindowsUsnJournalReader.ValidateBounds(bounds);ValidateCycleBudget(budget);
         await InitializeAsync(ct);var format=await PreflightCycleAsync(ct);if(format is not(3 or 4 or 5 or 6 or 7))throw new InvalidDataException("Existing recognized guarded cycle is required for replacement.");
-        var admission=new LocalJournalAdmission(MaximumDatabaseBytes:budget.ProfileBytes,MinimumFreeDiskBytes:budget.MinimumFreeDiskBytes);
+        var admission=LocalJournalAdmission.Guarded(budget);
         var owned=new FileStream(Path.GetFullPath(databasePath)+".local-source-owner.lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         try
         {

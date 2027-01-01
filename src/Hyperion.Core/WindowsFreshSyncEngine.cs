@@ -156,7 +156,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             var bounds=await coordinator.QueryJournalAsync(cancellationToken);
             var binding=new LocalSourceBinding(configuration.ProfileId,configuration.ClientId,configuration.MappingId,source,proof.VolumeGuid,
                 proof.Handle.LegacyVolumeSerial.ToString("x8"),"NTFS",proof.Handle.FileId128,proof.Handle.CreationTime,subscriptionGeneration,configuration.RulesVersion,"windows-raw-nfc-v1");
-            session=await store.OpenLocalJournalSessionAsync(binding,bounds,bounds.NextUsn,new(MaximumDatabaseBytes:budget.ProfileBytes,MinimumFreeDiskBytes:budget.MinimumFreeDiskBytes),nativeMode,cancellationToken);
+            session=await store.OpenLocalJournalSessionAsync(binding,bounds,bounds.NextUsn,LocalJournalAdmission.Guarded(budget),nativeMode,cancellationToken);
             var retained=restore?reconcileParents?await session.ResumeParentCycleAsync(configuration,budget,spool,cancellationToken):await session.ResumeCycleAsync(configuration,budget,spool,cancellationToken):null;
             var scope=retained?.ScopeId??await session.BeginCycleAsync(configuration,budget,cancellationToken);engine=new(configuration,remote,session,coordinator,capture,watcher,resources,scope,observer,reconcileParents);engine._coherence=retained?.CoherenceId;
             if(restore&&reconcileParents)

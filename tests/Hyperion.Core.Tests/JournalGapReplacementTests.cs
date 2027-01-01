@@ -29,6 +29,76 @@ public sealed partial class JournalGapReplacementTests
         return JsonSerializer.Serialize(result);
     }
     [Fact]
+    public void GuardedInboxRemainsBoundedAcrossProfileSizes()
+    {
+        Assert.Equal(256L << 20, new LocalJournalAdmission().MaximumInboxBytes);
+        Assert.Equal(256L << 20, LocalJournalAdmission.Guarded(new(ProfileBytes: 4L << 30)).MaximumInboxBytes);
+        Assert.Equal(512L << 20, LocalJournalAdmission.Guarded(new(ProfileBytes: 8L << 30)).MaximumInboxBytes);
+        Assert.Equal(1L << 30, LocalJournalAdmission.Guarded(new()).MaximumInboxBytes);
+        Assert.Equal(1L << 30, LocalJournalAdmission.Guarded(new(ProfileBytes: long.MaxValue)).MaximumInboxBytes);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task GuardedInboxReopensAboveOldLimitAndRecoversMovedDirectory(int moveAtBranch)
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = await WindowsFreshCycleTests.Fixture.Create();
+        var child = Path.Combine(f.Source, "queued");
+        var moved = Path.Combine(f.Directory, "moved");
+        await Medium(async () =>
+        {
+            string original;
+            await using (var engine = await Open(f))
+            {
+                original = engine.ScopeId;
+                Assert.Null((await engine.InitialSyncAsync(Ct)).Error);
+                await Session(engine).MarkGapAsync("JournalGap", Ct);
+            }
+            var snapshot = await Snapshot(f, original);
+            await f.Scalar("UPDATE local_source_format SET inbox_bytes=268435456 WHERE singleton=1; SELECT 1;");
+            Directory.CreateDirectory(child);
+            File.WriteAllText(Path.Combine(child, "sentinel"), "moved outside");
+            for (var i = 0; i < 68; i++) Directory.CreateDirectory(Path.Combine(f.Source, $"dir-{i:D2}"));
+            var request = new JournalGapReplacementRequest(Guid.NewGuid().ToString("N"), original);
+            long generation = 0;
+            string? installed = null;
+            var movedOnce = false;
+            var branches = 0;
+            await using (var engine = await Replace(f, request, observer:(o, _) =>
+            {
+                if (!movedOnce && o.Stage == WindowsCycleStage.BranchEnumerated && ++branches == moveAtBranch)
+                {
+                    Directory.Move(child, moved);
+                    movedOnce = true;
+                }
+                return Task.CompletedTask;
+            }))
+            {
+                await engine.QualifyJournalReplacementAsync(Ct);
+                Assert.True(movedOnce);
+                generation = engine.JournalReplacement!.SubscriptionGeneration;
+                installed = engine.ScopeId;
+                Assert.Equal(LocalJournalReplacementStatus.Installed, engine.JournalReplacement!.Status);
+                Assert.Equal(2, engine.JournalReplacement.CandidateAttempts);
+                Assert.Equal(2L, await f.Scalar("SELECT state FROM local_cycle_replacement_attempts WHERE attempt=1"));
+                Assert.Equal(1L, await f.Scalar("SELECT state FROM local_cycle_replacement_attempts WHERE attempt=2"));
+                Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM local_cycle_files WHERE path LIKE 'queued%'"));
+                Assert.Equal(68L, await f.Scalar("SELECT count(*) FROM local_cycle_files WHERE path LIKE 'dir-%'"));
+                Assert.Equal(1L, await f.Scalar("SELECT inbox_bytes>268435456 FROM local_source_format"));
+                Assert.Equal(snapshot, await Snapshot(f, original));
+            }
+            await using var resumed = await WindowsFreshSyncEngine.ResumeOrOpenAsync(Options, f.Store,
+                f.Source, Path.Combine(f.Directory, "spool"), Config(f), f.Remote, new(MinimumFreeDiskBytes:10L<<30),
+                subscriptionGeneration:generation, cancellationToken:Ct);
+            Assert.Equal(installed, resumed.ScopeId);
+            Assert.Equal("moved outside", File.ReadAllText(Path.Combine(moved, "sentinel")));
+            return true;
+        });
+    }
+
+    [Fact]
     public void GuardedRetainedIndicesShareTheLargeProfileBudget()
     {
         Assert.Equal(1L << 30, new LocalNamespaceAdmission().MaximumCandidateBytes);
