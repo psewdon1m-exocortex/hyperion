@@ -7,6 +7,18 @@ namespace Hyperion.Core;
 
 public sealed partial class HyperionStateStore
 {
+    internal const string NamespaceBusySql = """
+        SELECT 1 FROM local_namespace_parents INDEXED BY local_namespace_frontier
+          WHERE candidate_id=$id AND state=1
+        UNION ALL SELECT 1 FROM local_namespace_parents INDEXED BY local_namespace_frontier
+          WHERE candidate_id=$id AND state=2 AND refilled=0
+        UNION ALL SELECT 1 FROM local_namespace_parents INDEXED BY local_namespace_frontier
+          WHERE candidate_id=$id AND state=0 AND refilled=1 LIMIT 1
+        """;
+    internal const string NamespaceNextSql = """
+        SELECT node_id,created FROM local_namespace_parents INDEXED BY local_namespace_frontier
+          WHERE candidate_id=$id AND state=0 AND refilled=0 ORDER BY entry_id LIMIT 1
+        """;
     public const int NamespaceStageLimit=128,NamespaceRowLimit=256;
     // Adapt predictable write amplification to the actual legal page size.
     // Half the outstanding-WAL cap leaves room for existing pinned frames.
@@ -109,10 +121,10 @@ public sealed partial class HyperionStateStore
     {
         await NamespaceAdmissionAsync(root,owner,id,local,4,ct);await using var c=await OpenNamespaceAsync(ct);using var t=c.BeginTransaction(deferred:false);var before=await NamespaceChanges(c,t,ct);
         var row=await RequireNamespaceAsync(c,t,root,owner,id,false,ct);
-        await using(var busy=SyncCommand(c,t,"SELECT 1 FROM local_namespace_parents WHERE candidate_id=$id AND (state=1 OR state=2 AND refilled=0) LIMIT 1"))
+        await using(var busy=SyncCommand(c,t,NamespaceBusySql))
         {AddNamespace(busy,id);if(await busy.ExecuteScalarAsync(ct) is not null)throw new InvalidOperationException("Finish the claimed parent and its bounded frontier refill before claiming another.");}
         string node;long created;
-        await using(var q=SyncCommand(c,t,"SELECT node_id,created FROM local_namespace_parents WHERE candidate_id=$id AND state=0 ORDER BY entry_id LIMIT 1"))
+        await using(var q=SyncCommand(c,t,NamespaceNextSql))
         {AddNamespace(q,id);await using var r=await q.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct)){await t.CommitAsync(ct);return null;}node=r.GetString(0);created=r.GetInt64(1);}
         var names=new List<string>();var cursor=node;
         for(var depth=0;cursor!=row.State.RootFileId128;depth++)
