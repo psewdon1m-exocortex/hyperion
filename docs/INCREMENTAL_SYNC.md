@@ -1,5 +1,15 @@
 # Windows incremental synchronization
 
+## Mixed file and folder batches on Windows (0.3.30)
+
+When retained uploads leave room for two full groups of 16 files but
+less than a third, a bulk transfer can still process up to 16 folders
+alongside the two groups. Folders need no temporary file. File workers
+wait for a permit before acquiring any source, transfer or root lease.
+The limit of 48 workers, two compatible network jobs and the shared
+temporary storage limits stay in force. Recovery and live edits use the
+existing scheduling rules. An entry is counted only after publication.
+
 ## Temporary upload storage on Windows (0.3.29)
 
 When a stream attempt ends, Hyperion returns the reserved space to both
