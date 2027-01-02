@@ -166,6 +166,14 @@ public sealed partial class WindowsLocalCoherenceCoordinator
             await root.ValidateUnchangedAsync(ct);
             if(await session.InstallParentExternalCutAsync(claims,proof,ct))return true;
             }
+            catch(LocalSourceGapException error)when(error.Code=="DiskAdmission")
+            {
+                // The short witness can need an extra database copy to migrate
+                // the external-cut table. Use the existing full membership path
+                // under its own admission checks instead of retrying that copy.
+                // Do not mark the unknown items as outside or waive any floor.
+                return false;
+            }
             catch(WindowsOutsideHardlinkProof.CapacityException){return false; /* bounded native path cannot cover this identity; retain full proof */}
             catch(System.ComponentModel.Win32Exception error)when(error.NativeErrorCode==5)
             {

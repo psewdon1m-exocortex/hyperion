@@ -10,7 +10,10 @@ is counted as transferred only after a remote receipt.
 
 When a native journal boundary splits a rename, Hyperion checks for the
 matching retained event before starting a large scan and checks again at
-the end. Uncertain hard links can still require full verification. During
+the end. Uncertain hard links can still require full verification. If the
+optional external hard-link check requires a migration copy that does not
+fit the current budget, the client tries full verification under the same
+disk limits. During
 that time the transfer rate may be zero. Short membership comparisons
 share one transaction within a directory, with at most 60 records across
 all four phases. The cursor and any conflicts commit together.
