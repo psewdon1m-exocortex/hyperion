@@ -681,8 +681,16 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
                 sharedJob=await DataSlot(work.Size??0,ct);
             }
             rootAdmission=await AcquireRootMutation(null,ct);
-            await using var transferSpool=spool.CanRead?spool:await _resources.OpenAsync(work,true,ct);
             var original=JsonSerializer.Deserialize<CycleUploadInput>(work.InputJson!,LocalCycleWire.Json)!;
+            // An age group can expire with just one overwrite. The scheduler
+            // then returns individual fallback without invoking the dispatcher.
+            // Apply the same cached capability check under root admission so
+            // incompatible scope/protocol cannot race an individual prepare.
+            if(capturedHere && _smallBatchScheduler is not null &&
+               _smallBatchCapability is { ExecutionJob:true } job && work.Size<=job.MaximumFileBytes &&
+               !SmallFileBatchPlan.IsExecutionJobInput(original))
+                await ReadQualifiedLegacyBatchCapability(_smallBatchRemote!,ct);
+            await using var transferSpool=spool.CanRead?spool:await _resources.OpenAsync(work,true,ct);
             using var transferMeasurement=_coordinator.Diagnostics.Measure(SyncPhase.Transfer);
             await _session.MarkCycleSendingAsync(ScopeId,work.OperationId,ct);
             rootAdmission?.Attempt();

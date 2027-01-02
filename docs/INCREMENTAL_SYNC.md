@@ -8,6 +8,10 @@ queue, including large files, and checks each claim against the current
 binding, parent, delay, generation and conflict state. A selected candidate
 is counted as transferred only after a remote receipt.
 
+An overwrite left alone when the batch timer expires uses the same capability
+check as a group. A response advertising the wrong backend or protocol stops
+the attempt before preparing an individual upload.
+
 When a native journal boundary splits a rename, Hyperion checks for the
 matching retained event before starting a large scan and checks again at
 the end. Uncertain hard links can still require full verification. If the
