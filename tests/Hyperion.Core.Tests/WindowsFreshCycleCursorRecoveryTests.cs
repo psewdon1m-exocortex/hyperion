@@ -127,6 +127,59 @@ public sealed partial class WindowsFreshCycleTests
         var b=await f.Scalar("SELECT baseline FROM local_cycle_files WHERE kind=0");r.Failures=1;r.StageFailure=new((HttpStatusCode)status,code,recognized);
         var result=await e.FreshSyncAsync(Ct);Assert.NotNull(result.Error);Assert.Equal(2,r.Starts);Assert.Equal(1L,await f.Scalar("SELECT COUNT(*) FROM local_cycle_refreshes"));Assert.Null(await f.Scalar("SELECT active_remote FROM local_cycle_scopes")as string);Assert.Equal(0,result.CapturedFiles);Assert.Equal(1,f.Remote.Prepares);Assert.Equal(b,await f.Scalar("SELECT baseline FROM local_cycle_files WHERE kind=0"));
     }
+    [Fact]
+    public async Task LongFreshPublicationRenewsFeedAtIdleBoundariesWithoutRecapture()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        var clock = new Stage3Clock();
+        await using var f = await Fixture.Create(clock);
+        const int count = 112;
+        void Write(string contents)
+        {
+            for (var i = 0; i < count; i++) File.WriteAllText(Path.Combine(f.Source, $"file-{i}"), contents);
+        }
+        Write("initial");
+        var remote = new CursorRemote(f.Remote);
+        var started = false;
+        var published = 0;
+        await using var engine = await WindowsFreshSyncEngine.ResumeOrOpenAsync(f.Store, f.Source,
+            Path.Combine(f.Directory,"spool"), AnchoredConfiguration(f), remote, new(MinimumFreeDiskBytes:0),
+            observer:(observation, _) =>
+            {
+                if (started && observation.Stage == WindowsCycleStage.FilePublished)
+                {
+                    Interlocked.Increment(ref published);
+                    clock.Advance(TimeSpan.FromSeconds(4));
+                }
+                return Task.CompletedTask;
+            }, cancellationToken:Ct);
+        var initial = await f.InitialWhenDueAsync(engine, Ct);
+        Assert.Null(initial.Error);
+        Assert.Equal(count, initial.PublishedFiles);
+        Write("update to the same identity");
+        var last = clock.GetTimestamp();
+        var reads = new List<int>();
+        remote.BeforeChanges = () =>
+        {
+            var now = clock.GetTimestamp();
+            if (clock.GetElapsedTime(last, now) >= TimeSpan.FromMinutes(5)) remote.Failures = 1;
+            last = now;
+            reads.Add(Volatile.Read(ref published));
+        };
+        started = true;
+        var result = await f.FreshWhenDueAsync(engine, Ct);
+        await f.Evidence("feed-checkpoint", new { reads, remote.Starts, result });
+        Assert.Null(result.Error);
+        Assert.Equal(count, published);
+        Assert.Equal(1, remote.Starts);
+        Assert.Contains(reads, n => n > 0 && n < count);
+        Assert.Equal("NoWorkAtAppliedEventBoundary", result.Decision);
+        Assert.Equal(count * 2, f.Remote.Prepares);
+        var repeat = await f.FreshWhenDueAsync(engine, Ct);
+        Assert.Null(repeat.Error);
+        Assert.Equal(0, repeat.CapturedFiles);
+        Assert.Equal(count * 2, f.Remote.Prepares);
+    }
     private sealed class CursorRemote(FakeRemote inner):IWindowsCycleRemote
     {
         public SyncRootBinding Binding=>inner.Binding;internal int Starts,EntryReads,Failures;internal bool FailPageAfterFirst,ChangeStageDescriptors,ChangeStageAnchor,ChangeStageBinding,LoseStageStart,InvalidStageEntry;internal readonly List<string> StartIds=[];internal Action? OnStageEntries;internal GuardedCycleRemoteException Failure=new(HttpStatusCode.Gone,"cursor_expired",true);
@@ -142,7 +195,8 @@ public sealed partial class WindowsFreshCycleTests
             EntryReads++;if(Starts>1&&after is not null&&FailPageAfterFirst)throw new IOException("Owned stage page reply interrupted.");if(Starts>1&&OnStageEntries is {} action){OnStageEntries=null;action();}var page=await inner.ReadEntriesAsync(ready,cursor,after,ct);var items=page.Items.Where(d=>after is null||StringComparer.Ordinal.Compare(d.NodeId,after)>0).Take(500).ToArray();var more=page.Items.Count(d=>after is null||StringComparer.Ordinal.Compare(d.NodeId,after)>0)>500;
             if(Starts>1&&ChangeStageDescriptors)items=items.Select(d=>d.Type=="file"?d with{Version="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}:d).ToArray();if(Starts>1&&ChangeStageAnchor)items=items.Select(d=>d.NodeId==Binding.RootId?d with{Name="changed-root-name"}:d).ToArray();return new(Starts>1&&ChangeStageBinding?Binding with{ServerEpoch="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}:Binding,ready.SnapshotId,ready.CutSeq,after,items.LastOrDefault()?.NodeId,items,"entries-"+(items.LastOrDefault()?.NodeId??"done"),more);
         }
-        public Task<SyncFeedPage> ReadChangesAsync(string cursor,long seq,CancellationToken ct){if(Failures>0){Failures--;throw Failure;}return inner.ReadChangesAsync(cursor,seq,ct);}
+        internal Action? BeforeChanges;
+        public Task<SyncFeedPage> ReadChangesAsync(string cursor,long seq,CancellationToken ct){BeforeChanges?.Invoke();if(Failures>0){Failures--;throw Failure;}return inner.ReadChangesAsync(cursor,seq,ct);}
         public Task<CycleFolderOutcome> EnsureDirectoryAsync(CycleFolderInput input,CancellationToken ct)=>inner.EnsureDirectoryAsync(input,ct);
         public Task<CycleUploadStatus> UploadAsync(string command,CycleUploadInput input,string? upload,string hash,CancellationToken ct)=>inner.UploadAsync(command,input,upload,hash,ct);
         public Task<CycleUploadStatus> AppendAsync(CycleUploadInput input,string upload,string hash,long offset,ReadOnlyMemory<byte> bytes,CancellationToken ct)=>inner.AppendAsync(input,upload,hash,offset,bytes,ct);

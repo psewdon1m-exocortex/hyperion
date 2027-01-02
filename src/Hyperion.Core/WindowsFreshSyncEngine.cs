@@ -282,6 +282,8 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             }
         }
     }
+    private long _feedReadStarted;
+    private TimeSpan _feedRenewAfter;
     private async Task FillRemote(bool pending,CancellationToken ct)
     {
         var p=await Progress(pending,ct);
@@ -310,9 +312,17 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
         }
         while(true)
         {
-            p=await Progress(pending,ct);var page=await CursorRead(()=>_remoteReadRetry.ExecuteAsync(()=>_remote.ReadChangesAsync(p.ChangesCursor!,p.RequestSequence,ct),_coordinator.Diagnostics,ct),feed:true);
+            p=await Progress(pending,ct);
+            var started=_session.Clock.GetTimestamp();
+            var page=await CursorRead(()=>_remoteReadRetry.ExecuteAsync(()=>_remote.ReadChangesAsync(p.ChangesCursor!,p.RequestSequence,ct),_coordinator.Diagnostics,ct),feed:true);
             for(var i=0;i<Math.Max(1,page.Items.Count);i+=64)if(pending)await _session.SaveCycleStageFeedAsync(ScopeId,page,i,ct);else await _session.SaveCycleFeedAsync(ScopeId,page,i,ct);
-            if(!page.HasMore)break;
+            if(page.HasMore)continue;
+            // Leave time to drain admitted requests. This is only a scheduling
+            // hint: the server still enforces lease, absolute lifetime and cut.
+            var lease=JsonSerializer.Deserialize<SyncSnapshotReady>(p.ReadyJson!,LocalCycleWire.Json)!.LeaseSeconds;
+            _feedReadStarted=started;
+            _feedRenewAfter=TimeSpan.FromSeconds(Math.Clamp(lease/2,1,120));
+            break;
         }
         if(!pending)await _session.ValidateCycleAnchorAsync(ScopeId,ct);
     }
@@ -335,6 +345,11 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
         {
             if(!_reconcileParents)throw new LocalSourceGapException("WatcherGap","Durable watcher gap requires full source reconciliation.");
             await _watcher.BeginGapRecoveryAsync(ct);
+            // A closed burst can already be present in the USN journal when
+            // watcher delivery overflows. Include it before pinning a new
+            // scan boundary. Retain all evidence and still require the full
+            // native proof, including changes concurrent with enumeration.
+            await _coordinator.ObserveChangesAsync(_session,_coherence!,ct);
             if(!await _session.RequestFullParentProofAsync(ScopeId,ct))
             {await _coordinator.ReconcileParentsAsync(_session,ScopeId,_coherence!,ct);if(!await _session.RequestFullParentProofAsync(ScopeId,ct))throw new LocalSourceGapException("WatcherGap","Pending source proof must finish before gap recovery.");}
             var recovered=await _coordinator.ReconcileParentsAsync(_session,ScopeId,_coherence!,ct);
@@ -458,7 +473,18 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
     }
     private async Task ProcessWork(Func<bool> finished,CancellationToken ct,bool originalsOnly=false,bool bulk=false)
     {
-        try { await ProcessWorkCore(finished,ct,originalsOnly,bulk); }
+        try
+        {
+            while(await ProcessWorkCore(finished,ct,originalsOnly,bulk))
+            {
+                // The queue, batch schedulers and journal pump have all joined.
+                // Never advance B or clear dirty work on this intermediate cut.
+                // Keep the dispatch id and the normal cursor-gap recovery budget.
+                ct.ThrowIfCancellationRequested();
+                if(Volatile.Read(ref _pauseNew)!=0)return;
+                await SyncRemote(ct);
+            }
+        }
         catch(LocalSourceGapException e)when(_reconcileParents&&_coherence is not null&&e.Code=="CycleNamespaceUncertain")
         {
             // The journal pump fences new dispatch while existing workers join.
@@ -473,9 +499,11 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             }
         }
     }
-    private async Task ProcessWorkCore(Func<bool> finished,CancellationToken ct,bool originalsOnly=false,bool bulk=false)
+    private async Task<bool> ProcessWorkCore(Func<bool> finished,CancellationToken ct,bool originalsOnly=false,bool bulk=false)
     {
         var ownedWake=_wake is null?new SemaphoreSlim(0,1):null;if(ownedWake is not null)_wake=ownedWake;
+        var dispatched=false;
+        var checkpoint=false;
         var queue=Channel.CreateBounded<LocalCycleWork>(new BoundedChannelOptions(32){SingleWriter=true,SingleReader=false,FullMode=BoundedChannelFullMode.Wait});var inflight=0;
         // Retained bootstrap backlogs continue through FreshSyncAsync too.
         // Both paths need overlap; fresh edits retain their 250 ms age bound.
@@ -542,7 +570,16 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
         {
             while(true)
             {
-                ct.ThrowIfCancellationRequested();var scope=await _session.ReadCycleScopeAsync(ScopeId,ct);
+                ct.ThrowIfCancellationRequested();
+                // During enumeration membership is not yet anchored. Recovery
+                // must also finish all immutable originals before any feed read.
+                if(dispatched&&!bulk&&!originalsOnly&&Volatile.Read(ref _pauseNew)==0&&
+                    _session.Clock.GetElapsedTime(_feedReadStarted)>=_feedRenewAfter)
+                {
+                    checkpoint=true;
+                    break;
+                }
+                var scope=await _session.ReadCycleScopeAsync(ScopeId,ct);
                 if(scope.CoherenceId is not null&&(originalsOnly||Volatile.Read(ref _pauseNew)==0))
                 {
                     if(pipeline)
@@ -554,6 +591,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
                             workset=await _session.DispatchCycleWorksetAsync(ScopeId,_dispatch,Math.Min(16,Math.Max(1,32-queue.Reader.Count)),ct);
                         if(workset.Count>0)
                         {
+                            dispatched=true;
                             Interlocked.Add(ref inflight,workset.Count);
                             foreach(var member in workset)await queue.Writer.WriteAsync(member,ct);
                             _resources.Queue(queue.Reader.Count);continue;
@@ -563,7 +601,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
                     {
                     var work=originalsOnly?await _session.DispatchCycleOriginalAsync(ScopeId,_dispatch,ct):await _session.DispatchCycleWorkAsync(ScopeId,_dispatch,ct);
                     if(!originalsOnly&&work is null&&Volatile.Read(ref _pauseNew)==0&&await _session.ClaimCycleWorkAsync(ScopeId,ct)is not null)work=await _session.DispatchCycleWorkAsync(ScopeId,_dispatch,ct);
-                    if(work is not null){Interlocked.Increment(ref inflight);await queue.Writer.WriteAsync(work,ct);_resources.Queue(queue.Reader.Count);continue;}
+                    if(work is not null){dispatched=true;Interlocked.Increment(ref inflight);await queue.Writer.WriteAsync(work,ct);_resources.Queue(queue.Reader.Count);continue;}
                     }
                 }
                 if((originalsOnly||Volatile.Read(ref _pauseNew)!=0||finished())&&Volatile.Read(ref inflight)==0)break;
@@ -588,6 +626,7 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
             }
         }
         if(journalFailure is not null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(journalFailure).Throw();
+        return checkpoint;
     }
     private async Task Execute(LocalCycleWork initial,CancellationToken ct)
     {

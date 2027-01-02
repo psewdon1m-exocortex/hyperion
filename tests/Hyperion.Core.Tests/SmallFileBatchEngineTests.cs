@@ -125,7 +125,12 @@ public sealed partial class JournalGapReplacementTests
         public Task<byte[]> StepSnapshotAsync(string id, CancellationToken ct) => inner.StepSnapshotAsync(id, ct);
         public Task<SyncSnapshotReady> ReadySnapshotAsync(string id, CancellationToken ct) => inner.ReadySnapshotAsync(id, ct);
         public Task<SyncSnapshotEntriesPage> ReadEntriesAsync(SyncSnapshotReady ready, string cursor, string? after, CancellationToken ct) => inner.ReadEntriesAsync(ready, cursor, after, ct);
-        public Task<SyncFeedPage> ReadChangesAsync(string cursor, long after, CancellationToken ct) => inner.ReadChangesAsync(cursor, after, ct);
+        internal Action? BeforeFeed;
+        public Task<SyncFeedPage> ReadChangesAsync(string cursor, long after, CancellationToken ct)
+        {
+            BeforeFeed?.Invoke();
+            return inner.ReadChangesAsync(cursor, after, ct);
+        }
         public Task<CycleFolderOutcome> EnsureDirectoryAsync(CycleFolderInput input, CancellationToken ct)
         {
             Interlocked.Increment(ref FolderCalls);
@@ -140,6 +145,73 @@ public sealed partial class JournalGapReplacementTests
             budget ?? new(MinimumFreeDiskBytes: 10L << 30), cancellationToken: Ct)
         : WindowsFreshSyncEngine.OpenAsync(Options, f.Store, f.Source, Path.Combine(f.Directory, "spool"), Config(f), remote,
             budget ?? new(MinimumFreeDiskBytes: 10L << 30), cancellationToken: Ct);
+    [Fact]
+    public async Task WatcherOverflowAfterClosedBurstIncludesPriorNativeChangesInFirstScan()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = await WindowsFreshCycleTests.Fixture.Create(new Stage3Clock());
+        var remote = new BatchRemote(f.Remote) { ExecutionJobs = true, ParallelJobs = 2 };
+        await using var engine = await OpenBatchEngine(f, remote);
+        Assert.True(await engine.EnableSmallFileBatchQualificationAsync(Ct));
+        Assert.Null((await engine.InitialSyncAsync(Ct)).Error);
+        BatchFiles(f, 160);
+        await f.WaitDueAsync();
+        await Session(engine).SaveEventHintsAsync([], true, Ct);
+        var result = await f.FreshWhenDueAsync(engine, Ct);
+        await f.Evidence("closed-burst-watcher-gap", new { result, remote.BatchSizes });
+        Assert.Null(result.Error);
+        Assert.Equal(160, result.PublishedFiles);
+        Assert.Equal(160, f.Remote.Prepares);
+        Assert.False((await Session(engine).ReadEventHintsAsync(Ct)).Gap);
+        Assert.Equal(0L, await f.Scalar("SELECT COUNT(*) FROM local_parent_reconcile_plans WHERE status=4"));
+    }
+
+    [Fact]
+    public async Task FreshBatchCheckpointFailureKeepsReceiptsAndRestartsWithoutDuplicateUploads()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        const int count = 160;
+        var clock = new Stage3Clock();
+        await using var f = await WindowsFreshCycleTests.Fixture.Create(clock);
+        var remote = new BatchRemote(f.Remote) { ExecutionJobs = true, ParallelJobs = 2, FolderBatches = true };
+        var interruptedAt = 0;
+        // Bring the whole backlog into scope with one NTFS rename so this
+        // fixture measures feed recovery independently of parent churn.
+        var incoming = Directory.CreateDirectory(Path.Combine(f.Directory, "incoming")).FullName;
+        for (var i = 0; i < count; i++) File.WriteAllText(Path.Combine(incoming, $"item-{i}"), $"payload-{i}");
+        await using (var engine = await OpenBatchEngine(f, remote))
+        {
+            Assert.True(await engine.EnableSmallFileBatchQualificationAsync(Ct));
+            Assert.Null((await engine.InitialSyncAsync(Ct)).Error);
+            Directory.Move(incoming, Path.Combine(f.Source, "incoming"));
+            remote.BeforeSend = (_, _) => { clock.Advance(TimeSpan.FromSeconds(40)); return Task.CompletedTask; };
+            remote.BeforeFeed = () =>
+            {
+                if (remote.BatchSends == 0) return;
+                interruptedAt = remote.BatchSizes.Sum() + remote.IndividualPrepares;
+                throw new IOException("test-feed-interruption");
+            };
+            var interrupted = await f.FreshWhenDueAsync(engine, Ct);
+            Assert.Contains("test-feed-interruption", interrupted.Error);
+            Assert.InRange(interruptedAt, 1, count - 1);
+            Assert.Equal(interruptedAt, interrupted.PublishedFiles);
+            Assert.Equal(interruptedAt, Convert.ToInt32(await f.Scalar(
+                "SELECT count(*) FROM local_cycle_work WHERE phase=5 AND active=1 AND result_json IS NOT NULL AND spool_path IS NOT NULL")));
+        }
+        remote.BeforeFeed = null;
+        remote.BeforeSend = null;
+        await using var resumed = await OpenBatchEngine(f, remote, resume:true);
+        Assert.True(await resumed.EnableSmallFileBatchQualificationAsync(Ct));
+        var recovered = await f.FreshWhenDueAsync(resumed, Ct);
+        await f.Evidence("batch-feed-recovery", new { interruptedAt, remote.BatchSizes, remote.IndividualPrepares, recovered });
+        Assert.Null(recovered.Error);
+        Assert.Equal("NoWorkAtAppliedEventBoundary", recovered.Decision);
+        Assert.Equal(count - interruptedAt, recovered.PublishedFiles);
+        Assert.Contains(16, remote.BatchSizes);
+        Assert.Equal(count, remote.BatchSizes.Sum() + remote.IndividualPrepares);
+        Assert.Equal(count, f.Remote.Prepares);
+    }
+
     private static void BatchFiles(WindowsFreshCycleTests.Fixture f, int count = 4, int size = 1024)
     { for (var n = 0; n < count; n++) File.WriteAllBytes(Path.Combine(f.Source, "file-" + n), Enumerable.Repeat((byte)n, size).ToArray()); }
 
