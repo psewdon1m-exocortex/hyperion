@@ -31,6 +31,17 @@ internal sealed class LocalCycleResources : IDisposable
         int requested = senders == 2 ? SmallFileBatchScheduler.PipelinedWorkers : SmallFileBatchScheduler.BulkWorkers;
         return Math.Clamp(MaximumSpools - retained - aggregateSlots, 1, requested);
     }
+
+    // A folder never owns a payload spool. Under pressure let folder workers
+    // fill a complete group while two complete file groups occupy the network.
+    // Never round file admission up, and keep fresh edits on their usual path.
+    internal static (int Workers, int Files) MixedPipelineWidth(int available, bool mixedBacklog)
+    {
+        const int width = SmallFileBatchScheduler.BulkItems;
+        if (mixedBacklog && available >= 2 * width && available < 3 * width)
+            return (3 * width, 2 * width);
+        return (available, available);
+    }
     internal readonly string Root;internal readonly WindowsCycleBudget Budget;
     private readonly Dictionary<string,long> _occupied=new(StringComparer.Ordinal);
     private readonly HashSet<string> _active=new(StringComparer.Ordinal);private readonly object _gate=new();

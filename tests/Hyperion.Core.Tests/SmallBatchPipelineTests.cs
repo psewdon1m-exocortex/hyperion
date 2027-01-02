@@ -5,6 +5,55 @@ namespace Hyperion.Core.Tests;
 
 public sealed partial class JournalGapReplacementTests
 {
+    [Fact]
+    public void FolderWorkersNeverExpandFileBudget()
+    {
+        for (var available = 1; available <= 48; available++)
+        {
+            var width = LocalCycleResources.MixedPipelineWidth(available, true);
+            Assert.InRange(width.Files, 1, available);
+            Assert.InRange(width.Workers, width.Files, 48);
+            Assert.Equal((available, available), LocalCycleResources.MixedPipelineWidth(available, false));
+            if (available is >= 32 and < 48) Assert.Equal((48, 32), width);
+            else Assert.Equal((available, available), width);
+        }
+    }
+
+    [Fact]
+    public async Task MixedBacklogPreservesOtherRootSpoolsAndPublishesBothKinds()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = await WindowsFreshCycleTests.Fixture.Create();
+        BatchFiles(f, 256);
+        for (var i = 0; i < 64; i++) Directory.CreateDirectory(Path.Combine(f.Source, $"folder-{i}"));
+        var other = Directory.CreateDirectory(Path.Combine(f.Directory, "other")).FullName;
+        var files = Enumerable.Range(0, 22).Select(i => Path.Combine(other, Guid.NewGuid().ToString("D") + ".spool")).ToArray();
+        for (var i = 0; i < files.Length; i++) File.WriteAllBytes(files[i], [(byte)i]);
+        WindowsCycleSharedBudget.ObserveSpoolDirectory(other);
+        try
+        {
+            await Medium(async () =>
+            {
+                var remote = new BatchRemote(f.Remote) { ExecutionJobs = true, ParallelJobs = 2, FolderBatches = true };
+                var widths = new System.Collections.Concurrent.ConcurrentQueue<int>();
+                remote.BeforeSend = (plan, ct) => { widths.Enqueue(plan.Entries.Count); return Task.Delay(100, ct); };
+                await using var engine = await OpenBatchEngine(f, remote);
+                Assert.True(await engine.EnableSmallFileBatchQualificationAsync(Ct));
+                var result = await engine.InitialSyncAsync(Ct);
+                Assert.Null(result.Error);
+                Assert.Equal(256, result.PublishedFiles);
+                Assert.Equal(64, remote.FolderSizes.Sum());
+                Assert.Equal(256, widths.Sum());
+                Assert.All(widths, n => Assert.InRange(n, 1, 16));
+                Assert.Equal(0, remote.IndividualPrepares);
+                Assert.InRange(engine.ResourceMetrics.MaximumReadyQueue, 0, 32);
+                for (var i = 0; i < files.Length; i++) Assert.Equal(new byte[]{(byte)i}, File.ReadAllBytes(files[i]));
+                return true;
+            });
+        }
+        finally { foreach (var path in files) WindowsCycleSharedBudget.Forget(path); }
+    }
+
     [Theory]
     [InlineData(2, 0, 3, 48)]
     [InlineData(2, 20, 2, 42)]

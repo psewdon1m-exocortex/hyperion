@@ -510,9 +510,33 @@ public sealed partial class WindowsFreshSyncEngine : IAsyncDisposable
         var workerCount = pipeline
             ? _resources.PipelineWorkers(_smallBatchCapability is {ExecutionJob:true, ParallelJobs:2} ? 2 : 1, _smallBatchScheduler!)
             : _resources.Budget.DataJobs;
-        var workers=Enumerable.Range(0,workerCount).Select(_=>Task.Run(async()=>
+        var width = LocalCycleResources.MixedPipelineWidth(workerCount, pipeline && backlog &&
+            _directoryBatches is not null && _smallBatchCapability is {ExecutionJob:true, ParallelJobs:2, MaximumItems:>=16});
+        using var files = width.Workers > width.Files ? new SemaphoreSlim(width.Files, width.Files) : null;
+        var workers=Enumerable.Range(0,width.Workers).Select(_=>Task.Run(async()=>
         {
-            try{await foreach(var work in queue.Reader.ReadAllAsync(ct)){try{_workLane.Value=originalsOnly?SyncWorkLane.Recovery:bulk?SyncWorkLane.Bootstrap:SyncWorkLane.Live;if(work.InputJson is not null||Volatile.Read(ref _pauseNew)==0)await Execute(work,ct);}finally{Interlocked.Decrement(ref inflight);Wake();}}}catch(OperationCanceledException)when(ct.IsCancellationRequested){}
+            try
+            {
+                await foreach (var work in queue.Reader.ReadAllAsync(ct))
+                {
+                    var gate = work.Entry.Directory ? null : files;
+                    var entered = false;
+                    try
+                    {
+                        // No capture, transfer, source or root lease while waiting.
+                        if (gate is not null) { await gate.WaitAsync(ct); entered = true; }
+                        _workLane.Value=originalsOnly?SyncWorkLane.Recovery:bulk?SyncWorkLane.Bootstrap:SyncWorkLane.Live;
+                        if(work.InputJson is not null||Volatile.Read(ref _pauseNew)==0)await Execute(work,ct);
+                    }
+                    finally
+                    {
+                        if (entered) gate!.Release();
+                        Interlocked.Decrement(ref inflight);
+                        Wake();
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         },CancellationToken.None)).ToArray();
         try
         {
