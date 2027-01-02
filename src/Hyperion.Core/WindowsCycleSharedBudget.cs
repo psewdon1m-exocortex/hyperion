@@ -7,6 +7,7 @@ public static class WindowsCycleSharedBudget
     private static readonly object Gate=new();
     private static readonly Dictionary<string,long> Files=new(StringComparer.OrdinalIgnoreCase);
     private const long MaximumBytes=1024L*1024*1024;
+    internal static int ReservedSlots { get { lock (Gate) return Files.Count; } }
     public static void ObserveSpoolDirectory(string directory)
     {
         directory=Path.GetFullPath(directory);if(!Directory.Exists(directory))return;

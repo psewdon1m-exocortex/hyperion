@@ -100,6 +100,6 @@ public sealed partial class WindowsFreshSyncEngine
         }
         // Preserve typed admission/auth/transport failures for the durable
         // operation scheduler. The caller always retains this stream original.
-        finally{if(largeTaken){_resources.EndLarge();_resources.Large.Release();}_resources.Release(work.OperationId,false);}
+        finally{if(largeTaken){_resources.EndLarge();_resources.Large.Release();}_resources.ReleaseStream(work.OperationId);}
     }
 }

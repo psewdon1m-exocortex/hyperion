@@ -97,6 +97,6 @@ public sealed partial class WindowsFreshSyncEngine
                 {await _session.CompleteStreamAsync(ScopeId,full,input,publication,_capture.RootProof,ct);admission?.Complete();Interlocked.Increment(ref _publishedFiles);await PostCommit(work,WindowsCycleStage.FilePublished,true,ct);return true;}
             }
             throw new BootstrapCaptureDeferredException("Original parallel stream publication unresolved.");
-        }finally{if(large){_resources.EndLarge();_resources.Large.Release();}_resources.Release(work.OperationId,false);}
+        }finally{if(large){_resources.EndLarge();_resources.Large.Release();}_resources.ReleaseStream(work.OperationId);}
     }
 }

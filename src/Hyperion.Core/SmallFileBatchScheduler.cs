@@ -18,6 +18,7 @@ internal sealed class SmallFileBatchScheduler : IAsyncDisposable
     private readonly Func<IReadOnlyList<LocalCycleWork>, CancellationToken, Task<IReadOnlyDictionary<string, bool>>> _send;
     private readonly TimeSpan _age; private readonly CancellationToken _stop; private readonly Task _runner;
     private readonly int _maximumItems, _parallel;
+    internal int AggregateSlots => _parallel;
     private readonly bool _directories, _empty;
 
     internal static SmallFileBatchScheduler EmptyFiles(

@@ -10,20 +10,26 @@ internal sealed class LocalCycleResources : IDisposable
     private const int MaximumSpools = 64;
     internal bool DeferCaptureOnSpoolPressure;
 
-    // Run only at the start of a pass. Previously retained originals count even
-    // if their receipts are terminal. Leave room for one aggregate per sender.
+    // Count other mappings and retained originals even if their receipts are
+    // terminal. Preparation/cleanup can overlap both network senders. This
+    // initial snapshot never replaces the live, locked reservation checks.
     // One worker must still be able to resolve a retained original at capacity.
-    internal int PipelineWorkerCount(int senders)
+    internal int PipelineWorkers(int senders, SmallFileBatchScheduler scheduler)
     {
-        lock (_gate) return PipelineWorkerCount(senders, _occupied.Count);
+        lock (_gate)
+        {
+            var occupied = Math.Max(_occupied.Count, WindowsCycleSharedBudget.ReservedSlots);
+            return PipelineWorkerCount(senders, Math.Min(occupied, MaximumSpools), scheduler.AggregateSlots);
+        }
     }
 
-    internal static int PipelineWorkerCount(int senders, int retained)
+    internal static int PipelineWorkerCount(int senders, int retained, int aggregateSlots)
     {
         if (senders is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(senders));
         if (retained is < 0 or > MaximumSpools) throw new ArgumentOutOfRangeException(nameof(retained));
+        if (aggregateSlots < senders || aggregateSlots > 3) throw new ArgumentOutOfRangeException(nameof(aggregateSlots));
         int requested = senders == 2 ? SmallFileBatchScheduler.PipelinedWorkers : SmallFileBatchScheduler.BulkWorkers;
-        return Math.Clamp(MaximumSpools - retained - senders, 1, requested);
+        return Math.Clamp(MaximumSpools - retained - aggregateSlots, 1, requested);
     }
     internal readonly string Root;internal readonly WindowsCycleBudget Budget;
     private readonly Dictionary<string,long> _occupied=new(StringComparer.Ordinal);
@@ -105,6 +111,33 @@ internal sealed class LocalCycleResources : IDisposable
         var path=PathFor(w.OperationId);if(path!=w.SpoolPath||w.Size is null||w.Sha256 is null||!File.Exists(path)||(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Original owned spool unavailable.");
         var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,128*1024,FileOptions.Asynchronous|FileOptions.SequentialScan);
         try{WindowsBootstrapSourceCapture.RequireHandlePath(f.SafeFileHandle,path);if(f.Length!=w.Size)throw new InvalidDataException("Original spool size changed.");if(verify){using var cpu=await SyncResourceScheduler.CpuSlot(ct);var hash=Convert.ToHexStringLower(await SHA256.HashDataAsync(f,ct));if(hash!=w.Sha256)throw new InvalidDataException("Original spool digest changed.");f.Position=0;}return f;}catch{await f.DisposeAsync();throw;}
+    }
+    // A stream reserves its buffer before the first source check. V2 can
+    // finish an attempt entirely in memory. Only a definite missing file
+    // returns that reservation: an actual chunk or an uncertain path stays
+    // charged for recovery. Never remove an original during this check.
+    internal void ReleaseStream(string operation)
+    {
+        lock (_gate)
+        {
+            var path = PathFor(operation);
+            if (_occupied.ContainsKey(operation))
+            {
+                try { _ = File.GetAttributes(path); }
+                catch (FileNotFoundException)
+                {
+                    _bytes -= _occupied[operation];
+                    _occupied.Remove(operation);
+                    WindowsCycleSharedBudget.Forget(path);
+                }
+                catch (IOException) { Diagnostic(); }
+                catch (UnauthorizedAccessException) { Diagnostic(); }
+            }
+            _active.Remove(operation);
+            var signal = _changed;
+            _changed = Signal();
+            signal.TrySetResult();
+        }
     }
     internal void Release(string operation,bool delete)
     {

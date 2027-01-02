@@ -6,14 +6,37 @@ namespace Hyperion.Core.Tests;
 public sealed partial class JournalGapReplacementTests
 {
     [Theory]
-    [InlineData(2, 0, 48)]
-    [InlineData(2, 20, 42)]
-    [InlineData(1, 20, 32)]
-    [InlineData(1, 47, 16)]
-    [InlineData(2, 61, 1)]
-    [InlineData(2, 64, 1)]
-    public void PipelineAccountsForRetainedSpools(int parallel, int retained, int expected)
-        => Assert.Equal(expected, LocalCycleResources.PipelineWorkerCount(parallel, retained));
+    [InlineData(2, 0, 3, 48)]
+    [InlineData(2, 20, 2, 42)]
+    [InlineData(2, 20, 3, 41)]
+    [InlineData(2, 18, 3, 43)]
+    [InlineData(1, 20, 2, 32)]
+    [InlineData(1, 47, 1, 16)]
+    [InlineData(1, 47, 2, 15)]
+    [InlineData(2, 61, 3, 1)]
+    [InlineData(2, 64, 3, 1)]
+    public void PipelineAccountsForRetainedSpools(int parallel, int retained, int slots, int expected)
+        => Assert.Equal(expected, LocalCycleResources.PipelineWorkerCount(parallel, retained, slots));
+
+    [Fact]
+    public async Task PipelineAccountsForOtherRootsAndOverlappedCleanup()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
+        await using var f = await WindowsFreshCycleTests.Fixture.Create();
+        using var resources = new LocalCycleResources(Path.Combine(f.Directory, "current"), new(MinimumFreeDiskBytes: 0));
+        using var other = new LocalCycleResources(Path.Combine(f.Directory, "other"), new(MinimumFreeDiskBytes: 0));
+        await using var scheduler = new SmallFileBatchScheduler(true, 16, 2,
+            (_, _) => throw new InvalidOperationException("No transport needed."), Ct, overlapCleanup: true);
+        var originals = Enumerable.Range(0, 18).Select(_ => Guid.NewGuid().ToString("D")).ToArray();
+        try
+        {
+            foreach (var id in originals) await other.ReserveAsync(id, 1024, Ct);
+            Assert.Equal(3, scheduler.AggregateSlots);
+            Assert.Equal(43, resources.PipelineWorkers(2, scheduler));
+        }
+        finally { foreach (var id in originals) other.Release(id, true); }
+        Assert.Equal(48, resources.PipelineWorkers(2, scheduler));
+    }
 
     [Fact]
     public async Task TwoJobPipelinePreservesTwentyRetainedOriginalsWithoutStoppingCapture()

@@ -1,5 +1,18 @@
 # Windows incremental synchronization
 
+## Temporary upload storage on Windows (0.3.29)
+
+When a stream attempt ends, Hyperion returns the reserved space to both
+the folder and the shared pool if the temporary file is confirmed absent.
+An existing chunk remains available for recovery. If Hyperion cannot
+check the path, the reservation stays in place. A file that exceeds the
+index budget still needs a successful admission check before upload.
+
+The scheduler counts retained files across folders and leaves space for
+the batch being prepared or cleaned up alongside the two network jobs.
+The shared limits remain 64 temporary files and 1 GiB. Existing profiles,
+delay settings, exclusions and server bindings are unchanged.
+
 ## Protected folders on Windows (0.3.28)
 
 The protected scheduler can revisit newly eligible small files once per
