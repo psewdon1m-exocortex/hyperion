@@ -6,6 +6,46 @@ namespace Hyperion.Core.Tests;
 public sealed partial class ParentReconciliationTests
 {
     [Fact]
+    public async Task OutsideWitnessDiskAdmissionFallsBackToFullProofAndRetainsOriginals()
+    {
+        if(!OperatingSystem.IsWindows()){Assert.Skip("Native Windows required");return;}
+        await using var f=await WindowsFreshCycleTests.Fixture.Create();
+        Directory.CreateDirectory(Path.Combine(f.Source,"deep"));
+        var path=Path.Combine(f.Source,"deep","original");
+        File.WriteAllText(path,"baseline");
+        var outside=Path.Combine(f.Directory,"outside");
+        File.WriteAllText(outside,"outside");
+        await Medium(async()=>
+        {
+            var branches=0;
+            await using var e=await Open(f,observer:(o,t)=>{if(o.Stage==WindowsCycleStage.BranchEnumerated)branches++;return Task.CompletedTask;});
+            Assert.Null((await Initial(e)).Error);
+            var before=branches;
+            var prepares=f.Remote.Prepares;
+            var original=await f.Scalar("SELECT group_concat(input_json||intent_hash) FROM local_cycle_work WHERE input_json IS NOT NULL");
+            var baseline=await f.Scalar("SELECT baseline FROM local_cycle_files WHERE name='original'");
+            var coordinator=(WindowsLocalCoherenceCoordinator)typeof(WindowsFreshSyncEngine).GetField("_coordinator",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(e)!;
+            var calls=0;
+            coordinator.ExternalHardlinkProofOpened=_=>{
+                calls++;
+                throw new LocalSourceGapException("DiskAdmission","Insufficient room for optional witness migration.");
+            };
+            Assert.True(CreateHardLinkW(Path.Combine(f.Directory,"alias"),outside,nint.Zero));
+            var result=await Converge(e,f);
+            Assert.Equal(1,calls);
+            Assert.Null(result.Error);
+            Assert.Equal("NoWorkAtAppliedEventBoundary",result.Decision);
+            Assert.True(branches>before);
+            Assert.True(Convert.ToInt64(await f.Scalar("SELECT count(*) FROM local_parent_reconcile_plans WHERE status=3 AND full_membership=1 AND hardlink_verified=1"))>0);
+            Assert.Equal(prepares,f.Remote.Prepares);
+            Assert.Equal(original,await f.Scalar("SELECT group_concat(input_json||intent_hash) FROM local_cycle_work WHERE input_json IS NOT NULL"));
+            Assert.Equal(baseline,await f.Scalar("SELECT baseline FROM local_cycle_files WHERE name='original'"));
+            Assert.Equal("baseline",File.ReadAllText(path));
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task FirstOutsideHardlinkUsesNativeWitnessWithoutFullScan()
     {
         if(!OperatingSystem.IsWindows()){Assert.Skip("Native Windows required");return;}

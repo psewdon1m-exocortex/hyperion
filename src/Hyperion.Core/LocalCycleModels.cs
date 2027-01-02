@@ -10,7 +10,10 @@ public sealed record WindowsCycleConfiguration(string MappingId, string ClientId
 public sealed record WindowsCycleBudget(int DataJobs = 4, int LargeJobs = 2,
     long LargeFileThreshold = 64L * 1024 * 1024, long SpoolBytes = 1024L * 1024 * 1024,
     long MinimumFreeDiskBytes = 40L * 1024 * 1024 * 1024, long ProfileBytes = 16L * 1024 * 1024 * 1024,
-    long? MaximumNewFileBytes = null);
+    long? MaximumNewFileBytes = null)
+{
+    public const long ExtendedProfileBytes = 32L << 30;
+}
 public enum LocalCycleWorkPhase { Queued, Sealed, Prepared, Sending, OutcomeUnknown, Published, AdoptedEqual, Conflict, Deferred, Failed }
 public sealed record LocalCycleGeneration(long Journal, long Watcher);
 public sealed record LocalCycleEntry(string NodeId, string ParentId, string RelativePath,

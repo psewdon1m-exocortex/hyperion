@@ -153,6 +153,27 @@ internal static partial class WindowsProfileCommands
         var command=Required(args,"--profile-command");var output=Required(args,"--output");object result;
         switch(command)
         {
+            case "index-budget":
+            {
+                var store=new WindowsPreferencesStore(profile.StateDirectory);
+                var before=store.ReadForUpdate();
+                if(before.SynchronizationEnabled)
+                    throw new InvalidOperationException("Pause synchronization before changing the index budget.");
+                var extended=Required(args,"--gib") switch
+                {
+                    "16"=>false,
+                    "32"=>true,
+                    _=>throw new ArgumentException("Supported index budgets are 16 and 32 GiB.")
+                };
+                var desired=before with { ExtendedIndexBudget=extended };
+                if(before!=desired)store.Write(desired);
+                var after=store.ReadForUpdate();
+                if(after.ExtendedIndexBudget!=extended||after.SynchronizationEnabled||after.MinimumFreeDiskBytes!=before.MinimumFreeDiskBytes)
+                    throw new InvalidDataException("Profile index budget verification failed.");
+                result=new{schema="hyperion.index-budget.v1",profile=profile.ProfileId,
+                    bytes=after.ApplyLocalResourcePolicy(new()).ProfileBytes,minimumFreeBytes=after.MinimumFreeDiskBytes};
+                break;
+            }
             case "journal-plan":
                 result=await PreviewJournalRecoveryAsync(profile,Required(args,"--database"),Required(args,"--scope"));break;
             case "journal-recover":

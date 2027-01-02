@@ -34,6 +34,23 @@ public sealed class ParentRenameCutTests
     }
     private static async Task<long> Value(SqliteConnection c,SqliteTransaction t,string sql)
     {await using var q=c.CreateCommand();q.Transaction=t;q.CommandText=sql;return (long)(await q.ExecuteScalarAsync(Ct))!;}
+    [Fact]
+    public async Task LookaheadRequiresTheActualNewAtTheBoundaryAndRetainsThePairForRetry()
+    {
+        await using var c=await Database(3);
+        using var t=c.BeginTransaction();
+        await History(c,t,3,10,0x1000);
+        Assert.False(await Reject(c,t,20));
+        Assert.False(await Reject(c,t,21));
+        await History(c,t,3,20,0x2000,parent:'3');
+        await History(c,t,3,21,0x80002000,parent:'3');
+        Assert.False(await Reject(c,t,20));
+        Assert.True(await Reject(c,t,22));
+        Assert.Equal(4,await Value(c,t,"SELECT status FROM local_parent_reconcile_plans WHERE error='ParentRenameCrossCut'"));
+        Assert.Equal(1,await Value(c,t,"SELECT state FROM local_parent_reconcile_rename"));
+        Assert.Equal(3,await Value(c,t,"SELECT count(*) FROM local_source_inbox"));
+    }
+
     [Theory][InlineData(2,20)][InlineData(3,20)][InlineData(3,21)]
     public async Task OrderedActualNewAtOrAfterCutRejectsOnlyCandidate(int major,long next)
     {

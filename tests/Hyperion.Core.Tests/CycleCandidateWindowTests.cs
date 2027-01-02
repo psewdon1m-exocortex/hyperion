@@ -6,6 +6,50 @@ namespace Hyperion.Core.Tests;
 public sealed class CycleCandidateWindowTests
 {
     [Fact]
+    public void NewlyEligibleJobsCanRunBeforeTheSerialTailWithoutDroppingOriginalWork()
+    {
+        var window = new CycleCandidateWindow();
+        var dirs = Enumerable.Range(0,16).Select(i=>new CycleCandidateWindow.Hint($"dir{i}","root",true,0));
+        var first = Enumerable.Range(0,64).Select(i=>new CycleCandidateWindow.Hint($"first{i}","root",false,16));
+        var tail = Enumerable.Range(0,32).Select(i=>new CycleCandidateWindow.Hint($"large{i}","root",false,8000000)).ToArray();
+        window.Fill([..dirs,..first,..tail]);
+        for(int i=0;i<80;i++)
+        {
+            Assert.False(window.CanRefresh);
+            window.Take(i>=16);
+        }
+        Assert.True(window.CanRefresh);
+        var children=Enumerable.Range(0,32).Select(i=>new CycleCandidateWindow.Hint($"c{i}","dir0",false,1024)).ToArray();
+        window.Refresh([..children,..children,tail[0] with { Size=1024 },
+            new("existing","dir0",false,10,true),new("empty","dir0",false,0),new("dir","dir0",true,0)]);
+        Assert.Equal(64,window.Count);
+        foreach(var child in children)Assert.Equal(child.Node,window.Take(true));
+        Assert.False(window.CanRefresh);
+        Assert.Throws<InvalidOperationException>(()=>window.Refresh(children));
+        foreach(var original in tail)Assert.Equal(original.Node,window.Take(true));
+        Assert.Equal(0,window.Count);
+    }
+
+    [Theory]
+    [InlineData(8192,80)]
+    [InlineData(256,2048)]
+    [InlineData(127,0)]
+    public void ParentRefreshStaysBoundedAndEvenAnEmptyResultCannotLoop(int total,int added)
+    {
+        var window = new CycleCandidateWindow();
+        var dirs = Enumerable.Range(0,total).Select(i=>new CycleCandidateWindow.Hint($"dir{i}","root",true,0)).ToArray();
+        window.Fill(dirs);
+        for(int i=0;i<80;i++)window.Take(false);
+        Assert.True(window.CanRefresh);
+        window.Refresh(Enumerable.Range(0,added==0?0:8192).Select(i=>new CycleCandidateWindow.Hint($"c{i}","dir0",false,10)).ToArray());
+        Assert.Equal(total-80+added,window.Count);
+        for(int i=0;i<added;i++)window.Take(true);
+        Assert.False(window.CanRefresh);
+        foreach(var dir in dirs.Skip(80))Assert.Equal(dir.Node,window.Take(false));
+        Assert.Equal(0,window.Count);
+    }
+
+    [Fact]
     public void KnownRemoteNamesDoNotSplitPairsButStillDrainInThisWindow()
     {
         var hints=Enumerable.Range(0,80)

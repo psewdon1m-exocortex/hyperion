@@ -13,6 +13,48 @@ public sealed class ParentReconciliationBudgetTests
     private static Task<T> Medium<T>(Func<Task<T>> action)=>(Task<T>)typeof(IdentityOnlyFreshCycleTests).GetMethod("ReducedMedium",BindingFlags.NonPublic|BindingFlags.Static)!.MakeGenericMethod(typeof(T)).Invoke(null,[action])!;
     private static async Task<int> Step(LocalSourceJournalSession s,string method,string scope)=>await(Task<int>)typeof(LocalSourceJournalSession).GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(s,[scope,Ct])!;
     private static async Task Exec(SqliteConnection c,string sql){await using var q=c.CreateCommand();q.CommandText=sql;await q.ExecuteNonQueryAsync(Ct);}
+    [Theory]
+    [InlineData(0,true,1)]
+    [InlineData(14,true,1)]
+    [InlineData(15,true,2)]
+    [InlineData(17,true,2)]
+    [InlineData(31,true,3)]
+    [InlineData(60,true,5)]
+    [InlineData(79,true,6)]
+    [InlineData(61,false,3)]
+    public async Task MembershipPagesPreserveAllFourOrderedPhasesAcrossRestarts(int count,bool prior,int expectedPages)
+    {
+        await using var c=new SqliteConnection("Data Source=:memory:");
+        await c.OpenAsync(Ct);
+        await Exec(c,$"""
+            CREATE TABLE local_namespace_entries(candidate_id,parent_id,kind,entry_id INTEGER,node_id,excluded);
+            CREATE TABLE local_parent_reconcile_entries(plan_id,parent_id,kind,entry_id INTEGER,node_id);
+            WITH RECURSIVE seq(n) AS (SELECT 1 WHERE {count}>0 UNION ALL SELECT n+1 FROM seq WHERE n<{count})
+            INSERT INTO local_namespace_entries SELECT 'base','target',k,n*2+k,'base-'||k||'-'||n,0 FROM seq CROSS JOIN (SELECT 0 k UNION ALL SELECT 1);
+            INSERT INTO local_parent_reconcile_entries SELECT 'prior',parent_id,kind,entry_id,replace(node_id,'base','prior') FROM local_namespace_entries;
+            INSERT INTO local_namespace_entries VALUES ('base','target',0,1,'excluded',1),('other','target',1,1,'wrong-version',0);
+            INSERT INTO local_parent_reconcile_entries VALUES ('prior','other',0,1,'wrong-parent'),('unrelated','target',1,1,'wrong-plan');
+            """);
+        var nodes=new List<string>();int phase=0,pages=0;long after=0;
+        while(phase<4)
+        {
+            using var tx=c.BeginTransaction();
+            var page=await HyperionStateStore.ReadMissingMembershipPage(c,tx,"base",prior?"prior":null,"target",phase,after,Ct);
+            tx.Commit();
+            Assert.InRange(page.Entries.Count,0,60);
+            Assert.True(page.Phase>phase || page.Phase==phase && page.After>after);
+            nodes.AddRange(page.Entries.Select(e=>e.Node));
+            (phase,after)=(page.Phase,page.After);
+            Assert.True(++pages<=expectedPages);
+        }
+        var expected=from version in (prior?new[]{"base","prior"}:new[]{"base"})
+                     from kind in new[]{0,1} from n in Enumerable.Range(1,count)
+                     select $"{version}-{kind}-{n}";
+        Assert.Equal(expected,nodes);
+        Assert.Equal(expectedPages,pages);
+        Assert.Equal(0,after);
+    }
+
     [Theory][InlineData(100000)][InlineData(500000)]
     public async Task StructuralObsoleteParentScaleHasBoundedRetirementPinsAndPhysicalAdmission(int count)
     {

@@ -78,13 +78,8 @@ public sealed partial class HyperionStateStore
         // Revisit ONLY the affected parent's immutable original/current
         // membership pages. Do not scan every file in the whole cycle scope.
         string? priorVersion=null;await using(var q=SyncCommand(c,t,"SELECT current_plan FROM local_parent_reconcile_versions WHERE coherence_id=$coherence AND parent_id=$parent")){q.Parameters.AddWithValue("$coherence",plan.CoherenceId);q.Parameters.AddWithValue("$parent",parent);priorVersion=await q.ExecuteScalarAsync(ct)as string;}
-        var entries=new List<(long Id,string Node)>();
-        if(phase<2||priorVersion is not null)
-        {
-            var table=phase<2?"local_namespace_entries":"local_parent_reconcile_entries";var key=phase<2?"candidate_id":"plan_id";
-            await using var q=SyncCommand(c,t,$"SELECT entry_id,node_id FROM {table} WHERE {key}=$version AND parent_id=$parent AND kind=$kind AND entry_id>$after"+(phase<2?" AND excluded=0":"")+" ORDER BY entry_id LIMIT 60");q.Parameters.AddWithValue("$version",phase<2?coherence.State.CandidateId:priorVersion!);q.Parameters.AddWithValue("$parent",parent);q.Parameters.AddWithValue("$kind",phase%2);q.Parameters.AddWithValue("$after",after);await using var r=await q.ExecuteReaderAsync(ct);while(await r.ReadAsync(ct))entries.Add((r.GetInt64(0),r.GetString(1)));
-        }
-        foreach(var entry in entries)
+        var page=await ReadMissingMembershipPage(c,t,coherence.State.CandidateId,priorVersion,parent,phase,after,ct);
+        foreach(var entry in page.Entries)
         {
             await using var q=SyncCommand(c,t,"SELECT 1 FROM local_cycle_files f WHERE scope_id=$scope AND node_id=$node AND NOT EXISTS(SELECT 1 FROM local_parent_reconcile_entries e WHERE e.plan_id=$id AND e.node_id=COALESCE((SELECT i.native_id FROM local_parent_reconcile_incarnations i WHERE i.scope_id=f.scope_id AND i.node_id=f.node_id),f.node_id))");q.Parameters.AddWithValue("$scope",scope);q.Parameters.AddWithValue("$node",entry.Node);q.Parameters.AddWithValue("$id",id);
             // Historical membership remains retained after a reviewed delete.
@@ -93,7 +88,36 @@ public sealed partial class HyperionStateStore
             // takes the ordinary conflict/reconciliation path.
             if(await q.ExecuteScalarAsync(ct)is not null&&!await IsSettledDeletedNamespace(c,t,scope,entry.Node,ct))await ParentConflict(c,t,scope,id,entry.Node,"Previously known source item is absent in qualified current parent; historical membership and original operation retained, no deletion authorized.",ct);
         }
-        var nextPhase=entries.Count<60?(phase==1&&priorVersion is null?4:phase+1):phase;await using(var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_parents SET missing_phase=$phase,missing_after=$after WHERE plan_id=$id AND node_id=$parent")){q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$parent",parent);q.Parameters.AddWithValue("$phase",nextPhase);q.Parameters.AddWithValue("$after",nextPhase!=phase?0:entries[^1].Id);await q.ExecuteNonQueryAsync(ct);}await CommitParent(c,t,before,ct);_missingPosition=new(id,parent);return 1;
+        await using(var q=SyncCommand(c,t,"UPDATE local_parent_reconcile_parents SET missing_phase=$phase,missing_after=$after WHERE plan_id=$id AND node_id=$parent")){q.Parameters.AddWithValue("$id",id);q.Parameters.AddWithValue("$parent",parent);q.Parameters.AddWithValue("$phase",page.Phase);q.Parameters.AddWithValue("$after",page.After);await q.ExecuteNonQueryAsync(ct);}await CommitParent(c,t,before,ct);_missingPosition=new(id,parent);return 1;
+    }
+
+    // One checkpoint for short phases of the SAME parent. Only carry a key
+    // within its own (version, kind) phase. Conflicts and checkpoint still
+    // commit atomically with at most 60 membership records in total.
+    internal static async Task<(List<(long Id,string Node)> Entries,int Phase,long After)> ReadMissingMembershipPage(
+        SqliteConnection c,SqliteTransaction t,string candidate,string? prior,string parent,int phase,long after,CancellationToken ct)
+    {
+        const int limit=60;
+        var entries=new List<(long Id,string Node)>(limit);
+        while(phase<4)
+        {
+            if(phase>=2 && prior is null) return (entries,4,0);
+            var original=phase<2;
+            var table=original?"local_namespace_entries":"local_parent_reconcile_entries";
+            var key=original?"candidate_id":"plan_id";
+            await using var q=SyncCommand(c,t,$"SELECT entry_id,node_id FROM {table} WHERE {key}=$version AND parent_id=$parent AND kind=$kind AND entry_id>$after"+(original?" AND excluded=0":"")+" ORDER BY entry_id LIMIT $room");
+            q.Parameters.AddWithValue("$version",original?candidate:prior!);
+            q.Parameters.AddWithValue("$parent",parent);
+            q.Parameters.AddWithValue("$kind",phase%2);
+            q.Parameters.AddWithValue("$after",after);
+            q.Parameters.AddWithValue("$room",limit-entries.Count);
+            await using var r=await q.ExecuteReaderAsync(ct);
+            while(await r.ReadAsync(ct))entries.Add((r.GetInt64(0),r.GetString(1)));
+            if(entries.Count==limit)return (entries,phase,entries[^1].Id);
+            phase++;
+            after=0;
+        }
+        return (entries,4,0);
     }
 
     internal async Task<int> InstallParentVersions(string root,string owner,string scope,string id,LocalJournalAdmission local,CancellationToken ct)

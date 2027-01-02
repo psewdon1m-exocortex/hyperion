@@ -36,6 +36,14 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                         throw new LocalSourceGapException("ParentUnscopedAmbiguity","Pending parent proof cannot be expanded.");
                     plan=await session.BeginParentReconciliationAsync(scope,ct);
                 }
+                // If a read split OLD/NEW, detect it before enumerating a large
+                // subtree. Keep the end-of-scan check for later arrivals.
+                if(plan.Entries==0 && await session.ParentCutNeedsLookaheadAsync(scope,plan.PlanId,ct))
+                {
+                    await CaptureThrough(session,await _journal.QueryAsync(ct),ct);
+                    if(await session.RejectCrossCutParentRenameAsync(scope,plan.PlanId,ct))
+                        throw new BootstrapCaptureDeferredException("Retained ordered rename crosses the candidate scan cut; rejected before enumeration.");
+                }
                 var deferred=await session.ReadDeferredLinksAsync(scope,plan.PlanId,ct);
                 while(true)
                 {
@@ -157,6 +165,14 @@ public sealed partial class WindowsLocalCoherenceCoordinator
             await using var root=await _source.OpenDirectoryAsync(new("external-current-proof",RootProof.Handle.FileId128,"",RootProof.Handle.CreationTime,"native"),ct);
             await root.ValidateUnchangedAsync(ct);
             if(await session.InstallParentExternalCutAsync(claims,proof,ct))return true;
+            }
+            catch(LocalSourceGapException error)when(error.Code=="DiskAdmission")
+            {
+                // The short witness can need an extra database copy to migrate
+                // the external-cut table. Use the existing full membership path
+                // under its own admission checks instead of retrying that copy.
+                // Do not mark the unknown items as outside or waive any floor.
+                return false;
             }
             catch(WindowsOutsideHardlinkProof.CapacityException){return false; /* bounded native path cannot cover this identity; retain full proof */}
             catch(System.ComponentModel.Win32Exception error)when(error.NativeErrorCode==5)

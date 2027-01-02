@@ -73,7 +73,7 @@ public sealed partial class HyperionStateStore
     }
     private static void ValidateCycleBudget(WindowsCycleBudget budget)
     {
-        if(budget.DataJobs is <1 or >8||budget.LargeJobs is <1 or >2||budget.LargeJobs>budget.DataJobs||budget.LargeFileThreshold<1||budget.SpoolBytes is <1024 or >1024L*1024*1024||budget.ProfileBytes is <1024*1024 or >16L*1024*1024*1024||budget.MinimumFreeDiskBytes<0||budget.MaximumNewFileBytes is <0 or >9007199254740991L)
+        if(budget.DataJobs is <1 or >8||budget.LargeJobs is <1 or >2||budget.LargeJobs>budget.DataJobs||budget.LargeFileThreshold<1||budget.SpoolBytes is <1024 or >1024L*1024*1024||budget.ProfileBytes is <1024*1024 or >WindowsCycleBudget.ExtendedProfileBytes||budget.MinimumFreeDiskBytes<0||budget.MaximumNewFileBytes is <0 or >9007199254740991L)
             throw new ArgumentOutOfRangeException(nameof(budget));
     }
     internal async Task BindOwnedCycleCoherence(string root,string owner,string id,string? coherence,LocalJournalAdmission local,CancellationToken ct)

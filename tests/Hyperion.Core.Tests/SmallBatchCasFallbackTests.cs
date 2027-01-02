@@ -10,11 +10,14 @@ public sealed partial class JournalGapReplacementTests
     [InlineData("receipt")]
     [InlineData("scope")]
     [InlineData("protocol")]
-    public async Task LegacyFallbackRequiresItsOwnCurrentQualifiedCapability(string failure)
+    [InlineData("scope",1)]
+    [InlineData("protocol",1)]
+    [InlineData("missing",1)]
+    public async Task LegacyFallbackRequiresItsOwnCurrentQualifiedCapability(string failure,int count=8)
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native filesystem fixture"); return; }
         await using var f = await WindowsFreshCycleTests.Fixture.Create(new Stage3Clock());
-        BatchFiles(f, 8);
+        BatchFiles(f, count);
         await Medium(async () =>
         {
             var remote = new BatchRemote(f.Remote) { ExecutionJobs = true, ParallelJobs = 2, SingleRequest = true, LegacyAvailable = failure != "missing" };
@@ -29,7 +32,7 @@ public sealed partial class JournalGapReplacementTests
             Assert.True(await engine.EnableSmallFileBatchQualificationAsync(Ct));
             Assert.Null((await engine.InitialSyncAsync(Ct)).Error);
             remote.IndividualPrepares = 0; remote.BatchSends = 0;
-            for (var i = 0; i < 8; i++) await File.WriteAllTextAsync(Path.Combine(f.Source, $"file-{i}"), $"replacement:{i}", Ct);
+            for (var i = 0; i < count; i++) await File.WriteAllTextAsync(Path.Combine(f.Source, $"file-{i}"), $"replacement:{i}", Ct);
             var changed = await f.FreshWhenDueAsync(engine, Ct);
             Assert.Equal(1, remote.LegacyCapabilityReads);
             Assert.Equal(0, remote.BatchSends);
@@ -39,8 +42,8 @@ public sealed partial class JournalGapReplacementTests
             }
             else
             {
-                Assert.True(changed.Error is null, changed.Error); Assert.Equal(8, remote.IndividualPrepares);
-                for (var i = 0; i < 8; i++) await File.WriteAllTextAsync(Path.Combine(f.Source, $"file-{i}"), $"next:{i}", Ct);
+                Assert.True(changed.Error is null, changed.Error); Assert.Equal(count, remote.IndividualPrepares);
+                for (var i = 0; i < count; i++) await File.WriteAllTextAsync(Path.Combine(f.Source, $"file-{i}"), $"next:{i}", Ct);
                 Assert.Null((await f.FreshWhenDueAsync(engine, Ct)).Error);
                 Assert.Equal(2, remote.LegacyCapabilityReads);
             }
