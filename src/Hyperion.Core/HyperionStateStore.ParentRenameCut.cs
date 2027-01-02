@@ -4,6 +4,19 @@ namespace Hyperion.Core;
 
 public sealed partial class HyperionStateStore
 {
+    // This is only a reason to look ahead. A pending OLD is never enough to
+    // reject a candidate without the ordered journal proof below.
+    internal async Task<bool> ParentCutNeedsLookahead(string root,string owner,string scope,string id,CancellationToken ct)
+    {
+        await using var c=await OpenCycleConnection(ct);
+        using var t=c.BeginTransaction(deferred:true);
+        var plan=await RequireParentPlan(c,t,root,owner,scope,id,ct);
+        if(plan.Status!=LocalParentReconciliationStatus.Scanning||plan.Entries!=0)return false;
+        await using var q=SyncCommand(c,t,"SELECT 1 FROM local_parent_reconcile_rename WHERE plan_id=$id AND state=1 LIMIT 1");
+        q.Parameters.AddWithValue("$id",id);
+        return await q.ExecuteScalarAsync(ct) is not null;
+    }
+
     internal async Task<bool> RejectCrossCutParentRename(string root,string owner,string scope,string id,LocalJournalAdmission local,CancellationToken ct)
     {
         await ParentAdmission(root,owner,scope,local,2,0,ct);
@@ -67,5 +80,7 @@ public sealed partial class HyperionStateStore
 
 public sealed partial class LocalSourceJournalSession
 {
+    internal Task<bool> ParentCutNeedsLookaheadAsync(string scope,string id,CancellationToken ct)
+        =>SerialAsync(()=>_store.ParentCutNeedsLookahead(_root,_owner,scope,id,ct),ct);
     internal Task<bool> RejectCrossCutParentRenameAsync(string scope,string id,CancellationToken ct)=>SerialAsync(()=>_store.RejectCrossCutParentRename(_root,_owner,scope,id,_admission,ct),ct);
 }

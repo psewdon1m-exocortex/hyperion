@@ -124,7 +124,7 @@ public sealed partial class HyperionStateStore
             node = null;
             while (node is null)
             {
-                if (window.Count == 0)
+                if (window.Count == 0 || scope.SeedComplete && window.CanRefresh)
                 {
                     var location = await CycleRemoteLocation(c,t,id,false,ct);
                     await using var page = SyncCommand(c,t,CycleWindowQuery(hasEvents,location.Remote));
@@ -136,8 +136,9 @@ public sealed partial class HyperionStateStore
                     var candidates = new List<CycleCandidateWindow.Hint>();
                     while (await rows.ReadAsync(ct))
                         candidates.Add(new(rows.GetString(0),rows.GetString(1),rows.GetInt32(2)==1,rows.GetInt64(3),rows.GetInt32(4)!=0));
-                    if (candidates.Count == 0) return null;
-                    window.Fill(candidates);
+                    if (window.Count != 0) window.Refresh(candidates);
+                    else if (candidates.Count == 0) return null;
+                    else window.Fill(candidates);
                 }
                 // Hints carry no authority. Re-evaluate policy, current parent, generation
                 // ownership, conflict and quiet deadline inside this claim transaction.

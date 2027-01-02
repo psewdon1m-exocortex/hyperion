@@ -14,12 +14,19 @@ public sealed record WindowsPreferences(string Theme, bool SynchronizationEnable
     public bool ProtectedSynchronizationEnabled { get; init; }
     // Local, per-profile admission policy; server transport ceilings stay intact.
     public long MinimumFreeDiskBytes { get; init; } = 40L * 1024 * 1024 * 1024;
+    // Keep the previous 16 GiB limit unless this profile explicitly opts in.
+    public bool ExtendedIndexBudget { get; init; }
     public static WindowsPreferences Default { get; } = new("dark", true, true);
 
     internal WindowsCycleBudget ApplyLocalResourcePolicy(WindowsCycleBudget negotiated)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(MinimumFreeDiskBytes);
-        return negotiated with { MinimumFreeDiskBytes = MinimumFreeDiskBytes };
+        return negotiated with
+        {
+            MinimumFreeDiskBytes = MinimumFreeDiskBytes,
+            ProfileBytes = ExtendedIndexBudget && negotiated.ProfileBytes == (16L << 30)
+                ? WindowsCycleBudget.ExtendedProfileBytes : negotiated.ProfileBytes
+        };
     }
 }
 

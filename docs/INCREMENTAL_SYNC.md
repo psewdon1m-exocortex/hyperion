@@ -1,5 +1,33 @@
 # Windows incremental synchronization
 
+## Protected folders on Windows (0.3.28)
+
+The protected scheduler can revisit newly eligible small files once per
+8,192-entry selection window after directory work. It keeps the original
+queue, including large files, and checks each claim against the current
+binding, parent, delay, generation and conflict state. A selected candidate
+is counted as transferred only after a remote receipt.
+
+When a native journal boundary splits a rename, Hyperion checks for the
+matching retained event before starting a large scan and checks again at
+the end. Uncertain hard links can still require full verification. During
+that time the transfer rate may be zero. Short membership comparisons
+share one transaction within a directory, with at most 60 records across
+all four phases. The cursor and any conflicts commit together.
+
+The local index budget defaults to 16 GiB. An existing index, its recovery
+copies and space for a new migration backup can exceed this limit.
+With the client closed and synchronization paused for the selected profile,
+an operator can opt in using
+`--profile-command index-budget --gib 32 --output <new-receipt-path>`
+on the Windows executable with the intended profile selected. Check free
+space first. This setting applies to the profile's protected databases,
+preserves the disk free-space floor (40 GiB by default), and leaves server
+limits unchanged. It neither resumes synchronization nor removes copies.
+Use `--gib 16` to restore the default. If current usage exceeds that limit,
+admission can remain blocked. Never delete the journal or the queue to
+force a retry.
+
 The profile owns a durable path queue and two bounded legacy data lanes: one
 background verification batch and one foreground change batch. The foreground
 lane remains available while a background HTTP request is pending. Audit turns

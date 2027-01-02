@@ -79,7 +79,7 @@ public sealed partial class HyperionStateStore
     {
         ValidateNamespaceProof(proof.Handle);
         if(admission.MaximumCandidateBytes < 1024 ||
-            admission.MaximumCandidateBytes > LocalNamespaceAdmission.RetainedIndexLimit(admission.MaximumProfileBytes) || admission.MaximumProfileBytes is <1024*1024 or >16L*1024*1024*1024 || admission.MinimumFreeDiskBytes<0)
+            admission.MaximumCandidateBytes > LocalNamespaceAdmission.RetainedIndexLimit(admission.MaximumProfileBytes) || admission.MaximumProfileBytes is <1024*1024 or >WindowsCycleBudget.ExtendedProfileBytes || admission.MinimumFreeDiskBytes<0)
             throw new ArgumentOutOfRangeException(nameof(admission));
         var state=await ReadOwnedLocalStateAsync(root,owner,ct);
         if(!state.Cursor.Valid)throw new LocalSourceGapException("NamespaceIngestGap","Namespace candidates require a valid observed ingest subscription.");

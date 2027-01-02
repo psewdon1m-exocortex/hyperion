@@ -6,6 +6,42 @@ namespace Hyperion.Core.Tests;
 public sealed class WindowsPreferencesTests
 {
     [Fact]
+    public async Task IndexBudgetCommandRequiresPausedProfileAndPreservesRecoveryPreferences()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Native profile controls require Windows"); return; }
+        var directory = Directory.CreateTempSubdirectory("hyperion-budget-").FullName;
+        try
+        {
+            var profile = new WindowsProfileContext("budget", directory, false);
+            var store = new WindowsPreferencesStore(directory);
+            var file = Path.Combine(directory, "preferences.json");
+            var report = Path.Combine(directory, "report.json");
+            Task Change(string limit) => WindowsProfileCommands.ExecuteAsync(profile,
+                ["--profile-command", "index-budget", "--gib", limit, "--output", report]);
+            store.Write(WindowsPreferences.Default);
+            var initial = File.ReadAllText(file);
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>Change("32"));
+            Assert.Equal(initial, File.ReadAllText(file));
+            File.WriteAllText(file, """{"Theme":"light","SynchronizationEnabled":false,"MinimumFreeDiskBytes":42949672960,"SmallBatchMappings":["retained"],"FuturePolicy":42}""");
+            var paused = File.ReadAllText(file);
+            await Assert.ThrowsAsync<ArgumentException>(()=>Change("33"));
+            Assert.Equal(paused, File.ReadAllText(file));
+            await Change("32");
+            using var output=System.Text.Json.JsonDocument.Parse(File.ReadAllText(report));
+            Assert.Equal(32L<<30,output.RootElement.GetProperty("bytes").GetInt64());
+            Assert.True(store.ReadForUpdate().ExtendedIndexBudget);
+            Assert.Equal(40L<<30,store.ReadForUpdate().MinimumFreeDiskBytes);
+            Assert.False(store.ReadForUpdate().SynchronizationEnabled);
+            Assert.Equal("retained",Assert.Single(store.ReadForUpdate().SmallBatchMappings));
+            await Change("16");
+            Assert.False(store.ReadForUpdate().ExtendedIndexBudget);
+            using var saved=System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+            Assert.Equal(42,saved.RootElement.GetProperty("FuturePolicy").GetInt32());
+        }
+        finally { Directory.Delete(directory,true); }
+    }
+
+    [Fact]
     public void ViewPreferenceChangesRetainUnrecognizedFieldsAndRejectDamagedOriginal()
     {
         var directory = Path.Combine(Path.GetTempPath(), "neptune-preferences-forward-" + Guid.NewGuid().ToString("N"));
@@ -141,6 +177,19 @@ public sealed class WindowsPreferencesTests
             Assert.Equal(original, File.ReadAllText(file));
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    [Fact]
+    public void LargerIndexRequiresOptInAndKeepsTheDiskFloorAndTransportLimits()
+    {
+        var original = new WindowsCycleBudget(DataJobs: 2, LargeJobs: 1, MaximumNewFileBytes: 99);
+        Assert.Equal(16L << 30, WindowsPreferences.Default.ApplyLocalResourcePolicy(original).ProfileBytes);
+        var larger = WindowsPreferences.Default with { ExtendedIndexBudget = true };
+        var applied = larger.ApplyLocalResourcePolicy(original);
+        Assert.Equal(original with { ProfileBytes = 32L << 30 }, applied);
+        Assert.Equal(40L << 30, applied.MinimumFreeDiskBytes);
+        var restricted = original with { ProfileBytes = 1L << 30 };
+        Assert.Equal(restricted, larger.ApplyLocalResourcePolicy(restricted));
     }
 
     [Fact]

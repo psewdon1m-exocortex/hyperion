@@ -36,6 +36,14 @@ public sealed partial class WindowsLocalCoherenceCoordinator
                         throw new LocalSourceGapException("ParentUnscopedAmbiguity","Pending parent proof cannot be expanded.");
                     plan=await session.BeginParentReconciliationAsync(scope,ct);
                 }
+                // If a read split OLD/NEW, detect it before enumerating a large
+                // subtree. Keep the end-of-scan check for later arrivals.
+                if(plan.Entries==0 && await session.ParentCutNeedsLookaheadAsync(scope,plan.PlanId,ct))
+                {
+                    await CaptureThrough(session,await _journal.QueryAsync(ct),ct);
+                    if(await session.RejectCrossCutParentRenameAsync(scope,plan.PlanId,ct))
+                        throw new BootstrapCaptureDeferredException("Retained ordered rename crosses the candidate scan cut; rejected before enumeration.");
+                }
                 var deferred=await session.ReadDeferredLinksAsync(scope,plan.PlanId,ct);
                 while(true)
                 {
