@@ -1,5 +1,28 @@
 # Windows incremental synchronization
 
+## Long transfers and bursts of changes on Windows (0.3.31)
+
+On a long transfer with an established local index, Hyperion periodically
+stops admitting work and waits for the current uploads and folder batches
+to finish. It reads the next pages of the Saturn change feed before
+continuing. This starts halfway through the advertised lease or after
+two minutes, whichever comes first. A slow request can still outlast the
+lease. The usual checks for expired cursors and missing history still apply.
+
+The intermediate read does not acknowledge local changes. Hyperion keeps
+the original receipts until it checks the local journal and remote state
+at the end of the pass. Initial enumeration and recovery of interrupted
+uploads finish before the client uses these intermediate reads.
+
+Each page checks changed remote IDs against the local index. The check
+uses every version in the page, even if a later event on the same file
+matches its original version again.
+
+If Windows drops file notifications, Hyperion now reads the retained NTFS
+journal before starting a full folder check. This keeps changes that
+already finished out of the interval being checked for concurrent edits.
+Missing journal history still requires recovery.
+
 ## Mixed file and folder batches on Windows (0.3.30)
 
 When retained uploads leave room for two full groups of 16 files but

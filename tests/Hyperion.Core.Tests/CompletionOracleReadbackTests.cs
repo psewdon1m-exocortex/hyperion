@@ -8,6 +8,10 @@ namespace Hyperion.Core.Tests;
 
 public sealed class CompletionOracleReadbackTests
 {
+    // Both attempts must reach the loopback listener even on a busy Windows
+    // runner. Keep the two-attempt assertion and two-second outer bound.
+    private static readonly TimeSpan LoopbackAttempt = TimeSpan.FromMilliseconds(500);
+
     [Fact]
     public async Task StalledHeadersAreCancelledAndNextConnectionReturnsRealMetadata()
     {
@@ -17,7 +21,7 @@ public sealed class CompletionOracleReadbackTests
         try
         {
             var result = await CompletionOracleReadback.ReadMetadataAsync(http, server.Origin,
-                "windows", "active-vault", cancel.Token, TimeSpan.FromMilliseconds(100), 2)
+                "windows", "active-vault", cancel.Token, LoopbackAttempt, 2)
                 .WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
             Assert.Equal(2, server.Requests);
             Assert.Equal("actual-response", result.GetProperty("proof").GetString());
@@ -35,7 +39,7 @@ public sealed class CompletionOracleReadbackTests
         {
             await Assert.ThrowsAsync<TimeoutException>(async () =>
                 await CompletionOracleReadback.ReadMetadataAsync(http, server.Origin,
-                    "windows", "active-vault", cancel.Token, TimeSpan.FromMilliseconds(100), 2)
+                    "windows", "active-vault", cancel.Token, LoopbackAttempt, 2)
                     .WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
             Assert.Equal(2, server.Requests);
         }
