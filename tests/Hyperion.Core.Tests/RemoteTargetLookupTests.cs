@@ -12,6 +12,57 @@ public sealed class RemoteTargetLookupTests
     [DllImport("e_sqlite3", CallingConvention = CallingConvention.Cdecl)]
     private static extern void sqlite3_progress_handler(IntPtr db, int instructions, Progress? callback, IntPtr state);
 
+    [Fact]
+    public async Task RemoteFeedInvalidatesOnlyEligibleFilesWithoutWalkingTheScope()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(ct);
+        await using var setup = connection.CreateCommand();
+        setup.CommandText = """
+            CREATE TABLE local_cycle_files(
+                scope_id TEXT, node_id TEXT, path TEXT, remote_node TEXT, kind INTEGER,
+                phase INTEGER, baseline TEXT, PRIMARY KEY(scope_id,node_id),
+                UNIQUE(scope_id,path), UNIQUE(scope_id,remote_node)
+            ) WITHOUT ROWID;
+            CREATE INDEX local_cycle_files_page ON local_cycle_files(scope_id,phase,node_id);
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10000)
+            INSERT INTO local_cycle_files
+            SELECT 'active','local-'||i,'path-'||i,'remote-'||i,0,0,'{"description":{"version":"v1"}}' FROM n;
+            UPDATE local_cycle_files SET kind=1 WHERE node_id='local-1';
+            UPDATE local_cycle_files SET phase=1 WHERE node_id='local-2';
+            UPDATE local_cycle_files SET baseline=NULL WHERE node_id='local-3';
+            INSERT INTO local_cycle_files VALUES('other','local-5','path-5','remote-5',0,0,'{"description":{"version":"v1"}}');
+            """;
+        await setup.ExecuteNonQueryAsync(ct);
+        await using var update = connection.CreateCommand();
+        update.CommandText = (string)typeof(HyperionStateStore)
+            .GetField("InvalidateRemoteFilesSql", BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue()!;
+        update.Parameters.AddWithValue("$scope", "active");
+        var events = Enumerable.Range(1, 64).Select(i => new
+        {
+            node = i < 7 ? $"remote-{i}" : i == 7 ? "remote-5" : $"absent-{i}",
+            version = i is 4 or 7 ? "v1" : i == 6 ? "deleted" : "v2"
+        });
+        update.Parameters.AddWithValue("$rows", System.Text.Json.JsonSerializer.Serialize(events));
+        long steps = 0;
+        Progress progress = _ => { steps += 100; return 0; };
+        sqlite3_progress_handler(connection.Handle!.DangerousGetHandle(), 100, progress, IntPtr.Zero);
+        try { Assert.Equal(2, await update.ExecuteNonQueryAsync(ct)); }
+        finally
+        {
+            sqlite3_progress_handler(connection.Handle!.DangerousGetHandle(), 0, null, IntPtr.Zero);
+            GC.KeepAlive(progress);
+        }
+        Assert.InRange(steps, 0, 5000);
+        await using var check = connection.CreateCommand();
+        check.CommandText = """
+            SELECT group_concat(scope_id||':'||node_id||':'||phase,',' ORDER BY node_id)
+            FROM local_cycle_files WHERE phase<>0
+            """;
+        Assert.Equal("active:local-2:1,active:local-5:2,active:local-6:2", await check.ExecuteScalarAsync(ct));
+    }
+
     [Theory]
     [InlineData(false, "present")][InlineData(true, "present")]
     [InlineData(false, "absent")][InlineData(true, "absent")]

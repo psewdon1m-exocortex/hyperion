@@ -9,6 +9,20 @@ public sealed partial class HyperionStateStore
 {
     private sealed record RemoteBatchValue(string Json,long Sequence,bool Deleted,long Bytes);
 
+    // Drive both lookups from the bounded feed page. Without statistics,
+    // SQLite can otherwise walk every file in this scope once per 64 events.
+    // Keep every observed version: a later matching version cannot erase a
+    // conflict from an earlier event in the same transaction.
+    private const string InvalidateRemoteFilesSql = """
+        UPDATE local_cycle_files SET phase=2 WHERE (scope_id,node_id) IN (
+            SELECT f.scope_id,f.node_id
+            FROM json_each($rows) AS e CROSS JOIN local_cycle_files AS f
+            WHERE f.scope_id=$scope AND f.remote_node=json_extract(e.value,'$.node')
+              AND f.kind=0 AND f.phase<>1 AND f.baseline IS NOT NULL
+              AND json_extract(f.baseline,'$.description.version')<>json_extract(e.value,'$.version')
+        )
+        """;
+
     // One qualified pointer/policy and one indexed read for a bounded page.
     // Every event is checked in order before a single atomic set-based write.
     private static async Task<long> UpsertCycleRemoteBatch(SqliteConnection c,SqliteTransaction t,string id,
@@ -58,12 +72,7 @@ public sealed partial class HyperionStateStore
         }
         if(invalidations.Count>0)
         {
-            await using var q=SyncCommand(c,t,"""
-                UPDATE local_cycle_files AS f SET phase=2 WHERE f.scope_id=$scope AND f.kind=0 AND f.phase<>1 AND f.baseline IS NOT NULL
-                AND f.remote_node IN(SELECT json_extract(value,'$.node') FROM json_each($rows))
-                AND EXISTS(SELECT 1 FROM json_each($rows) e WHERE json_extract(e.value,'$.node')=f.remote_node
-                    AND json_extract(f.baseline,'$.description.version')<>json_extract(e.value,'$.version'))
-                """);
+            await using var q=SyncCommand(c,t,InvalidateRemoteFilesSql);
             CycleId(q,id);q.Parameters.AddWithValue("$rows",JsonSerializer.Serialize(invalidations));await q.ExecuteNonQueryAsync(ct);
         }
         return delta;

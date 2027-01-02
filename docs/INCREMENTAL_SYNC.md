@@ -14,6 +14,10 @@ the original receipts until it checks the local journal and remote state
 at the end of the pass. Initial enumeration and recovery of interrupted
 uploads finish before the client uses these intermediate reads.
 
+Each page checks changed remote IDs against the local index. The check
+uses every version in the page, even if a later event on the same file
+matches its original version again.
+
 If Windows drops file notifications, Hyperion now reads the retained NTFS
 journal before starting a full folder check. This keeps changes that
 already finished out of the interval being checked for concurrent edits.
